@@ -26,7 +26,7 @@
 
 ## Jalon 1 — Wathiqa Core (`v0.1` · Objectif : 2 à 3 mois)
 
-- [ ] **T1.1 — Squelette Tauri 2 + React + Vite + lecture/écriture atomique `.tex`**
+- [x] **T1.1 — Squelette Tauri 2 + React + Vite + lecture/écriture atomique `.tex`**
   - *Critère :* L'application bureau ouvre, affiche, modifie et sauvegarde un fichier `.tex` sans perte d'encodage UTF-8 ni de fins de ligne (`LF`/`CRLF`). Test Rust d'écriture atomique inclus.
 - [ ] **T1.2 — Éditeur CodeMirror 6 (Mode Code + coloration LaTeX + RTL par ligne)**
   - *Critère :* Numéros de lignes, pliage d'environnements, recherche/remplacement, et direction automatique LTR/RTL ligne par ligne sur `corpus/01-rapport-bilingue-fr-ar.tex`.

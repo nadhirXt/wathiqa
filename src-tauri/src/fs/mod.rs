@@ -1,1 +1,468 @@
-//! Lecture/écriture atomique sur disque, détection de `.wathiqa/` et vérification `wathiqa-hash`.
+//! Lecture/écriture atomique UTF-8 de fichiers `.tex`, préservation stricte `LF`/`CRLF` et BOM,
+//! détection du dossier `.wathiqa/` et protection en lecture seule du dossier `corpus/`.
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use thiserror::Error;
+
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(1);
+const UTF8_BOM: &str = "\u{FEFF}";
+
+#[derive(Debug, Error)]
+pub enum FsError {
+    #[error("Fichier introuvable : {0}")]
+    NotFound(String),
+    #[error("Encodage UTF-8 invalide dans {path} : {reason}")]
+    InvalidUtf8 { path: String, reason: String },
+    #[error("Écriture refusée : {0} appartient au dossier protégé corpus/ (lecture seule)")]
+    ReadOnlyCorpus(String),
+    #[error("Chemin invalide (dossier parent manquant) : {0}")]
+    InvalidPath(String),
+    #[error("Erreur disque sur {path} : {source}")]
+    Io {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+impl Serialize for FsError {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_str(&self.to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LineEnding {
+    #[serde(rename = "LF")]
+    Lf,
+    #[serde(rename = "CRLF")]
+    Crlf,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TexDocument {
+    pub path: String,
+    pub file_name: String,
+    /// Contenu normalisé en `\n` (sans BOM) pour l'édition dans l'interface.
+    pub content: String,
+    /// Fin de ligne d'origine (`LF` ou `CRLF`), restaurée à l'identique lors de la sauvegarde.
+    pub line_ending: LineEnding,
+    /// Présence d'un BOM UTF-8 (`EF BB BF`) dans le fichier d'origine.
+    pub has_bom: bool,
+    /// Empreinte SHA-256 des octets exacts sur disque.
+    pub sha256: String,
+    /// Indique si le projet parent contient un dossier `.wathiqa/`.
+    pub has_wathiqa_dir: bool,
+    /// Chemin du dossier `.wathiqa/` détecté, le cas échéant.
+    pub wathiqa_dir: Option<String>,
+    /// Indique si le fichier se trouve dans un dossier `corpus/` verrouillé par `manifest.json`.
+    pub is_readonly_corpus: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveResult {
+    pub path: String,
+    pub sha256: String,
+    pub bytes_written: usize,
+    pub line_ending: LineEnding,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirEntryItem {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub is_tex: bool,
+}
+
+/// Détecte la convention de fin de ligne dominante d'un texte brut.
+pub fn detect_line_ending(raw: &str) -> LineEnding {
+    let mut crlf_count = 0usize;
+    let mut lf_only_count = 0usize;
+    let bytes = raw.as_bytes();
+    for i in 0..bytes.len() {
+        if bytes[i] == b'\n' {
+            if i > 0 && bytes[i - 1] == b'\r' {
+                crlf_count += 1;
+            } else {
+                lf_only_count += 1;
+            }
+        }
+    }
+    if crlf_count > 0 && crlf_count >= lf_only_count {
+        LineEnding::Crlf
+    } else {
+        LineEnding::Lf
+    }
+}
+
+/// Encode le contenu de l'éditeur vers les octets exacts à écrire sur disque,
+/// en restaurant `LF` ou `CRLF` sans jamais doubler `\r\r\n`, ainsi que le BOM éventuel.
+pub fn encode_with_format(content: &str, line_ending: LineEnding, has_bom: bool) -> Vec<u8> {
+    let without_bom = content.strip_prefix(UTF8_BOM).unwrap_or(content);
+    let normalized_lf = without_bom.replace("\r\n", "\n");
+    let body = match line_ending {
+        LineEnding::Lf => normalized_lf,
+        LineEnding::Crlf => normalized_lf.replace('\n', "\r\n"),
+    };
+
+    let mut out = Vec::with_capacity(body.len() + if has_bom { 3 } else { 0 });
+    if has_bom {
+        out.extend_from_slice(UTF8_BOM.as_bytes());
+    }
+    out.extend_from_slice(body.as_bytes());
+    out
+}
+
+pub fn sha256_bytes(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hex::encode(hasher.finalize())
+}
+
+/// Cherche `.wathiqa/` dans le dossier du fichier ou son dossier parent immédiat (cas `figures/schema1.tex`).
+pub fn find_wathiqa_dir(file_path: &Path) -> Option<PathBuf> {
+    let parent = file_path.parent()?;
+    let direct = parent.join(".wathiqa");
+    if direct.is_dir() {
+        return Some(direct);
+    }
+    let grand_parent = parent.parent()?;
+    let up_one = grand_parent.join(".wathiqa");
+    if up_one.is_dir() {
+        return Some(up_one);
+    }
+    None
+}
+
+/// Vérifie si `file_path` appartient au dossier `corpus/` verrouillé (présence de `manifest.json` dans `corpus/`).
+pub fn is_protected_corpus_path(file_path: &Path) -> bool {
+    let Some(parent) = file_path.parent() else {
+        return false;
+    };
+    let is_named_corpus = parent
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|n| n == "corpus")
+        .unwrap_or(false);
+    is_named_corpus && parent.join("manifest.json").is_file()
+}
+
+/// Lit un fichier `.tex` en validant strictement son encodage UTF-8 et ses métadonnées de fin de ligne.
+pub fn read_tex_file(path: &Path) -> Result<TexDocument, FsError> {
+    if !path.exists() {
+        return Err(FsError::NotFound(path.display().to_string()));
+    }
+    let bytes = fs::read(path).map_err(|source| FsError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+
+    let raw_str = std::str::from_utf8(&bytes).map_err(|e| FsError::InvalidUtf8 {
+        path: path.display().to_string(),
+        reason: e.to_string(),
+    })?;
+
+    let sha256 = sha256_bytes(&bytes);
+    let has_bom = raw_str.starts_with(UTF8_BOM);
+    let without_bom = raw_str.strip_prefix(UTF8_BOM).unwrap_or(raw_str);
+    let line_ending = detect_line_ending(without_bom);
+    let content = without_bom.replace("\r\n", "\n");
+
+    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let wathiqa_dir = find_wathiqa_dir(&canonical);
+    let is_readonly_corpus = is_protected_corpus_path(&canonical);
+    let file_name = canonical
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("sans-titre.tex")
+        .to_string();
+
+    Ok(TexDocument {
+        path: canonical.display().to_string(),
+        file_name,
+        content,
+        line_ending,
+        has_bom,
+        sha256,
+        has_wathiqa_dir: wathiqa_dir.is_some(),
+        wathiqa_dir: wathiqa_dir.map(|p| p.display().to_string()),
+        is_readonly_corpus,
+    })
+}
+
+struct TempFileGuard {
+    path: PathBuf,
+    disarmed: bool,
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        if !self.disarmed {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Écrit un fichier `.tex` de manière atomique (fichier temporaire frère + `sync_all` + `rename`).
+pub fn write_tex_file_atomic(
+    path: &Path,
+    content: &str,
+    line_ending: LineEnding,
+    has_bom: bool,
+) -> Result<SaveResult, FsError> {
+    let check_target = if path.exists() {
+        fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    } else {
+        path.to_path_buf()
+    };
+
+    if is_protected_corpus_path(&check_target) {
+        return Err(FsError::ReadOnlyCorpus(check_target.display().to_string()));
+    }
+
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .ok_or_else(|| FsError::InvalidPath(path.display().to_string()))?;
+
+    fs::create_dir_all(parent).map_err(|source| FsError::Io {
+        path: parent.display().to_string(),
+        source,
+    })?;
+
+    let base_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| FsError::InvalidPath(path.display().to_string()))?;
+
+    let existing_perms = fs::metadata(path).ok().map(|m| m.permissions());
+    let encoded = encode_with_format(content, line_ending, has_bom);
+    let sha256 = sha256_bytes(&encoded);
+
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let tmp_path = parent.join(format!(".{base_name}.wathiqa-{pid}-{seq}.tmp"));
+
+    let mut guard = TempFileGuard {
+        path: tmp_path.clone(),
+        disarmed: false,
+    };
+
+    {
+        let mut tmp_file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)
+            .map_err(|source| FsError::Io {
+                path: tmp_path.display().to_string(),
+                source,
+            })?;
+
+        if let Some(perms) = existing_perms {
+            let _ = tmp_file.set_permissions(perms);
+        }
+
+        tmp_file
+            .write_all(&encoded)
+            .map_err(|source| FsError::Io {
+                path: tmp_path.display().to_string(),
+                source,
+            })?;
+
+        tmp_file.sync_all().map_err(|source| FsError::Io {
+            path: tmp_path.display().to_string(),
+            source,
+        })?;
+    }
+
+    fs::rename(&tmp_path, path).map_err(|source| FsError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    guard.disarmed = true;
+
+    if let Ok(dir_file) = File::open(parent) {
+        let _ = dir_file.sync_all();
+    }
+
+    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    Ok(SaveResult {
+        path: canonical.display().to_string(),
+        sha256,
+        bytes_written: encoded.len(),
+        line_ending,
+    })
+}
+
+/// Liste les sous-dossiers et fichiers `.tex` d'un dossier pour l'explorateur intégré.
+pub fn list_tex_directory(dir: &Path) -> Result<Vec<DirEntryItem>, FsError> {
+    if !dir.is_dir() {
+        return Err(FsError::NotFound(dir.display().to_string()));
+    }
+    let mut items = Vec::new();
+    let entries = fs::read_dir(dir).map_err(|source| FsError::Io {
+        path: dir.display().to_string(),
+        source,
+    })?;
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name.starts_with('.') && name != ".wathiqa" {
+            continue;
+        }
+        let is_dir = path.is_dir();
+        let is_tex = !is_dir
+            && path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("tex"))
+                .unwrap_or(false);
+        if is_dir || is_tex {
+            items.push(DirEntryItem {
+                name: name.to_string(),
+                path: path.display().to_string(),
+                is_dir,
+                is_tex,
+            });
+        }
+    }
+
+    items.sort_by(|a, b| match (a.is_dir, b.is_dir) {
+        (true, false) => std::cmp::Ordering::Less,
+        (false, true) => std::cmp::Ordering::Greater,
+        _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+    });
+
+    Ok(items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn make_temp_dir(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("wathiqa-fs-test-{label}-{nanos}"));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn roundtrip_utf8_multilingual_and_lf_preserved() {
+        let dir = make_temp_dir("lf");
+        let path = dir.join("bilingue.tex");
+        let original = "% !TEX program = lualatex\n\\section{Français : éàêù « test »}\n% عربي: تقرير اختبار 2026\n$x \\in \\mathbb{R}^n$\n";
+        fs::write(&path, original.as_bytes()).unwrap();
+
+        let doc = read_tex_file(&path).unwrap();
+        assert_eq!(doc.line_ending, LineEnding::Lf);
+        assert!(!doc.has_bom);
+        assert_eq!(doc.content, original);
+
+        let modified = doc.content.replace("2026", "2027");
+        let save = write_tex_file_atomic(&path, &modified, doc.line_ending, doc.has_bom).unwrap();
+        let disk_bytes = fs::read(&path).unwrap();
+        assert_eq!(disk_bytes, modified.as_bytes());
+        assert!(!disk_bytes.windows(2).any(|w| w == b"\r\n"));
+        assert_eq!(save.sha256, sha256_bytes(&disk_bytes));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn roundtrip_crlf_and_bom_preserved_without_doubling_cr() {
+        let dir = make_temp_dir("crlf");
+        let path = dir.join("windows_texmaker.tex");
+        let original_crlf = "\u{FEFF}\\documentclass{article}\r\n\\begin{document}\r\nBonjour — مرحبا\r\n\\end{document}\r\n";
+        fs::write(&path, original_crlf.as_bytes()).unwrap();
+
+        let doc = read_tex_file(&path).unwrap();
+        assert_eq!(doc.line_ending, LineEnding::Crlf);
+        assert!(doc.has_bom);
+        assert!(!doc.content.contains('\r'));
+        assert!(!doc.content.starts_with(UTF8_BOM));
+
+        let edited_in_ui = doc.content.replace("Bonjour", "Bonsoir");
+        write_tex_file_atomic(&path, &edited_in_ui, doc.line_ending, doc.has_bom).unwrap();
+
+        let saved_bytes = fs::read(&path).unwrap();
+        let expected = "\u{FEFF}\\documentclass{article}\r\n\\begin{document}\r\nBonsoir — مرحبا\r\n\\end{document}\r\n";
+        assert_eq!(saved_bytes, expected.as_bytes());
+        assert!(!saved_bytes.windows(3).any(|w| w == b"\r\r\n"));
+
+        // Vérifie qu'aucun fichier temporaire `.wathiqa-*.tmp` ne traîne
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains(".wathiqa-"))
+            .collect();
+        assert!(leftovers.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detects_wathiqa_dir_for_root_and_figures_subdir() {
+        let dir = make_temp_dir("wathiqa-detect");
+        fs::create_dir_all(dir.join(".wathiqa")).unwrap();
+        fs::create_dir_all(dir.join("figures")).unwrap();
+        let fig = dir.join("figures").join("schema1.tex");
+        fs::write(&fig, "\\begin{tikzpicture}\\end{tikzpicture}\n").unwrap();
+
+        let doc = read_tex_file(&fig).unwrap();
+        assert!(doc.has_wathiqa_dir);
+        assert!(doc.wathiqa_dir.unwrap().ends_with(".wathiqa"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn blocks_writes_to_protected_corpus_directory() {
+        let dir = make_temp_dir("corpus-guard");
+        let corpus = dir.join("corpus");
+        fs::create_dir_all(&corpus).unwrap();
+        fs::write(corpus.join("manifest.json"), "{\"version\":1}").unwrap();
+        let sample = corpus.join("01-test.tex");
+        fs::write(&sample, "original\n").unwrap();
+
+        let doc = read_tex_file(&sample).unwrap();
+        assert!(doc.is_readonly_corpus);
+
+        let err = write_tex_file_atomic(&sample, "modifié\n", LineEnding::Lf, false).unwrap_err();
+        assert!(matches!(err, FsError::ReadOnlyCorpus(_)));
+        assert_eq!(fs::read_to_string(&sample).unwrap(), "original\n");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_invalid_utf8_without_silent_corruption() {
+        let dir = make_temp_dir("bad-utf8");
+        let path = dir.join("latin1.tex");
+        fs::write(&path, &[0xff, 0xfe, b'a', b'\n']).unwrap();
+
+        let err = read_tex_file(&path).unwrap_err();
+        assert!(matches!(err, FsError::InvalidUtf8 { .. }));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
