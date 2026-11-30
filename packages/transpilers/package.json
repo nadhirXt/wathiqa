@@ -1,0 +1,9 @@
+{
+  "name": "@wathiqa/transpilers",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Transpileurs TypeScript purs (JSON -> LaTeX propre, zéro dépendance UI/Tauri)",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "main": "./index.ts"
+}

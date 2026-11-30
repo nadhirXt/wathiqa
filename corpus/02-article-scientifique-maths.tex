@@ -1,0 +1,65 @@
+% !TEX program = pdflatex
+% Corpus Wathiqa 02 — Article scientifique (maths, théorèmes, preuves, matrices)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french, provide=*]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath, amssymb, amsthm}
+
+\newtheorem{theoreme}{Théorème}[section]
+\newtheorem{lemme}[theoreme]{Lemme}
+\theoremstyle{definition}
+\newtheorem{definition}[theoreme]{Définition}
+
+\title{Convergence d'un schéma itératif pour systèmes linéaires symétriques}
+\author{Équipe Analyse Numérique}
+\date{Novembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Nous étudions la vitesse de convergence d'une méthode de relaxation appliquée à une matrice symétrique définie positive $A \in \mathbb{R}^{n \times n}$.
+\end{abstract}
+
+\section{Cadre fonctionnel}
+
+\begin{definition}
+Une matrice symétrique $A \in \mathbb{R}^{n \times n}$ est dite \emph{définie positive} si pour tout vecteur non nul $x \in \mathbb{R}^n$, on a $x^\top A x > 0$.
+\end{definition}
+
+Considérons le système linéaire $Ax = b$ avec l'exemple concret :
+\begin{equation}\label{eq:matrice}
+  A = \begin{pmatrix}
+    4 & -1 & 0 \\
+    -1 & 4 & -1 \\
+    0 & -1 & 4
+  \end{pmatrix}, \qquad
+  b = \begin{pmatrix}
+    2 \\ 6 \\ 2
+  \end{pmatrix}.
+\end{equation}
+
+\section{Résultat principal}
+
+\begin{lemme}\label{lem:rayon}
+Soit $M_\omega = \frac{1}{\omega} D + L$ la décomposition de relaxation de paramètre $\omega \in (0,2)$. Alors la matrice d'itération $T_\omega = I - M_\omega^{-1} A$ vérifie $\rho(T_\omega) < 1$.
+\end{lemme}
+
+\begin{theoreme}
+Sous les hypothèses du lemme~\ref{lem:rayon}, pour tout $x^{(0)} \in \mathbb{R}^n$, la suite définie par
+\begin{align}
+  r^{(k)} &= b - A x^{(k)}, \\
+  x^{(k+1)} &= x^{(k)} + M_\omega^{-1} r^{(k)}
+\end{align}
+converge vers l'unique solution $x^\star = A^{-1} b$ du système~\eqref{eq:matrice}.
+\end{theoreme}
+
+\begin{proof}
+En posant $e^{(k)} = x^{(k)} - x^\star$, on obtient $e^{(k+1)} = T_\omega e^{(k)}$, d'où $\|e^{(k)}\|_2 \le \|T_\omega^k\|_2 \|e^{(0)}\|_2 \to 0$ lorsque $k \to +\infty$.
+\end{proof}
+
+\end{document}

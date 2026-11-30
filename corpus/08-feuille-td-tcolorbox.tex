@@ -1,0 +1,54 @@
+% !TEX program = pdflatex
+% Corpus Wathiqa 08 — Feuille de TD / Examen avec encadrés tcolorbox
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french, provide=*]{babel}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+
+\newtcolorbox[auto counter]{exercice}[1][]{
+  enhanced, breakable,
+  colback=blue!3!white, colframe=blue!65!black,
+  fonttitle=\bfseries,
+  title={Exercice~\thetcbcounter\ifx\relax#1\relax\else\ — #1\fi}
+}
+
+\newtcolorbox{rappel}{
+  enhanced,
+  colback=yellow!10!white, colframe=orange!75!black,
+  fonttitle=\bfseries, title={Rappel de cours}
+}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Travaux Dirigés — Algèbre Linéaire}\\[4pt]
+  {\normalsize Année universitaire 2026--2027 \quad|\quad Durée : 1h30}
+\end{center}
+
+\begin{rappel}
+Une application linéaire $u : E \to F$ en dimension finie vérifie la formule du rang :
+\[
+  \dim(E) = \dim(\ker u) + \operatorname{rg}(u).
+\]
+\end{rappel}
+
+\begin{exercice}[Noyau et image d'un endomorphisme]
+Soit $f : \mathbb{R}^3 \to \mathbb{R}^3$ définie par $f(x,y,z) = (x+y,\, y+z,\, x+2y+z)$.
+\begin{enumerate}
+  \item Écrire la matrice $M$ de $f$ dans la base canonique de $\mathbb{R}^3$.
+  \item Déterminer une base de $\ker(f)$ et en déduire $\operatorname{rg}(f)$.
+  \item L'application $f$ est-elle bijective ? Justifier.
+\end{enumerate}
+\end{exercice}
+
+\begin{exercice}[Valeurs propres]
+Calculer le polynôme caractéristique $P_A(\lambda) = \det(A - \lambda I_2)$ pour $A = \begin{pmatrix} 3 & 1 \\ 2 & 2 \end{pmatrix}$.
+\end{exercice}
+
+\end{document}

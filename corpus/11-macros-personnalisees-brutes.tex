@@ -1,0 +1,41 @@
+% !TEX program = pdflatex
+% Corpus Wathiqa 11 — Macros personnelles complexes (test des blocs gris bruts — S06)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french, provide=*]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{xcolor}
+
+% Macros personnelles que le Mode Visuel ne doit JAMAIS réécrire ni casser
+\newcommand{\norme}[1]{\left\lVert #1 \right\rVert}
+\newcommand{\pscal}[2]{\left\langle #1,\; #2 \right\rangle}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\newcommand{\badgeStatut}[2]{%
+  \colorbox{#1!15}{\textcolor{#1!80!black}{\textbf{\small #2}}}%
+}
+\newenvironment{encadrePerso}[1]{%
+  \par\medskip\noindent\textbf{[#1]}\enspace\itshape
+}{%
+  \par\medskip
+}
+
+\begin{document}
+
+\section{Préservation stricte des macros utilisateur}
+
+Ce paragraphe standard contient du \textbf{gras}, de l'\textit{italique} et un appel de macro personnalisée \badgeStatut{blue}{VALIDÉ} au milieu d'une phrase.
+
+\begin{encadrePerso}{Hypothèse H1}
+Pour tout $u, v \in \mathcal{H}$, l'inégalité de Cauchy-Schwarz s'écrit $|\pscal{u}{v}| \le \norme{u}\,\norme{v}$.
+\end{encadrePerso}
+
+Le problème d'optimisation régularisé s'écrit avec nos macros :
+\begin{equation}
+  u^\star = \argmin_{u \in \mathcal{H}} \left\{ \frac{1}{2}\norme{A u - y}^2 + \lambda \norme{u}^2 \right\}.
+\end{equation}
+
+\end{document}

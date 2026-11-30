@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "count": 20,
+  "files": [
+    {
+      "file": "01-rapport-bilingue-fr-ar.tex",
+      "sha256": "b64f5a79002c88005526ab550de3e8f84921ac5cb693590be47e2deb8bc2260a",
+      "engine": "lualatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "02-article-scientifique-maths.tex",
+      "sha256": "ea29955c1b113e5b3b39253ba38e6a7aeb305ade4ac3115832404347f6fdba48",
+      "engine": "pdflatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "03-figures-subcaption.tex",
+      "sha256": "31b2ff36148a9439ed9b0d7197466c26f9f1bb724b06ee71cc5f41fc9badd0fe",
+      "engine": "pdflatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "04-tableaux-booktabs-multirow.tex",
+      "sha256": "1d8eb2a9f5d8b8b8338253f7ed7d974055a2dd36f1de1a1caaee4a7a472a63e3",
+      "engine": "pdflatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "05-diagramme-tikz-organigramme.tex",
+      "sha256": "b463b39d25722ceb92119b81562900e22a6943f9acd348205af59414eac67d1a",
+      "engine": "pdflatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "06-tikz-courbes-mathematiques.tex",
+      "sha256": "bdc5b5217f0569308992b0124dcff1f33dcb2bf24f7edaff1cb3a860a4697e5e",
+      "engine": "pdflatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "07-presentation-beamer.tex",
+      "sha256": "e61544ad92d9e56d1b20442ab5ed58c17c224bcd8bc883af137d72d1aadc8282",
+      "engine": "pdflatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "08-feuille-td-tcolorbox.tex",
+      "sha256": "9d01a917b55d2cc92081c7197c055d99c0c5548be069f76dc7e3db784282f3f3",
+      "engine": "pdflatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "09-rapport-institutionnel-couleurs.tex",
+      "sha256": "f79af125f31eb3b96e16bb3cf27f71a54c400ed34ccc549ded29d1212e0e6753",
+      "engine": "lualatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "10-article-deux-colonnes.tex",
+      "sha256": "c2c95edef448ef29536e9c272269663911fa1f6b467dd7ba4e9c47f42a453e13",
+      "engine": "pdflatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "11-macros-personnalisees-brutes.tex",
+      "sha256": "56e7ab9c3a181609e910dda04048371ea96f0609a943a7968b075862e94ef8d2",
+      "engine": "pdflatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "12-cours-arabe-complet-rtl.tex",
+      "sha256": "9e15da985361e08b9464ac88ff0056aff75cf864e4c84ba57038bfbdfa31731a",
+      "engine": "lualatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "13-bilingue-anglais-arabe.tex",
+      "sha256": "87260c0dc642ebad5a0aecbd1e82b8453ce87fb3b8b53efb828328cb85a2c71f",
+      "engine": "lualatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "14-long-document-10-pages.tex",
+      "sha256": "a6bed6a72e79c4b7b06a05c99b2e2650d8f98366dade75f68ef659727a7729a4",
+      "engine": "pdflatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "15-long-lualatex-10-pages.tex",
+      "sha256": "3129778cfd48aba14b97afa42288e081dcc761a2bea3e838f47673c4bf56bfca",
+      "engine": "lualatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "16-bibliographie-et-citations.tex",
+      "sha256": "741855fb53ab3a3d5bfa6e5c97ff627c8b39ee841b48f7a9d0375548e4b5ca80",
+      "engine": "pdflatex",
+      "standalone": true,
+      "role": "standalone-compilable + roundtrip"
+    },
+    {
+      "file": "main (copy 1).tex",
+      "sha256": "24d3f78dfb58d627f8a4446d5d8ff8f03cd0763ef2d5f84af147ba85522ae9ef",
+      "engine": "pdflatex",
+      "standalone": false,
+      "role": "roundtrip-only (point d'entrée multi-fichiers réel)"
+    },
+    {
+      "file": "main (copy 2).tex",
+      "sha256": "1619202ccf0786badd69683f61282ec3cbdece7b9f13884c04c534491d919993",
+      "engine": "pdflatex",
+      "standalone": false,
+      "role": "roundtrip-only (point d'entrée multi-fichiers réel)"
+    },
+    {
+      "file": "main (copy 3).tex",
+      "sha256": "c86cc713c69ed283527e4b1e37c484f2c9a65d41d073a5d233ecca0c135e63d1",
+      "engine": "pdflatex",
+      "standalone": false,
+      "role": "roundtrip-only (point d'entrée multi-fichiers réel)"
+    },
+    {
+      "file": "main.tex",
+      "sha256": "b6fbb467e9ec05e94e2f8e3ae0444574a992ab8d4f7565c31c1aa9dc53d048e3",
+      "engine": "pdflatex",
+      "standalone": false,
+      "role": "roundtrip-only (point d'entrée multi-fichiers réel)"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+# Dépendances & builds
+node_modules/
+dist/
+dist-ssr/
+target/
+*.local
+
+# Cache et artefacts Tauri / Rust
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Artefacts temporaires LaTeX (jamais versionnés hors cas de test explicite)
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.lof
+*.lot
+*.nav
+*.snm
+*.vrb
+*.bbl
+*.blg
+*.fmt
+
+# Dossiers temporaires et OS
+.DS_Store
+Thumbs.db
+.tmp/
+.wathiqa/cache/

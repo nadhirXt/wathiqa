@@ -1,0 +1,41 @@
+% !TEX program = pdflatex
+% Corpus Wathiqa 16 — Bibliographie, références croisées, notes et hyperref
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french, provide=*]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true, linkcolor=blue!70!black, citecolor=green!50!black, urlcolor=blue!70!black]{hyperref}
+
+\title{Gestion des Références Bibliographiques et Liens Hypertextes}
+\author{Wathiqa — Corpus}
+\date{Novembre 2026}
+
+\begin{document}
+\maketitle
+
+\section{Citations et notes de bas de page}\label{sec:intro}
+
+L'architecture typographique de \LaTeX{} repose sur les travaux fondateurs de Knuth~\cite{knuth1984} et la structuration documentaire de Lamport~\cite{lamport1994}\footnote{Voir également la documentation officielle du projet \LaTeX3.}.
+
+Les exigences principales rappelées en section~\ref{sec:intro} sont :
+\begin{enumerate}[label=\textbf{R\arabic*.}]
+  \item Compatibilité native avec TeX Live, TeXmaker et TeXstudio.
+  \item Zéro réécriture destructive sur le fichier source.
+  \item Navigation bidirectionnelle précise entre code et aperçu PDF~\cite{laurens2008}.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+\bibitem{knuth1984}
+  Donald~E. Knuth, \emph{The \TeX book}, Addison-Wesley, 1984.
+\bibitem{lamport1994}
+  Leslie Lamport, \emph{\LaTeX: A Document Preparation System}, 2\textsuperscript{e} édition, Addison-Wesley, 1994.
+\bibitem{laurens2008}
+  Jérôme Laurens, \emph{Direct and reverse synchronization with Sync\TeX}, TUGboat, vol.~29, 2008.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,48 @@
+% !TEX program = lualatex
+% Corpus Wathiqa 15 — Benchmark 10 pages LuaLaTeX + fontspec (cible D3 : section < 2 s)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{FreeSerif}
+\usepackage[french, provide=*]{babel}
+\usepackage{lipsum}
+
+\title{Document de Référence — Benchmark 10 Pages (\texttt{lualatex})}
+\author{Wathiqa Performance Suite}
+\date{Novembre 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Contexte typographique OpenType}
+\lipsum[1-5]
+
+\section{Équations et opérateurs}
+\lipsum[6-9]
+\begin{equation}
+  \int_{\Omega} \nabla u \cdot \nabla v \, dx = \int_{\Omega} f v \, dx, \qquad \forall v \in H_0^1(\Omega).
+\end{equation}
+\lipsum[10-14]
+
+\section{Compilation par section active}
+\lipsum[15-22]
+
+\section{Synthèse chiffrée}
+\begin{center}
+\begin{tabular}{lrr}
+  \toprule
+  Section & Pages & Temps cible (s) \\
+  \midrule
+  Section isolée   & 2  & < 2,0 \\
+  Document complet & 10 & < 4,5 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+\lipsum[23-36]
+
+\end{document}

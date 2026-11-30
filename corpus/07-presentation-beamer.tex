@@ -1,0 +1,50 @@
+% !TEX program = pdflatex
+% Corpus Wathiqa 07 — Présentation Beamer avec colonnes, TikZ et animations \onslide
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french, provide=*]{babel}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+
+\usetheme{Madrid}
+\usecolortheme{whale}
+
+\title[Wathiqa Beamer]{Présentation Scientifique avec Animations}
+\author{Wathiqa Studio}
+\institute{Corpus de test}
+\date{Novembre 2026}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Apparition progressive et double colonne}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Points clés}
+        \begin{itemize}
+          \item<1-> Fichier \texttt{.tex} 100\,\% standard
+          \item<2-> Aperçu rapide et SyncTeX
+          \item<3-> Animations Beamer contrôlées
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \begin{tikzpicture}[
+        box/.style={draw=blue!70!black, fill=blue!8, rounded corners, minimum width=2.8cm, minimum height=0.8cm}
+      ]
+        \onslide<1->{\node[box] (s1) at (0,2) {Source \texttt{.tex}};}
+        \onslide<2->{\node[box] (s2) at (0,0.6) {TeX Live}; \draw[-{Stealth}, thick] (s1) -- (s2);}
+        \onslide<3->{\node[box] (s3) at (0,-0.8) {PDF final}; \draw[-{Stealth}, thick] (s2) -- (s3);}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

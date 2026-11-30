@@ -1,0 +1,54 @@
+% !TEX program = pdflatex
+% Corpus Wathiqa 03 — Placement d'images et sous-figures côte à côte (S01 & S02)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french, provide=*]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{subcaption}
+
+\title{Mise en page de figures simples et côte à côte}
+\author{Wathiqa — Scénarios S01 et S02}
+\date{Novembre 2026}
+
+\begin{document}
+\maketitle
+
+\section{Figure centrée calibrée sur la largeur du texte}
+
+La figure~\ref{fig:unique} utilise une largeur relative \texttt{0.65\textbackslash textwidth}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.65\textwidth]{example-image-a}
+  \caption{Vue générale calibrée à 65\,\% de la largeur du texte.}
+  \label{fig:unique}
+\end{figure}
+
+\section{Deux images côte à côte avec sous-légendes}
+
+La figure~\ref{fig:comparaison} compare deux états côte à côte grâce à \texttt{subcaption}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{example-image-a}
+    \caption{État initial avant traitement.}
+    \label{fig:avant}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{example-image-b}
+    \caption{État final après optimisation.}
+    \label{fig:apres}
+  \end{subfigure}
+  \caption{Comparaison visuelle de deux images côte à côte.}
+  \label{fig:comparaison}
+\end{figure}
+
+\end{document}

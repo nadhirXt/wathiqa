@@ -1,0 +1,45 @@
+% !TEX program = pdflatex
+% Corpus Wathiqa 06 — Figure TikZ géométrique et mathématique
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french, provide=*]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, calc}
+
+\begin{document}
+
+\section*{Interprétation géométrique de l'intégrale de Riemann}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.25]
+  % Aire sous la courbe
+  \fill[blue!12, domain=0.5:3.5, variable=\x]
+    (0.5,0) -- plot ({\x}, {0.25*\x*\x + 0.6}) -- (3.5,0) -- cycle;
+
+  % Rectangles d'approximation
+  \foreach \x in {0.5, 1.25, 2.0, 2.75} {
+    \draw[blue!60!black, fill=blue!20, fill opacity=0.45]
+      (\x, 0) rectangle ({\x+0.75}, {0.25*\x*\x + 0.6});
+  }
+
+  % Courbe lisse
+  \draw[red!75!black, very thick, domain=0.2:3.8, samples=80]
+    plot (\x, {0.25*\x*\x + 0.6}) node[right] {$y = f(x)$};
+
+  % Axes
+  \draw[-{Stealth[length=2.8mm]}, thick] (-0.3,0) -- (4.3,0) node[below right] {$x$};
+  \draw[-{Stealth[length=2.8mm]}, thick] (0,-0.3) -- (0,4.4) node[above left] {$y$};
+
+  % Bornes
+  \draw[dashed] (0.5,0) node[below] {$a$} -- (0.5,{0.25*0.25 + 0.6});
+  \draw[dashed] (3.5,0) node[below] {$b$} -- (3.5,{0.25*12.25 + 0.6});
+  \node at (2.1, 1.1) {$\displaystyle \int_a^b f(x)\,dx$};
+\end{tikzpicture}
+\end{center}
+
+\end{document}

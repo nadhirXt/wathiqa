@@ -1,0 +1,79 @@
+% !TEX program = lualatex
+% Corpus Wathiqa — document de test bilingue FR/AR (LTR + RTL, LuaLaTeX & XeLaTeX)
+\documentclass[12pt,a4paper]{article}
+
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{iftex}
+
+\ifLuaTeX
+  \usepackage[bidi=basic]{babel}
+\else
+  \usepackage[bidi=default]{babel}
+\fi
+\babelprovide[import, main]{french}
+\babelprovide[import]{arabic}
+
+\babelfont{rm}{FreeSerif}
+\babelfont[arabic]{rm}{Amiri}
+
+\newcommand{\ar}[1]{\foreignlanguage{arabic}{#1}}
+\newcommand{\fr}[1]{\foreignlanguage{french}{#1}}
+
+\title{Rapport de test bilingue\\ \ar{تقرير اختبار ثنائي اللغة}}
+\author{Wathiqa — corpus}
+\date{30 novembre 2026}
+
+\begin{document}
+\maketitle
+
+\section{Introduction en français}
+Ce document mélange du texte de gauche à droite et du texte de droite à
+gauche. Il sert à vérifier l'affichage dans l'éditeur et la compilation
+avec LuaLaTeX et XeLaTeX. Un mot arabe au milieu d'une phrase :
+\ar{مرحبا}، puis le texte français reprend normalement.
+
+\begin{otherlanguage}{arabic}
+\section{مقدمة باللغة العربية}
+
+هذا النص مكتوب باللغة العربية من اليمين إلى اليسار. الهدف هو التأكد من
+أن المحرر يعرض الأسطر بشكل صحيح، وأن الترجمة تعمل بدون أخطاء.
+نضيف كلمة فرنسية داخل الجملة: \fr{\LaTeX}، ثم يستمر النص العربي.
+
+\begin{itemize}
+  \item العنصر الأول من القائمة
+  \item العنصر الثاني مع رقم: 2026
+  \item العنصر الثالث (بين قوسين)
+\end{itemize}
+\end{otherlanguage}
+
+\section{Mathématiques}
+Une équation numérotée doit rester de gauche à droite :
+\begin{equation}
+  E = mc^2, \qquad \int_0^1 x^2 \, dx = \frac{1}{3}.
+\end{equation}
+
+\begin{otherlanguage}{arabic}
+المعادلة التالية داخل فقرة عربية:
+\begin{equation}
+  a^2 + b^2 = c^2
+\end{equation}
+\end{otherlanguage}
+
+\section{Tableau bilingue}
+\begin{table}[htbp]
+  \centering
+  \begin{tabular}{lll}
+    \toprule
+    Français & \ar{العربية} & Valeur \\
+    \midrule
+    Pomme    & \ar{تفاحة}   & 12 \\
+    Livre    & \ar{كتاب}    & 7  \\
+    École    & \ar{مدرسة}   & 3  \\
+    \bottomrule
+  \end{tabular}
+  \caption{Tableau avec colonnes LTR et RTL.}
+\end{table}
+
+\end{document}

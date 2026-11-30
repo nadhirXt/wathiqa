@@ -1,0 +1,46 @@
+% !TEX program = lualatex
+% Corpus Wathiqa 13 — Document bilingue Anglais / Arabe (LTR + RTL)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[bidi=basic]{babel}
+\babelprovide[import, main]{english}
+\babelprovide[import]{arabic}
+
+\babelfont{rm}{FreeSerif}
+\babelfont[arabic]{rm}{Amiri}
+
+\newcommand{\ar}[1]{\foreignlanguage{arabic}{#1}}
+
+\title{Multilingual Scientific Typesetting\\ \ar{الصف الطباعي العلمي متعدد اللغات}}
+\author{Wathiqa Test Suite}
+\date{November 30, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Overview}
+This document verifies bilingual English and Arabic paragraphs, inline terms such as \ar{خوارزمية}, and shared mathematical notation.
+
+\begin{otherlanguage}{arabic}
+\section{ملخص تنفيذي}
+
+تسمح بنية البرنامج بالتحويل السلس بين الوضع المرئي ووضع الشيفرة المصدرية دون تعديل الأوامر غير المعروفة، مع دعم كامل للغتين العربية والإنجليزية في عام 2026.
+\end{otherlanguage}
+
+\section{Terminology Mapping}
+\begin{center}
+\begin{tabular}{ll}
+  \toprule
+  English Term & \ar{المصطلح العربي} \\
+  \midrule
+  Compiler     & \ar{مُصرِّف} \\
+  Font family  & \ar{عائلة الخطوط} \\
+  Bounding box & \ar{الإطار المحيط} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

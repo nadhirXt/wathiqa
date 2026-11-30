@@ -1,0 +1,51 @@
+% !TEX program = pdflatex
+% Corpus Wathiqa 05 — Diagramme TikZ structuré (nœuds, ancres, flèches — S09)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french, provide=*]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+
+\definecolor{PrimaryBlue}{HTML}{003A70}
+\definecolor{AccentGold}{HTML}{D49B15}
+\definecolor{SoftBg}{HTML}{F2F6FA}
+
+\begin{document}
+
+\section*{Circuit de validation d'un dossier}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    node distance=1.4cm and 2.2cm,
+    stepbox/.style={
+      rectangle, rounded corners=4pt, draw=PrimaryBlue, line width=1pt,
+      fill=SoftBg, text width=3.4cm, align=center, minimum height=1.1cm, font=\small\bfseries
+    },
+    decision/.style={
+      diamond, aspect=2, draw=AccentGold, line width=1pt,
+      fill=white, align=center, inner sep=3pt, font=\small
+    },
+    arrow/.style={-{Stealth[length=3mm]}, line width=0.9pt, draw=PrimaryBlue}
+  ]
+    \node[stepbox] (depot) {1. Réception du dossier};
+    \node[stepbox, below=of depot] (analyse) {2. Analyse financière \& risques};
+    \node[decision, below=of analyse] (comite) {Avis favorable ?};
+    \node[stepbox, below left=1.2cm and 0.8cm of comite] (accord) {3a. Notification d'accord};
+    \node[stepbox, below right=1.2cm and 0.8cm of comite] (rejet) {3b. Demande de compléments};
+
+    \draw[arrow] (depot) -- (analyse);
+    \draw[arrow] (analyse) -- (comite);
+    \draw[arrow] (comite.west) -| node[pos=0.25, above, font=\footnotesize] {Oui} (accord.north);
+    \draw[arrow] (comite.east) -| node[pos=0.25, above, font=\footnotesize] {Non} (rejet.north);
+    \draw[arrow, dashed] (rejet.east) -- ++(0.8,0) |- (analyse.east);
+  \end{tikzpicture}
+  \caption{Organigramme TikZ avec ancres nommées et styles réutilisables.}
+\end{figure}
+
+\end{document}

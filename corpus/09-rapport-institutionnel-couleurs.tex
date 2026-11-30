@@ -1,0 +1,67 @@
+% !TEX program = lualatex
+% Corpus Wathiqa 09 — Rapport institutionnel autonome (charte couleurs, en-têtes, tcolorbox — S07)
+\documentclass[12pt,a4paper]{report}
+
+\usepackage{fontspec}
+\setmainfont{FreeSerif}
+\usepackage[french, provide=*]{babel}
+\usepackage[margin=2.5cm, headheight=16pt]{geometry}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs}
+
+\definecolor{BrandNavy}{HTML}{003A70}
+\definecolor{BrandGold}{HTML}{D49B15}
+\definecolor{LightPanel}{HTML}{F5F8FC}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{BrandNavy}Rapport d'Analyse Financière}
+\fancyhead[R]{\small\color{BrandNavy}Exercice 2026}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries\color{BrandNavy}}
+  {\filright\large\color{BrandGold}\MakeUppercase{\chaptertitlename}~\thechapter}
+  {6pt}
+  {\titlerule[1.2pt]\vspace{6pt}\filright}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{3cm}
+  {\color{BrandGold}\rule{\textwidth}{2pt}}\\[1cm]
+  {\Huge\bfseries\color{BrandNavy} Rapport d'Évaluation des Risques Financiers}\\[0.6cm]
+  {\Large Direction des Études \& de la Stratégie}\\[1cm]
+  {\color{BrandGold}\rule{\textwidth}{2pt}}\\[3cm]
+  {\large Novembre 2026}
+  \vfill
+\end{titlepage}
+
+\chapter{Synthèse Exécutive}
+
+Ce rapport autonome teste le Studio de Thèmes de Wathiqa : palette institutionnelle, en-têtes \texttt{fancyhdr} et encadrés de synthèse.
+
+\begin{tcolorbox}[colback=LightPanel, colframe=BrandNavy, title={Indicateur clé de solvabilité}]
+Le ratio prudentiel consolidé s'établit à \textbf{13,8\,\%} au quatrième trimestre 2026, au-dessus du seuil réglementaire minimal de 9,5\,\%.
+\end{tcolorbox}
+
+\section{Répartition du portefeuille}
+
+\begin{center}
+\begin{tabular}{lrr}
+  \toprule
+  Catégorie d'actifs & Encours (Mds DZD) & Part (\%) \\
+  \midrule
+  Crédits à l'économie & 845,2 & 68,4 \\
+  Titres souverains    & 290,5 & 23,5 \\
+  Liquidités banques   & 100,3 &  8,1 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

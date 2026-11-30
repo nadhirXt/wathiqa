@@ -1,0 +1,61 @@
+% !TEX program = pdflatex
+% Corpus Wathiqa 04 — Tableaux professionnels booktabs, multirow et tabularx (S08)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french, provide=*]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{array}
+
+\title{Tableaux financiers et scientifiques avec \texttt{booktabs}}
+\author{Wathiqa — Scénario S08}
+\date{Novembre 2026}
+
+\begin{document}
+\maketitle
+
+\section{Tableau avec fusion de lignes et de colonnes}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Synthèse trimestrielle des engagements par segment (en millions DZD).}
+  \label{tab:engagements}
+  \begin{tabular}{llrrr}
+    \toprule
+    \multirow{2}{*}{Segment} & \multirow{2}{*}{Produit} & \multicolumn{2}{c}{Exercice} & \multirow{2}{*}{Variation} \\
+    \cmidrule(lr){3-4}
+    & & 2025 & 2026 & \\
+    \midrule
+    \multirow{2}{*}{Entreprises} & Crédit d'investissement & 1\,420 & 1\,580 & +11,3\,\% \\
+                                 & Crédit d'exploitation   &   980 & 1\,045 &  +6,6\,\% \\
+    \midrule
+    \multirow{2}{*}{Particuliers} & Financement immobilier &   760 &   835 &  +9,9\,\% \\
+                                  & Crédit consommation    &   310 &   340 &  +9,7\,\% \\
+    \midrule
+    \multicolumn{2}{l}{\textbf{Total général}} & \textbf{3\,470} & \textbf{3\,800} & \textbf{+9,5\,\%} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Tableau auto-extensible \texttt{tabularx}}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Critères d'évaluation d'un dossier de crédit.}
+  \begin{tabularx}{\textwidth}{l X r}
+    \toprule
+    Critère & Description détaillée de l'analyse menée & Pondération \\
+    \midrule
+    Solvabilité & Structure des fonds propres, capacité d'autofinancement et ratio d'endettement net sur trois exercices. & 40\,\% \\
+    Garanties & Sûretés réelles et personnelles mobilisables en couverture du risque principal. & 30\,\% \\
+    Marché & Positionnement concurrentiel, carnet de commandes et résilience sectorielle. & 30\,\% \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\end{document}

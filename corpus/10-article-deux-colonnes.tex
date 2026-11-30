@@ -1,0 +1,60 @@
+% !TEX program = pdflatex
+% Corpus Wathiqa 10 — Article scientifique sur deux colonnes (twocolumn, table*, figure)
+\documentclass[10pt,a4paper,twocolumn]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french, provide=*]{babel}
+\usepackage[margin=1.8cm, columnsep=0.7cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\title{Architecture Basse Latence pour l'Aperçu Documentaire}
+\author{Laboratoire Systèmes Interactifs}
+\date{Novembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Cet article sur deux colonnes vérifie la gestion des flottants sur une colonne (\texttt{figure}) et sur toute la page (\texttt{table*}).
+\end{abstract}
+
+\section{Modèle de temps de réponse}
+
+Le temps total de rafraîchissement $T_{\text{total}}$ se décompose en :
+\begin{equation}
+  T_{\text{total}} = T_{\text{parse}} + T_{\text{tex}} + T_{\text{pdf}}.
+\end{equation}
+Grâce au préambule précompilé, $T_{\text{tex}}$ diminue fortement sur un document standard.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{example-image-a}
+  \caption{Figure ajustée à la largeur d'une colonne (\texttt{\textbackslash columnwidth}).}
+\end{figure}
+
+\section{Mesures comparatives}
+
+Le tableau~\ref{tab:latence} s'étend sur les deux colonnes.
+
+\begin{table*}[t]
+  \centering
+  \caption{Temps médian de recompilation sur un document de 10 pages.}
+  \label{tab:latence}
+  \begin{tabular}{lrrr}
+    \toprule
+    Mode de compilation & Démarrage à froid (ms) & Recompilation incrémentale (ms) & Gain \\
+    \midrule
+    \texttt{pdflatex} complet          & 1\,450 & 1\,420 & 1,0$\times$ \\
+    \texttt{pdflatex} + format \texttt{.fmt}  & 1\,480 &   410 & 3,5$\times$ \\
+    \texttt{lualatex} section courante & 2\,900 & 1\,250 & 2,3$\times$ \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+La séparation stricte entre l'interface et les transpileurs garantit la reproductibilité des sorties `.tex`.
+
+\end{document}

@@ -1,0 +1,676 @@
+% ============================================================================
+%  RAPPORT DE STAGE — BNP PARIBAS EL DJAZAÏR
+%  Filière : Diplôme Supérieur d'Études Bancaires (DSEB)
+%  École Supérieure de Banque (ESB)
+%  Auteure : Benaziza Soumia
+%  Thème : Le Montage d'un Dossier de Crédit
+%  Design Corporate : Charte BNP Paribas (Vert #00915A, Anthracite #1A1A2E)
+% ============================================================================
+\documentclass[12pt, a4paper, oneside]{report}
+
+% ─────────────────────────── 1. ENCODAGE & LANGUE ───────────────────────────
+\usepackage{iftex}
+\ifXeTeX
+  \usepackage{fontspec}
+  \setmainfont{Latin Modern Roman}
+  \setsansfont{Latin Modern Sans}
+  \setmonofont{Latin Modern Mono}
+  \usepackage[french, provide=*]{babel}
+  \usepackage{microtype}
+  \microtypesetup{protrusion=true, expansion=false}
+\else
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+  \usepackage[french, provide=*]{babel}
+  \usepackage{microtype}
+  \microtypesetup{protrusion=true, expansion=true}
+\fi
+
+% Définition robuste des guillemets et typographie française
+\providecommand{\og}{\guillemotleft~}
+\providecommand{\fg}{~\guillemotright}
+\setlength{\emergencystretch}{2.5em}
+
+% --- Tableaux et Couleurs ---
+\usepackage[table]{xcolor}
+\usepackage{tabularx}
+\usepackage{xltabular}     % Indispensable pour les longs tableaux multi-pages
+\usepackage{multirow}
+\usepackage{booktabs}
+
+% --- Graphiques et TikZ ---
+\usepackage{graphicx}
+\usepackage{pdflscape}     % Pour l'Annexe 2 en mode paysage
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, shadows, calc}
+
+
+% Configuration des intitulés français
+\addto\captionsfrench{%
+  \renewcommand{\contentsname}{Table des matières}%
+  \renewcommand{\listfigurename}{Liste des figures}%
+  \renewcommand{\listtablename}{Liste des tableaux}%
+  \renewcommand{\chaptername}{Chapitre}%
+  \renewcommand{\figurename}{Figure}%
+  \renewcommand{\tablename}{Tableau}%
+}
+
+% ─────────────────────────── 2. GÉOMÉTRIE & ESPACEMENT ───────────────────────
+\usepackage[
+    a4paper,
+    left=2.8cm,
+    right=2.2cm,
+    top=2.5cm,
+    bottom=2.5cm,
+    headheight=16pt,
+    headsep=15pt,
+    footskip=26pt
+]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\setlength{\parskip}{4pt plus 1pt minus 1pt}
+\setlength{\parindent}{0pt}
+
+% ─────────────────────────── 3. MATHÉMATIQUES ───────────────────────────────
+\usepackage{amsmath, amsfonts, amssymb, mathtools}
+
+% ─────────────────────────── 4. GRAPHISMES & COULEURS ───────────────────────
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{tikz}
+\usetikzlibrary{calc, arrows.meta, positioning, shapes.geometric, fit, backgrounds, shadows}
+
+% ─────────────────────────── 5. TABLEAUX & LÉGENDES ─────────────────────────
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+
+% ─────────────────────────── 6. BOÎTES & DESIGN ─────────────────────────────
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+
+% ─────────────────────────── 7. TITRES & STRUCTURE ───────────────────────────
+\usepackage{titlesec}
+\usepackage{titletoc}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║                   PALETTE DE COULEURS BNP PARIBAS                    ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\definecolor{bnpgreen}{HTML}{00915A}        % Vert emblématique BNP Paribas
+\definecolor{bnpgreendark}{HTML}{006B42}    % Vert foncé corporate
+\definecolor{bnpgreenlight}{HTML}{E8F5E9}   % Vert clair pour arrière-plans
+\definecolor{bnpdark}{HTML}{1A1A2E}         % Anthracite / Nuit corporate
+\definecolor{bnpanthracite}{HTML}{2D2D2D}   % Gris très foncé (texte titres)
+\definecolor{bnpgray}{HTML}{555E6C}         % Gris moyen structurant
+\definecolor{bnplightgray}{HTML}{F3F4F6}    % Gris très clair pour cartouches
+\definecolor{bnpwhite}{HTML}{FFFFFF}        % Blanc pur
+\definecolor{bnpaccent}{HTML}{34D399}       % Accent vert émeraude clair
+
+% ─────────────────────────── 8. HYPERLIENS & SIGNETS ────────────────────────
+\usepackage[
+    colorlinks=true,
+    linkcolor=bnpgreen,
+    urlcolor=bnpgreen,
+    citecolor=bnpgreendark,
+    filecolor=bnpgreen,
+    pdfpagelabels=true,
+    plainpages=false,
+    pdfauthor={Benaziza Soumia},
+    pdftitle={Le Montage d'un Dossier de Crédit - BNP Paribas El Djazaïr},
+    pdfsubject={Rapport de Stage - DSEB - École Supérieure de Banque},
+    pdfkeywords={BNP Paribas, Crédit bancaire, Analyse financière, Risques, ESB}
+]{hyperref}
+\usepackage{bookmark}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║                   ENVIRONNEMENTS TCOLORBOX BNP                       ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\newtcolorbox{bnpbox}[2][]{%
+  enhanced,
+  breakable,
+  colback=bnpgreenlight!45,
+  colframe=bnpgreen,
+  coltitle=white,
+  fonttitle=\bfseries\sffamily,
+  title={#2},
+  boxrule=1.1pt,
+  arc=4pt,
+  left=10pt,
+  right=10pt,
+  top=8pt,
+  bottom=8pt,
+  drop shadow={opacity=0.06, shadow xshift=1.2pt, shadow yshift=-1.2pt},
+  #1
+}
+
+\newtcolorbox{bnpprofilebox}[2][]{%
+  enhanced,
+  breakable,
+  colback=white,
+  colframe=bnpanthracite,
+  coltitle=white,
+  fonttitle=\bfseries\sffamily,
+  title={#2},
+  boxrule=1pt,
+  arc=3pt,
+  borderline west={4pt}{0pt}{bnpgreen},
+  left=12pt,
+  right=10pt,
+  top=8pt,
+  bottom=8pt,
+  drop shadow={opacity=0.05, shadow xshift=1pt, shadow yshift=-1pt},
+  #1
+}
+
+\newtcolorbox{bnpratiobox}[2][]{%
+  enhanced,
+  breakable,
+  colback=bnplightgray!60,
+  colframe=bnpgreendark,
+  coltitle=white,
+  fonttitle=\bfseries\sffamily\small,
+  title={#2},
+  boxrule=1pt,
+  arc=3pt,
+  left=10pt,
+  right=10pt,
+  top=6pt,
+  bottom=6pt,
+  drop shadow={opacity=0.04, shadow xshift=1pt, shadow yshift=-1pt},
+  #1
+}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║        BANDEAU DÉCORATIF DE CHAPITRE (SANS DÉBORDEMENT)             ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\newcommand{\ChapBanner}[1]{%
+  \noindent\makebox[\textwidth][c]{%
+    \begin{tikzpicture}[outer sep=0pt, inner sep=0pt]
+      \node[
+        fill=bnpgreen,
+        text=white,
+        minimum width=\textwidth,
+        minimum height=2.2cm,
+        anchor=north west,
+        inner xsep=18pt,
+        inner ysep=0pt,
+        align=left
+      ] (box) {%
+        \begin{minipage}{\dimexpr\textwidth-36pt\relax}
+          \vspace{10pt}
+          {\fontsize{11}{13}\selectfont\MakeUppercase{Chapitre \thechapter}}\\[6pt]
+          {\fontsize{20}{24}\selectfont\bfseries #1}
+          \vspace{8pt}
+        \end{minipage}%
+      };
+      \fill[bnpgreendark]
+        (box.south west) rectangle ([yshift=-4pt]box.south east);
+    \end{tikzpicture}%
+  }%
+}
+
+\newcommand{\ChapBannerNoNum}[1]{%
+  \noindent\makebox[\textwidth][c]{%
+    \begin{tikzpicture}[outer sep=0pt, inner sep=0pt]
+      \node[
+        fill=bnpgreen,
+        text=white,
+        minimum width=\textwidth,
+        minimum height=1.6cm,
+        anchor=north west,
+        inner xsep=18pt,
+        inner ysep=0pt,
+        align=left
+      ] (box) {%
+        \begin{minipage}{\dimexpr\textwidth-36pt\relax}
+          \vspace{8pt}
+          {\fontsize{20}{24}\selectfont\bfseries #1}
+          \vspace{8pt}
+        \end{minipage}%
+      };
+      \fill[bnpgreendark]
+        (box.south west) rectangle ([yshift=-4pt]box.south east);
+    \end{tikzpicture}%
+  }%
+}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║              STYLE DES TITRES ET SOUS-TITRES (TITLESEC)              ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\titleformat{\chapter}[block]
+  {\normalfont}
+  {}
+  {0pt}
+  {\ChapBanner}
+  []
+
+\titleformat{name=\chapter, numberless}[block]
+  {\normalfont}
+  {}
+  {0pt}
+  {\ChapBannerNoNum}
+  []
+
+\titlespacing*{\chapter}{0pt}{-28pt}{24pt}
+
+\titleformat{\section}
+  {\Large\bfseries\color{bnpanthracite}}
+  {%
+    \tikz[baseline=(num.base)]{%
+      \node[fill=bnpgreen, text=white, minimum width=0.95cm, minimum height=0.95cm,
+            inner sep=0pt, font=\Large\bfseries] (num) {\thesection};
+    }%
+    \hspace{8pt}%
+  }
+  {0pt}
+  {}
+  [\vspace{2pt}{\color{bnpgreen}\titlerule[1.4pt]}\vspace{5pt}]
+
+\titlespacing*{\section}{0pt}{22pt}{10pt}
+
+\titleformat{\subsection}
+  {\large\bfseries\color{bnpanthracite}}
+  {%
+    {\color{bnpgreen}\rule[-2pt]{4pt}{15pt}}%
+    \hspace{6pt}%
+    {\color{bnpgreen}\thesubsection}%
+    \hspace{8pt}%
+  }
+  {0pt}
+  {}
+
+\titlespacing*{\subsection}{0pt}{16pt}{7pt}
+
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{bnpanthracite}}
+  {%
+    {\color{bnpgreen}$\blacktriangleright$}%
+    \hspace{5pt}%
+    {\color{bnpgreen}\thesubsubsection}%
+    \hspace{6pt}%
+  }
+  {0pt}
+  {}
+
+\titlespacing*{\subsubsection}{0pt}{13pt}{5pt}
+
+\titleformat{\paragraph}[block]
+  {\normalsize\bfseries\color{bnpgreendark}}
+  {%
+    {\color{bnpaccent}$\bullet$}%
+    \hspace{4pt}%
+  }
+  {0pt}
+  {}
+
+\titlespacing*{\paragraph}{0pt}{10pt}{4pt}
+
+\titleformat{\subparagraph}[block]
+  {\normalsize\bfseries\color{bnpanthracite}}
+  {%
+    {\color{bnpgray}\rule[-1pt]{3pt}{11pt}}%
+    \hspace{4pt}%
+  }
+  {0pt}
+  {}
+
+\titlespacing*{\subparagraph}{0pt}{8pt}{3pt}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║             TABLE DES MATIÈRES — TITLETOC STYLISÉE                   ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\contentsmargin{2.55em}
+
+\titlecontents{chapter}[0pt]
+  {\addvspace{12pt}\large\bfseries\color{bnpgreendark}}
+  {\makebox[2.4em][l]{\thecontentslabel}\color{bnpanthracite}\quad}
+  {\color{bnpanthracite}}
+  {\titlerule*[7pt]{.}\contentspage}
+  [\addvspace{3pt}{\color{bnpgreenlight!80!bnpgreen}\titlerule[0.8pt]}\addvspace{3pt}]
+
+\titlecontents{section}[2.4em]
+  {\addvspace{3pt}\normalsize\bfseries\color{bnpanthracite}}
+  {\makebox[2.8em][l]{{\color{bnpgreen}\thecontentslabel}}\quad}
+  {}
+  {~{\color{bnpgray!70}\titlerule*[6pt]{.}}~\contentspage}
+
+\titlecontents{subsection}[5.4em]
+  {\small\color{bnpanthracite}}
+  {\makebox[3.4em][l]{{\color{bnpgreendark}\thecontentslabel}}\quad}
+  {}
+  {~{\color{bnpgray!45}\titlerule*[6pt]{.}}~\contentspage}
+
+\titlecontents{subsubsection}[9.0em]
+  {\footnotesize\color{bnpgray}}
+  {\makebox[4.0em][l]{{\color{bnpgray}\thecontentslabel}}\quad}
+  {}
+  {~{\color{bnplightgray!80!black}\titlerule*[6pt]{.}}~\contentspage}
+
+\titlecontents{figure}[0pt]
+  {\small\color{bnpanthracite}}
+  {\makebox[4.5em][l]{\color{bnpgreen}\figurename~\thecontentslabel}\quad}
+  {}
+  {~{\color{bnpgray!50}\titlerule*[6pt]{.}}~\contentspage}
+
+\titlecontents{table}[0pt]
+  {\small\color{bnpanthracite}}
+  {\makebox[4.5em][l]{\color{bnpgreendark}\tablename~\thecontentslabel}\quad}
+  {}
+  {~{\color{bnpgray!50}\titlerule*[6pt]{.}}~\contentspage}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║              EN-TÊTE & PIED DE PAGE (FANCYHDR)                       ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\pagestyle{fancy}
+\fancyhf{}
+
+\renewcommand{\headrulewidth}{1.5pt}
+\renewcommand{\headrule}{%
+  {\color{bnpgreen}\hrule width\headwidth height\headrulewidth \vskip-\headrulewidth}%
+}
+
+\fancyhead[L]{\small\color{bnpgray}\nouppercase{\leftmark}}
+\fancyhead[R]{\small\bfseries\color{bnpgreendark}BNP Paribas El Djazaïr}
+
+\fancyfoot[C]{%
+  \tikz{%
+    \node[fill=bnpgreen, text=white, minimum width=26pt, minimum height=19pt,
+          rounded corners=2pt, inner sep=2pt, font=\small\bfseries] {\thepage};
+  }%
+}
+
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \fancyfoot[C]{%
+    \tikz{%
+      \node[fill=bnpgreen, text=white, minimum width=26pt, minimum height=19pt,
+            rounded corners=2pt, inner sep=2pt, font=\small\bfseries] {\thepage};
+    }%
+  }%
+}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║                   LÉGENDES & LISTES PERSONNALISÉES                   ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\captionsetup{
+  font={small},
+  labelfont={bf, color=bnpgreen},
+  textfont={color=bnpanthracite},
+  margin=10pt,
+  skip=8pt
+}
+
+\setlist[itemize,1]{label={\color{bnpgreen}$\blacksquare$}, leftmargin=18pt, itemsep=2.5pt}
+\setlist[itemize,2]{label={\color{bnpaccent}$\blacktriangleright$}, leftmargin=16pt, itemsep=2pt}
+\setlist[enumerate,1]{label={\color{bnpgreen}\textbf{\arabic*.}}, leftmargin=18pt, itemsep=2.5pt}
+
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
+
+% ════════════════════════════════════════════════════════════════════════
+%                        DÉBUT DU DOCUMENT
+% ════════════════════════════════════════════════════════════════════════
+\begin{document}
+
+\pagenumbering{alph}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║           ★  PAGE DE GARDE — DESIGN PREMIUM BNP PARIBAS  ★           ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\begin{titlepage}
+\thispagestyle{empty}
+
+\begin{tikzpicture}[remember picture, overlay]
+
+  % 1. Fond blanc pur
+  \fill[white] (current page.north west) rectangle (current page.south east);
+
+  % 2. Barre supérieure d'accent vert BNP
+  \fill[bnpgreendark] (current page.north west) rectangle ([yshift=-6pt]current page.north east);
+  \fill[bnpaccent] ([xshift=10cm]current page.north west) rectangle ([yshift=-6pt, xshift=14cm]current page.north west);
+
+  % 3. Découpe géométrique corporate dans le coin supérieur droit
+  \shade[left color=bnpgreenlight!70, right color=bnpgreenlight] 
+    ([xshift=-9cm]current page.north east) --
+    (current page.north east) --
+    ([yshift=-9cm]current page.north east) --
+    ([xshift=-6cm, yshift=-4.5cm]current page.north east) -- cycle;
+
+  \draw[bnpgreen, line width=1.5pt, opacity=0.4]
+    ([xshift=-9cm]current page.north east) --
+    ([xshift=-6cm, yshift=-4.5cm]current page.north east) --
+    ([yshift=-9cm]current page.north east);
+
+  \fill[bnpgreendark, opacity=0.85]
+    ([xshift=-3.5cm]current page.north east) --
+    (current page.north east) --
+    ([yshift=-3.5cm]current page.north east) -- cycle;
+
+  % Motif de points décoratifs (Corporate Grid)
+  \foreach \x in {0,0.5,...,2.5} {
+    \foreach \y in {0,0.5,...,2.5} {
+      \fill[bnpgreen, opacity=0.18]
+        ([xshift=\x cm + 17.5cm, yshift=-\y cm - 4.5cm]current page.north west)
+        circle (1.2pt);
+    }
+  }
+
+  % 4. Logos Institutionnels (100% Transparents)
+  % Logo BNP Paribas (en haut à gauche)
+  \node[anchor=north west, inner sep=0pt] at ([xshift=2cm, yshift=-1.3cm]current page.north west) {
+    \includegraphics[width=6.0cm]{lo/bnp_logo_transparent.png}
+  };
+
+  % Logo ESB (en haut à droite)
+  \node[anchor=north east, inner sep=0pt] at ([xshift=-2.2cm, yshift=-1.1cm]current page.north east) {
+    \includegraphics[width=2.5cm]{lo/esb_logo_transparent.png}
+  };
+
+  % 5. Bandeau « RAPPORT DE STAGE »
+  \node[
+    anchor=west,
+    fill=bnpgreenlight,
+    draw=bnpgreen,
+    line width=1pt,
+    rounded corners=3pt,
+    inner xsep=14pt,
+    inner ysep=7pt
+  ] at ([xshift=2cm, yshift=-6.8cm]current page.north west) {
+    \color{bnpgreendark}\fontsize{10.5}{13}\selectfont\bfseries
+    \MakeUppercase{Rapport de Stage de Fin d'Année} \ $\bullet$ \ \textcolor{bnpgray}{DSEB}
+  };
+
+  % 6. Titre Principal
+  \node[
+    anchor=north west,
+    text=bnpdark,
+    font=\fontsize{31}{37}\selectfont\bfseries,
+    text width=15cm
+  ] at ([xshift=2cm, yshift=-8.3cm]current page.north west) {
+    Le Montage d'un\\Dossier de Crédit
+  };
+
+  % Sous-titre thématique
+  \node[
+    anchor=north west,
+    text=bnpgreendark,
+    font=\fontsize{13}{17}\selectfont\bfseries,
+    text width=15cm
+  ] at ([xshift=2cm, yshift=-11.4cm]current page.north west) {
+    Diagnostic Financier, Analyse des Risques et Circuits Décisionnels
+  };
+
+  % Ligne d'accent bicolore
+  \fill[bnpgreen]
+    ([xshift=2cm, yshift=-12.3cm]current page.north west)
+    rectangle
+    ([xshift=7cm, yshift=-12.42cm]current page.north west);
+  \fill[bnpaccent]
+    ([xshift=7cm, yshift=-12.3cm]current page.north west)
+    rectangle
+    ([xshift=9.5cm, yshift=-12.42cm]current page.north west);
+
+  % 7. Cartouche d'organisme d'accueil
+  \node[
+    anchor=north west,
+    fill=bnplightgray,
+    draw=bnpgreen!40,
+    line width=0.8pt,
+    rounded corners=5pt,
+    inner xsep=12pt,
+    inner ysep=8pt
+  ] at ([xshift=2cm, yshift=-13.1cm]current page.north west) {
+    \begin{minipage}{13.2cm}
+      \small
+      \textbf{\color{bnpgreendark}Lieu du stage :}\ \textbf{BNP Paribas El Djazaïr} --- \textit{Centre d'Affaires Bab Ezzouar}\\
+      \footnotesize\color{bnpgray}Direction des Entreprises \& Pôle Risques
+    \end{minipage}
+  };
+
+  % 8. Bloc Inférieur : Informations Étudiante & Encadrement (Executive Card)
+  \node[
+    anchor=south west,
+    fill=bnpdark,
+    rounded corners=8pt,
+    drop shadow={opacity=0.15, shadow xshift=2pt, shadow yshift=-2pt},
+    inner xsep=20pt,
+    inner ysep=16pt
+  ] at ([xshift=1.8cm, yshift=2.2cm]current page.south west) {
+    \begin{minipage}{14.6cm}
+      \color{white}
+      \begin{tabular}{@{}p{6.8cm}|p{7.2cm}@{}}
+        % Colonne Gauche : Étudiante
+        \textbf{\color{bnpaccent}\footnotesize\MakeUppercase{Réalisé et présenté par :}} &
+        \textbf{\color{bnpaccent}\footnotesize\MakeUppercase{Sous l'encadrement de :}} \\[6pt]
+        {\fontsize{14}{17}\selectfont\textbf{BENAZIZA Soumia}} &
+        {\fontsize{13}{16}\selectfont\textbf{M\textsuperscript{me} HADDOUCHE Lilya}} \\[3pt]
+        {\color{white!70}\footnotesize 2\textsuperscript{ème} Année DSEB} &
+        {\color{white!70}\footnotesize Credit Risk Analyst (\textit{Maître de stage})} \\[2pt]
+        {\color{white!70}\footnotesize École Supérieure de Banque (ESB)} &
+        {\color{white!70}\footnotesize BNP Paribas El Djazaïr} \\[12pt]
+        \hline
+        \multicolumn{2}{@{}c@{}}{\rule{0pt}{10pt}} \\[-2pt]
+        \textbf{\color{bnpaccent}\footnotesize\MakeUppercase{Période de stage :}} \ \ {\color{white}\small 28 Juin 2026 --- 30 Juillet 2026} &
+        \textbf{\color{bnpaccent}\footnotesize\MakeUppercase{Année Académique :}} \ \ {\color{white}\small 2025 / 2026}
+      \end{tabular}
+    \end{minipage}
+  };
+
+  % 9. Footer & Slogan officiel BNP Paribas
+  \fill[bnpgreen]
+    (current page.south west) rectangle ([yshift=0.6cm]current page.south east);
+
+  \node[anchor=center, text=white, font=\scriptsize\bfseries\itshape]
+    at ([yshift=0.3cm]current page.south)
+    {BNP PARIBAS EL DJAZAÏR \ $\bullet$ \ \og La banque d'un monde qui change \fg{} \ $\bullet$ \ WWW.BNPPARIBAS.DZ};
+
+\end{tikzpicture}
+\end{titlepage}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║                       PAGES LIMINAIRES (FRONTMATTER)                 ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\pagenumbering{roman}
+\pagestyle{plain}
+
+% 1. Remerciements
+\include{Remerciements}
+
+% 2. Table des matières
+\clearpage
+\phantomsection
+\pdfbookmark[0]{\contentsname}{toc}
+\tableofcontents
+
+% 3. Liste des Figures
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{\listfigurename}
+\listoffigures
+
+% 4. Liste des Tableaux
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{\listtablename}
+\listoftables
+
+% 5. Liste des Sigles et Abréviations
+\include{Acronymes}
+
+% 6. Introduction Générale
+\include{Introduction}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║                       CORPS DU RAPPORT (MAINMATTER)                  ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\clearpage
+\pagenumbering{arabic}
+\pagestyle{fancy}
+
+% Chapitre 1 : Cadre conceptuel et typologie des crédits
+\include{Chapitre1}
+
+% Chapitre 2 : Diagnostic technico-financier et investissement
+\include{Chapitre2}
+
+% Chapitre 3 : Circuit d'instruction, gestion des risques et décision
+\include{Chapitre3}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║                       CONCLUSION (BACKMATTER)                        ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\clearpage
+\include{Conclusion}
+
+% ╔════════════════════════════════════════════════════════════════════════╗
+% ║                             ANNEXES                                  ║
+% ╚════════════════════════════════════════════════════════════════════════╝
+\clearpage
+\appendix
+
+% Adaptation du bandeau pour afficher "Annexe X"
+\renewcommand{\ChapBanner}[1]{%
+  \noindent\makebox[\textwidth][c]{%
+    \begin{tikzpicture}[outer sep=0pt, inner sep=0pt]
+      \node[
+        fill=bnpgreen,
+        text=white,
+        minimum width=\textwidth,
+        minimum height=2.2cm,
+        anchor=north west,
+        inner xsep=18pt,
+        inner ysep=0pt,
+        align=left
+      ] (box) {%
+        \begin{minipage}{\dimexpr\textwidth-36pt\relax}
+          \vspace{10pt}
+          {\fontsize{11}{13}\selectfont\MakeUppercase{Annexe \thechapter}}\\[6pt]
+          {\fontsize{20}{24}\selectfont\bfseries #1}
+          \vspace{8pt}
+        \end{minipage}%
+      };
+      \fill[bnpgreendark]
+        (box.south west) rectangle ([yshift=-4pt]box.south east);
+    \end{tikzpicture}%
+  }%
+}
+
+% Annexe 1 : Grille de contrôle et de collecte documentaire (RM / CAP)
+\include{Annexe1}
+
+% Annexe 2 : Organigramme de la Direction Corporate (TikZ)
+\include{Annexe2}
+
+% Annexe 3 : Organigramme de la Direction des Risques (TikZ)
+\include{Annexe3}
+
+\end{document}

@@ -1,0 +1,60 @@
+% !TEX program = pdflatex
+% Corpus Wathiqa 14 — Benchmark 10 pages pdflatex (cible D3 : recompilation < 1 s)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french, provide=*]{babel}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{lipsum}
+
+\title{Document de Référence — Benchmark 10 Pages (\texttt{pdflatex})}
+\author{Wathiqa Performance Suite}
+\date{Novembre 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Introduction et objectifs de performance}
+\lipsum[1-4]
+
+\section{Modélisation mathématique}
+\lipsum[5-7]
+\begin{equation}
+  \mathcal{L}(u, \lambda) = \sum_{i=1}^{N} \|A_i u - b_i\|_2^2 + \lambda \|\nabla u\|_2^2.
+\end{equation}
+\lipsum[8-10]
+
+\section{Discrétisation spatiale}
+\lipsum[11-15]
+
+\section{Analyse de stabilité}
+\lipsum[16-20]
+\begin{equation}
+  \|u^{n+1}\|_h \le (1 + C \Delta t)\|u^n\|_h.
+\end{equation}
+
+\section{Résultats expérimentaux}
+\lipsum[21-24]
+\begin{center}
+\begin{tabular}{lrrr}
+  \toprule
+  Maillage & Inconnues & Itérations & Temps (s) \\
+  \midrule
+  $64 \times 64$   &  4\,096 & 18 & 0,04 \\
+  $128 \times 128$ & 16\,384 & 21 & 0,15 \\
+  $256 \times 256$ & 65\,536 & 23 & 0,62 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+\lipsum[25-30]
+
+\section{Discussion et perspectives}
+\lipsum[31-38]
+
+\end{document}

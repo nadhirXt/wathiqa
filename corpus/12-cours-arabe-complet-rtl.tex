@@ -1,0 +1,51 @@
+% !TEX program = lualatex
+% Corpus Wathiqa 12 — Document intégralement en arabe RTL (LuaLaTeX + babel bidi=basic)
+\documentclass[12pt,a4paper]{article}
+
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[bidi=basic]{babel}
+\babelprovide[import, main]{arabic}
+\babelprovide[import]{english}
+
+\babelfont{rm}{Amiri}
+\babelfont[english]{rm}{FreeSerif}
+
+\title{ملخص محاضرات في التحليل العددي}
+\author{وثيقة — مجموعة الاختبار}
+\date{30 نوفمبر 2026}
+
+\begin{document}
+\maketitle
+
+\section{مقدمة عامة}
+يهدف هذا المستند المكتوب بالكامل باللغة العربية إلى اختبار الاتجاه من اليمين إلى اليسار في المحرر وفي المخرجات النهائية، مع الحفاظ على الأرقام مثل 2026 والرموز اللاتينية مثل \foreignlanguage{english}{LuaLaTeX} في اتجاهها الصحيح.
+
+\section{طريقة نيوتن لحل المعادلات غير الخطية}
+لتكن الدالة $f : \mathbb{R} \to \mathbb{R}$ قابلة للاشتقاق. تُعرَّف المتتالية التكرارية بالعلاقة:
+\begin{equation}
+  x_{n+1} = x_n - \frac{f(x_n)}{f'(x_n)}, \qquad n \ge 0.
+\end{equation}
+
+\subsection{شروط التقارب}
+\begin{enumerate}
+  \item أن تكون الدالة مستمرة وقابلة للاشتقاق مرتين في جوار الجذر.
+  \item أن تكون المشتقة غير معدومة: $f'(x^\star) \neq 0$.
+  \item اختيار القيمة الابتدائية $x_0$ قريبة بما يكفي من الحل.
+\end{enumerate}
+
+\section{نتائج عددية}
+\begin{center}
+\begin{tabular}{ccc}
+  \toprule
+  التكرار & القيمة التقريبية & الخطأ المطلق \\
+  \midrule
+  1 & 1.500000 & 0.085786 \\
+  2 & 1.416667 & 0.002453 \\
+  3 & 1.414216 & 0.000002 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

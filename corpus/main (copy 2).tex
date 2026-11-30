@@ -1,0 +1,578 @@
+\documentclass[12pt, a4paper]{report}
+
+% ==================================================
+%  RAPPORT DE STAGE - CPA BANK
+%  Design : Corporate Premium (Blanc + Bleu Marine + Or)
+%  Police : Computer Modern (Police originale LaTeX)
+%  Marges : 2.5 cm stricts sur tous les côtés
+% ==================================================
+
+% ------------------------------------------
+% 1. ENCODAGE, LANGUE ET POLICES NATIVES
+% ------------------------------------------
+\usepackage{fontspec}
+\usepackage[provide=*,french]{babel}
+
+% --- Typographie ---
+\usepackage{microtype}
+
+% ------------------------------------------
+% 2. MISE EN PAGE ET MARGES (2.5 cm strict)
+% ------------------------------------------
+\usepackage[top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm, headheight=25pt]{geometry}
+\usepackage{changepage}
+\usepackage{afterpage}
+\usepackage{lscape}
+\usepackage{rotating}
+\usepackage{pdfpages}
+
+% ------------------------------------------
+% ------------------------------------------
+% 3. COULEURS CPA & LUXE (Identiques à la Page de Garde)
+% ------------------------------------------
+\usepackage[table,xcdraw]{xcolor}
+\definecolor{NavyDeep}{HTML}{071A36}      % Bleu Nuit Ultra Prestige
+\definecolor{CpaNavy}{HTML}{003A70}       % Bleu Institutionnel CPA
+\definecolor{CpaBlue}{HTML}{0F52BA}       % Bleu Saphir Élégant
+\definecolor{CpaGold}{HTML}{D49B15}       % Or Royal Raffiné
+\definecolor{CpaGoldDark}{HTML}{A67405}   % Or Profond / Contrasté
+\definecolor{CpaGoldLight}{HTML}{FDF0D0}  % Or Pâle Délicat
+\definecolor{SlateDark}{HTML}{0F172A}     % Noir Slate Titres
+\definecolor{SlateMedium}{HTML}{334155}   % Gris Slate Texte
+\definecolor{SlateLight}{HTML}{64748B}    % Gris Muted
+\definecolor{CardBg}{HTML}{F8FAFD}        % Fond Cartes Modernes
+\definecolor{CardBorder}{HTML}{E2E8F0}    % Bordure Cartes
+\definecolor{HeroBg}{HTML}{F2F6FA}        % Fond Doux Cadre Thème
+
+% Alias pour compatibilité
+\colorlet{cpablue}{CpaNavy}
+\colorlet{cpagold}{CpaGold}
+\colorlet{cpatxt}{SlateDark}
+\colorlet{cpagrey}{CardBg}
+\colorlet{cpaslate}{NavyDeep}
+\colorlet{cpasky}{HeroBg}
+\colorlet{myblue}{CpaNavy}
+\colorlet{mylightblue}{CpaBlue}
+\definecolor{quotemark}{HTML}{D49B15}
+
+% ------------------------------------------
+% 4. TIKZ & TCOLORBOX
+% ------------------------------------------
+\usepackage{tikz}
+\usetikzlibrary{positioning, calc, arrows.meta, shadows.blur, shapes.geometric, decorations.pathmorphing, babel}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+
+% ------------------------------------------
+% 5. PUCES PERSONNALISÉES
+% ------------------------------------------
+\usepackage{enumitem}
+\setlist{topsep=3pt, partopsep=0pt, parsep=1.5pt, itemsep=2.5pt}
+\setlist[itemize,1]{label={\color{CpaGold}$\blacksquare$}, leftmargin=*}
+\newcommand{\enumbadge}[1]{%
+  {\color{CpaNavy}\rule[-1pt]{2.5pt}{10pt}}\hspace{0.35em}{\bfseries\color{CpaNavy}#1.}%
+}
+
+% ------------------------------------------
+% 6. GRAPHIQUES ET FIGURES
+% ------------------------------------------
+\usepackage{graphicx}
+\usepackage{wrapfig}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{pdfpages}
+\graphicspath{{images/}{images_pfe/}{logo/}}
+\newlength\figureheight
+\newlength\figurewidth
+
+% ------------------------------------------
+% 7. TABLEAUX
+% ------------------------------------------
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{xltabular}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{colortbl}
+\usepackage{booktabs}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\renewcommand{\tablename}{Tableau}
+\renewcommand{\figurename}{Figure}
+\renewcommand\theadalign{bl}
+\renewcommand\theadfont{\bfseries\color{white}}
+\renewcommand\cellalign{bl}
+\renewcommand\cellgape{\Gape[6pt]}
+\setlength\arrayrulewidth{1pt}
+\arrayrulecolor{CpaNavy!30}
+
+% ------------------------------------------
+% 8. MATHÉMATIQUES ET THÉORÈMES
+% ------------------------------------------
+\usepackage{amsmath, amssymb, amsthm}
+\newtheoremstyle{break}{11pt}{11pt}{\itshape}{}{\bfseries}{}{\newline}{}
+\theoremstyle{break}
+\newtheorem{definition}{D\'{e}finition}[chapter]
+\newtheorem{theoreme}{Th\'{e}or\`{e}me}[chapter]
+\newtheorem{remarque}{Remarque}[chapter]
+\newtheorem{propriete}{Propri\'{e}t\'{e}}[chapter]
+\newtheorem{exemple}{Exemple}[chapter]
+
+% Card Définition — Élégance moderne
+\tcolorboxenvironment{definition}{
+  enhanced, breakable, colback=white, colframe=CardBorder,
+  boxrule=0.7pt, rounded corners, arc=4pt,
+  borderline west={3.5pt}{0pt}{CpaBlue},
+  top=4mm, bottom=4mm, left=5mm, right=5mm
+}
+
+% Card Théorème / Point Clé — Carte Bleue Saphir & Or
+\tcolorboxenvironment{theoreme}{
+  enhanced, breakable, colback=HeroBg, colframe=CpaNavy!25,
+  boxrule=0.7pt, rounded corners, arc=4pt,
+  borderline west={3.5pt}{0pt}{CpaGold},
+  top=4mm, bottom=4mm, left=5mm, right=5mm
+}
+
+% Card Remarque — Carte Douce
+\tcolorboxenvironment{remarque}{
+  enhanced, breakable, colback=CardBg, colframe=CardBorder,
+  boxrule=0.6pt, rounded corners, arc=4pt,
+  borderline west={2.5pt}{0pt}{CpaGoldDark},
+  top=4mm, bottom=4mm, left=5mm, right=4mm
+}
+
+% Card Exemple / Cas Pratique — Carte Moderne
+\tcolorboxenvironment{exemple}{
+  enhanced, breakable=false, colback=CardBg, colframe=CardBorder,
+  boxrule=0.6pt, rounded corners, arc=4pt,
+  borderline west={3pt}{0pt}{CpaNavy},
+  top=4mm, bottom=4mm, left=5mm, right=4mm
+}
+
+% Card Propriété — Carte Saphir Douce
+\tcolorboxenvironment{propriete}{
+  enhanced, breakable, colback=HeroBg, colframe=CardBorder,
+  boxrule=0.6pt, rounded corners, arc=4pt,
+  borderline west={3pt}{0pt}{CpaBlue},
+  top=4mm, bottom=4mm, left=5mm, right=4mm
+}
+
+% ------------------------------------------
+% 9. CAPTIONS DE FIGURES ET TABLEAUX
+% ------------------------------------------
+\usepackage{caption}
+\captionsetup{
+  labelfont={bf,color=CpaNavy},
+  textfont={it,color=SlateDark},
+  labelsep=endash,
+  skip=7pt
+}
+
+% ------------------------------------------
+% 10. STYLE DES TITRES (Chapitres, Sections, etc.)
+% ------------------------------------------
+\usepackage[explicit]{titlesec}
+
+% --- PARTIES : Design Éditorial Noble ---
+\titleformat{\part}[display]
+  {\normalfont\bfseries\centering}
+  {%
+    \vspace*{2cm}
+    {\fontsize{12}{15}\selectfont\bfseries\color{CpaGold}\scshape PARTIE \Roman{part}}\\[0.2cm]
+    {\color{CpaGold}\rule{3cm}{1.2pt}}
+  }
+  {10pt}
+  {%
+    {\fontsize{24}{32}\selectfont\color{NavyDeep}#1}\\[0.4cm]
+    {\color{CpaNavy!20}\rule{6cm}{0.8pt}}
+  }
+
+% --- CHAPITRES : DESIGN ÉDITORIAL PRESTIGE & ÉPURÉ ---
+\makeatletter
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries}
+  {}
+  {0pt}
+  {%
+    \ifttl@label
+      {\fontsize{9.5}{12}\selectfont\bfseries\color{CpaGold}\scshape \chaptertitlename\ \thechapter}\\[0.15cm]
+      {\fontsize{19}{24}\selectfont\color{NavyDeep}#1}\\[0.2cm]
+      {\color{CpaGold}\rule{2.8cm}{1.8pt}}\hspace{0.2cm}{\color{CpaNavy!20}\leaders\hrule height 0.8pt\hfill}
+    \else
+      {\fontsize{19}{24}\selectfont\color{NavyDeep}#1}\\[0.2cm]
+      {\color{CpaGold}\rule{2.8cm}{1.8pt}}\hspace{0.2cm}{\color{CpaNavy!20}\leaders\hrule height 0.8pt\hfill}
+    \fi
+  }
+\makeatother
+
+\titlespacing*{\chapter}{0pt}{0pt}{0.5cm}
+
+% --- SECTIONS : Ligne Pure & Filet Doré ---
+\titleformat{\section}
+  {\normalfont\color{NavyDeep}\fontsize{13.5}{18}\selectfont\bfseries}
+  {\textcolor{CpaNavy}{\thesection}}
+  {0.6em}
+  {#1}
+  [\vspace{1pt}{\color{CpaGold!50}\titlerule[0.8pt]}\vspace{2pt}]
+
+% --- SOUS-SECTIONS : Liseré Or Fin ---
+\titleformat{\subsection}
+  {\normalfont\color{CpaNavy}\fontsize{12.5}{16}\selectfont\bfseries}
+  {\textcolor{CpaGold}{\rule[-1pt]{2.5pt}{10.5pt}}\hspace{0.4em}\thesubsection}
+  {0.5em}
+  {#1}
+
+% --- SOUS-SOUS-SECTIONS : Chevron Doré Discret ---
+\titleformat{\subsubsection}
+  {\normalfont\color{SlateDark}\fontsize{11.5}{15}\selectfont\bfseries}
+  {\textcolor{CpaGold}{\footnotesize$\blacktriangleright$}\hspace{0.35em}\thesubsubsection}
+  {0.4em}
+  {#1}
+
+% --- PARAGRAPHES : Accentuation Propre ---
+\titleformat{\paragraph}[runin]
+  {\normalfont\color{NavyDeep}\fontsize{10.5}{14}\selectfont\bfseries}
+  {}
+  {0pt}
+  {{\color{CpaGold}\rule[-0.5pt]{2pt}{8.5pt}}\hspace{0.35em}#1}
+  [~:\space]
+
+% --- SOUS-PARAGRAPHES : Puce Carrée ---
+\titleformat{\subparagraph}[runin]
+  {\normalfont\color{SlateMedium}\fontsize{10}{13}\selectfont\bfseries}
+  {}
+  {0pt}
+  {\textcolor{CpaGold}{$\blacksquare$}\hspace{0.35em}#1}
+  [~:\space]
+
+% ------------------------------------------
+% 12. EN-TÊTES ET PIEDS DE PAGE EXÉCUTIFS
+% ------------------------------------------
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+
+% Nettoyage et formatage sobre du titre de chapitre dans l'en-tête
+\renewcommand{\chaptermark}[1]{%
+  \markboth{\ifnum\value{chapter}>0 Chapitre \thechapter\ \textbullet\ \fi#1}{}%
+}
+
+\fancyhead[L]{\textcolor{CpaNavy}{\footnotesize\scshape \leftmark}}
+\fancyhead[R]{\textcolor{CpaGoldDark}{\scriptsize\scshape Rapport de Stage \textbullet{} CPA Bank}}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\headrule}{%
+  \vskip-0.3\baselineskip
+  \hbox to\headwidth{%
+    \color{CpaNavy!20}\leaders\hrule height 0.5pt\hfill\color{CpaGold}\rule{3cm}{0.8pt}%
+  }%
+}
+\fancyfoot[L]{\textcolor{SlateLight}{\scriptsize\itshape Diplôme d'Études Supérieures Bancaires (DESB)}}
+\fancyfoot[R]{%
+  \begin{tikzpicture}[baseline=-0.3ex]
+    \node[fill=NavyDeep, text=white, font=\bfseries\scriptsize,
+      inner xsep=6pt, inner ysep=2.5pt, rounded corners=2.5pt] {\textcolor{CpaGoldLight}{\textbf{Page}} \hspace{0.2em}\thepage};
+  \end{tikzpicture}%
+}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \fancyfoot[R]{%
+    \begin{tikzpicture}[baseline=-0.3ex]
+      \node[fill=NavyDeep, text=white, font=\bfseries\scriptsize,
+        inner xsep=6pt, inner ysep=2.5pt, rounded corners=2.5pt] {\textcolor{CpaGoldLight}{\textbf{Page}} \hspace{0.2em}\thepage};
+    \end{tikzpicture}%
+  }%
+}
+
+% ------------------------------------------
+% 13. TABLE DES MATIÈRES & FIGURES PREMIUM DESIGN
+% ------------------------------------------
+\setcounter{tocdepth}{3}
+\setcounter{secnumdepth}{3}
+\usepackage[nottoc,notlof,notlot]{tocbibind}
+\usepackage{tocloft}
+\usepackage[page,toc,titletoc,title]{appendix}
+\usepackage{etoolbox}
+
+\addto\captionsfrench{
+  \renewcommand\contentsname{Table des Mati\`{e}res}
+  \renewcommand\appendixname{Annexe}
+  \renewcommand\appendixpagename{Annexes}
+  \renewcommand{\appendixtocname}{Annexes}
+}
+
+% === TOC : CHAPITRES ===
+\renewcommand{\cftchapfont}{\fontsize{11}{14}\selectfont\bfseries\color{CpaNavy}}
+\renewcommand{\cftchappagefont}{\fontsize{11}{14}\selectfont\bfseries\color{CpaNavy}}
+\renewcommand{\cftchapleader}{\color{CpaNavy!15}\cftdotfill{2}}
+\setlength{\cftbeforechapskip}{4pt}
+\setlength{\cftchapindent}{0pt}
+\setlength{\cftchapnumwidth}{3em}
+\renewcommand{\cftchappresnum}{\color{CpaGold}\bfseries}
+\renewcommand{\cftchapaftersnum}{\hspace{2pt}{\color{CpaGold!50}\vrule width 1pt height 8pt depth 2pt}\hspace{6pt}}
+
+% === TOC : SECTIONS ===
+\renewcommand{\cftsecfont}{\fontsize{10}{13}\selectfont\color{SlateDark}}
+\renewcommand{\cftsecpagefont}{\fontsize{10}{13}\selectfont\bfseries\color{SlateDark}}
+\renewcommand{\cftsecleader}{\color{SlateLight!20}\cftdotfill{3}}
+\renewcommand{\cftsecpresnum}{\color{CpaGoldDark}\bfseries}
+\setlength{\cftbeforesecskip}{1.5pt}
+\setlength{\cftsecindent}{1.4em}
+\setlength{\cftsecnumwidth}{2.2em}
+
+% === TOC : SOUS-SECTIONS ===
+\renewcommand{\cftsubsecfont}{\fontsize{9.5}{12}\selectfont\itshape\color{SlateMedium}}
+\renewcommand{\cftsubsecpagefont}{\fontsize{9.5}{12}\selectfont\color{SlateMedium}}
+\renewcommand{\cftsubsecleader}{\color{gray!25}\cftdotfill{4}}
+\setlength{\cftbeforesubsecskip}{0.5pt}
+\setlength{\cftsubsecindent}{3.2em}
+\setlength{\cftsubsecnumwidth}{2.8em}
+
+% === TOC : SOUS-SOUS-SECTIONS ===
+\renewcommand{\cftsubsubsecfont}{\fontsize{9}{12}\selectfont\color{SlateLight}}
+\renewcommand{\cftsubsubsecpagefont}{\fontsize{9}{12}\selectfont\color{SlateLight}}
+\renewcommand{\cftsubsubsecleader}{\color{gray!20}\cftdotfill{5}}
+\setlength{\cftbeforesubsubsecskip}{0pt}
+\setlength{\cftsubsubsecindent}{5.0em}
+\setlength{\cftsubsubsecnumwidth}{3.8em}
+
+\appto\appendix{\addtocontents{toc}{\protect\setcounter{tocdepth}{0}}}
+\appto\listoffigures{\addtocontents{lof}{\protect\setcounter{tocdepth}{1}}}
+\appto\listoftables{\addtocontents{lot}{\protect\setcounter{tocdepth}{1}}}
+\appto\listofalgorithms{\addtocontents{loa}{\protect\setcounter{tocdepth}{1}}}
+
+% Bannière Custom pour la Table des Matières
+\makeatletter
+\newcommand{\customtoc}{%
+  \clearpage
+  \thispagestyle{plain}%
+  \begin{center}
+    \begin{tikzpicture}
+      \fill[NavyDeep, rounded corners=4pt] (0,0) rectangle (\textwidth, 1.4cm);
+      \fill[CpaGold] (0,0) rectangle (\textwidth, 0.12cm);
+      \fill[CpaBlue] (0, 0.12cm) rectangle (\textwidth, 0.18cm);
+      \node[anchor=center, text=white,
+        font=\fontsize{15}{19}\selectfont\bfseries\scshape]
+        at (0.5\textwidth, 0.78cm)
+        {\textcolor{CpaGoldLight}{$\blacktriangleright$}\hspace{0.5em}Table des Mati\`{e}res\hspace{0.5em}\textcolor{CpaGoldLight}{$\blacktriangleleft$}};
+    \end{tikzpicture}
+  \end{center}
+  \vspace{0.1cm}%
+  \begin{tcolorbox}[
+    enhanced,
+    breakable,
+    colback=CardBg,
+    colframe=CardBorder,
+    boxrule=0.8pt,
+    arc=4pt,
+    left=12pt, right=12pt, top=8pt, bottom=8pt,
+    borderline west={3pt}{0pt}{CpaGold},
+    width=\textwidth
+  ]%
+    {\hypersetup{linkcolor=CpaNavy}\@starttoc{toc}}%
+  \end{tcolorbox}%
+  \clearpage
+}
+\makeatother
+
+% === CONFIGURATION POUR LA LISTE DES FIGURES ===
+\renewcommand{\cftfigfont}{\fontsize{10}{13}\selectfont\color{SlateDark}}
+\renewcommand{\cftfigpagefont}{\fontsize{10}{13}\selectfont\bfseries\color{CpaNavy}}
+\renewcommand{\cftfigleader}{\color{CpaNavy!15}\cftdotfill{3}}
+\renewcommand{\cftfigpresnum}{\color{CpaGold}\bfseries Figure~}
+\renewcommand{\cftfigaftersnum}{\hspace{2pt}{\color{CpaGold!50}\vrule width 1pt height 8pt depth 2pt}\hspace{6pt}}
+\setlength{\cftbeforefigskip}{4pt}
+\setlength{\cftfigindent}{0pt}
+\setlength{\cftfignumwidth}{6em}
+
+\makeatletter
+\newcommand{\customlof}{%
+  \clearpage
+  \thispagestyle{plain}%
+  \phantomsection
+  \addcontentsline{toc}{chapter}{\listfigurename}%
+  \begin{center}
+    \begin{tikzpicture}
+      \fill[NavyDeep, rounded corners=4pt] (0,0) rectangle (\textwidth, 1.4cm);
+      \fill[CpaGold] (0,0) rectangle (\textwidth, 0.12cm);
+      \fill[CpaBlue] (0, 0.12cm) rectangle (\textwidth, 0.18cm);
+      \node[anchor=center, text=white,
+        font=\fontsize{15}{19}\selectfont\bfseries\scshape]
+        at (0.5\textwidth, 0.78cm)
+        {\textcolor{CpaGoldLight}{$\blacktriangleright$}\hspace{0.5em}\listfigurename\hspace{0.5em}\textcolor{CpaGoldLight}{$\blacktriangleleft$}};
+    \end{tikzpicture}
+  \end{center}
+  \vspace{0.2cm}%
+  \begin{tcolorbox}[
+    enhanced,
+    breakable,
+    colback=CardBg,
+    colframe=CardBorder,
+    boxrule=0.8pt,
+    arc=4pt,
+    left=14pt, right=14pt, top=12pt, bottom=12pt,
+    borderline west={3pt}{0pt}{CpaGold},
+    width=\textwidth
+  ]%
+    {\hypersetup{linkcolor=CpaNavy}\@starttoc{lof}}%
+  \end{tcolorbox}%
+  \clearpage
+}
+\makeatother
+
+% === CONFIGURATION POUR LA LISTE DES TABLEAUX ===
+\renewcommand{\cfttabfont}{\fontsize{10}{13}\selectfont\color{SlateDark}}
+\renewcommand{\cfttabpagefont}{\fontsize{10}{13}\selectfont\bfseries\color{CpaNavy}}
+\renewcommand{\cfttableader}{\color{CpaNavy!15}\cftdotfill{3}}
+\renewcommand{\cfttabpresnum}{\color{CpaGold}\bfseries Tableau~}
+\renewcommand{\cfttabaftersnum}{\hspace{2pt}{\color{CpaGold!50}\vrule width 1pt height 8pt depth 2pt}\hspace{6pt}}
+\setlength{\cftbeforetabskip}{4pt}
+\setlength{\cfttabindent}{0pt}
+\setlength{\cfttabnumwidth}{6.5em}
+
+\makeatletter
+\newcommand{\customlot}{%
+  \clearpage
+  \thispagestyle{plain}%
+  \phantomsection
+  \addcontentsline{toc}{chapter}{\listtablename}%
+  \begin{center}
+    \begin{tikzpicture}
+      \fill[NavyDeep, rounded corners=4pt] (0,0) rectangle (\textwidth, 1.4cm);
+      \fill[CpaGold] (0,0) rectangle (\textwidth, 0.12cm);
+      \fill[CpaBlue] (0, 0.12cm) rectangle (\textwidth, 0.18cm);
+      \node[anchor=center, text=white,
+        font=\fontsize{15}{19}\selectfont\bfseries\scshape]
+        at (0.5\textwidth, 0.78cm)
+        {\textcolor{CpaGoldLight}{$\blacktriangleright$}\hspace{0.5em}\listtablename\hspace{0.5em}\textcolor{CpaGoldLight}{$\blacktriangleleft$}};
+    \end{tikzpicture}
+  \end{center}
+  \vspace{0.2cm}%
+  \begin{tcolorbox}[
+    enhanced,
+    breakable,
+    colback=CardBg,
+    colframe=CardBorder,
+    boxrule=0.8pt,
+    arc=4pt,
+    left=14pt, right=14pt, top=12pt, bottom=12pt,
+    borderline west={3pt}{0pt}{CpaGold},
+    width=\textwidth
+  ]%
+    {\hypersetup{linkcolor=CpaNavy}\@starttoc{lot}}%
+  \end{tcolorbox}%
+  \clearpage
+}
+\makeatother
+
+% === CONFIGURATION POUR LA LISTE DES ABRÉVIATIONS ===
+\makeatletter
+\newcommand{\customloa}{%
+  \clearpage
+  \thispagestyle{plain}%
+  \phantomsection
+  \addcontentsline{toc}{chapter}{Liste des Abréviations}%
+  \input{abreviations.tex}%
+  \clearpage
+}
+\makeatother
+
+
+% ------------------------------------------
+% 14. COMMANDES PERSONNALISÉES
+% ------------------------------------------
+\renewcommand{\baselinestretch}{1.05}
+\parskip=5pt
+
+\newcommand{\mychapter}[2]{%
+  \chapter*{#2}%
+  \addcontentsline{toc}{chapter}{#2}%
+}
+
+\newcommand\blankpage{%
+  \null\thispagestyle{empty}\addtocounter{page}{-1}\newpage}
+
+\makeatletter
+\def\cleardoublepage{\clearpage\if@twoside \ifodd\c@page\else%
+  \hbox{}\thispagestyle{empty}\newpage%
+  \if@twocolumn\hbox{}\newpage\fi\fi\fi}
+\makeatother
+
+% Citation stylisée \fquote
+\makeatletter
+\def\fquote{\@ifnextchar[{\fquote@i}{\fquote@i[]}}
+\def\fquote@i[#1]{\def\tempa{#1}\@ifnextchar[{\fquote@ii}{\fquote@ii[]}}
+\def\fquote@ii[#1]{\def\tempb{#1}\@ifnextchar[{\fquote@iii}{\fquote@iii[]}}
+\def\fquote@iii[#1]{%
+  \def\tempc{#1}\vspace{1em}\noindent%
+  \begin{list}{}{\setlength{\leftmargin}{0.1\textwidth}\setlength{\rightmargin}{0.1\textwidth}}\item[]%
+    \begin{picture}(0,0)\put(-15,-5){\makebox(0,0){\scalebox{3}{\textcolor{quotemark}{``}}}}\end{picture}\begingroup\itshape}
+\def\endfquote{%
+  \endgroup\par\makebox[0pt][l]{\hspace{0.8\textwidth}%
+    \begin{picture}(0,0)(0,0)\put(15,15){\makebox(0,0){\scalebox{3}{\color{quotemark}''}}}\end{picture}}%
+  \ifx\tempa\empty\else
+    \ifx\tempc\empty\hfill\rule{100pt}{0.5pt}\\\mbox{}\hfill\tempa,\ \emph{\tempb}%
+    \else\hfill\rule{100pt}{0.5pt}\\\mbox{}\hfill\tempa,\ \emph{\tempb},\ \tempc
+    \fi\fi\par\vspace{0.5em}\end{list}}
+\makeatother
+
+% ------------------------------------------
+% 15. LIENS HYPERTEXTES (toujours en dernier)
+% ------------------------------------------
+\usepackage{ifthen}
+\usepackage{ifpdf}
+\ifpdf
+  \usepackage[pdftex]{hyperref}
+\else
+  \usepackage{hyperref}
+\fi
+\usepackage[footnote]{acronym}
+\usepackage[bottom]{footmisc}
+\hypersetup{colorlinks=true, linkcolor=cpablue, citecolor=cpaslate, urlcolor=cpasky}
+
+
+
+\setcounter{tocdepth}{3}
+
+
+% ==================================================
+%                DÉBUT DU DOCUMENT
+% ==================================================
+\begin{document}
+
+
+\includepdf{page de garde.pdf}
+
+
+% ------------------------------------------
+%        CONTENU DU RAPPORT
+% ------------------------------------------
+
+\pagenumbering{roman}
+\input{Remerciement.tex}
+
+\customtoc
+\customlof
+\customlot
+\customloa
+
+
+\input{Introduction.tex}
+\clearpage
+\pagenumbering{arabic}
+\part{L'activité de l'agence 402}
+\input{partA.tex}
+\clearpage
+\part{LE STAGE (CŒUR DU RAPPORT)}
+\input{partB.tex}
+\clearpage
+\input{Conclusion.tex}
+% ------------------------------------------
+% BIBLIOGRAPHIE
+% ------------------------------------------
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
