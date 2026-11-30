@@ -13,12 +13,18 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test:unit": "node --test packages/transpilers/**/*.test.ts src/**/*.test.ts",
+    "test:unit": "node --test \"packages/transpilers/**/*.test.ts\" \"src/**/*.test.ts\"",
     "test:corpus": "python3 scripts/verify_corpus.py",
     "test:corpus:compile": "python3 scripts/verify_corpus.py --compile",
     "test": "npm run test:unit && npm run test:corpus"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.8.0",
+    "@codemirror/language": "^6.10.8",
+    "@codemirror/search": "^6.5.10",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.36.3",
+    "@lezer/highlight": "^1.2.1",
     "@tauri-apps/api": "^2.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

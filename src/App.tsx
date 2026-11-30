@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type DirEntryItem,
   isTauriRuntime,
@@ -9,6 +9,11 @@ import {
   saveTexDocument,
   type TexDocument,
 } from "./fsClient.ts";
+import {
+  type CodeMirrorHandle,
+  CodeMirrorPane,
+  type CursorStatus,
+} from "./editor/CodeMirrorPane.tsx";
 
 const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 \\documentclass[12pt,a4paper]{article}
@@ -30,6 +35,8 @@ const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 `;
 
 export function App() {
+  const editorRef = useRef<CodeMirrorHandle | null>(null);
+  const [docSessionId, setDocSessionId] = useState<number>(1);
   const [doc, setDoc] = useState<TexDocument>({
     path: "",
     fileName: "sans-titre.tex",
@@ -42,6 +49,11 @@ export function App() {
     isReadonlyCorpus: false,
   });
   const [savedContent, setSavedContent] = useState<string>(DEFAULT_TEMPLATE);
+  const [cursor, setCursor] = useState<CursorStatus>({
+    line: 1,
+    column: 1,
+    direction: "ltr",
+  });
   const [currentDir, setCurrentDir] = useState<string>("");
   const [entries, setEntries] = useState<DirEntryItem[]>([]);
   const [saveAsPath, setSaveAsPath] = useState<string>("");
@@ -82,6 +94,7 @@ export function App() {
       const loaded = await openTexDocument(filePath);
       setDoc(loaded);
       setSavedContent(loaded.content);
+      setDocSessionId((n) => n + 1);
       setShowSaveAs(false);
       setStatusMsg(
         loaded.isReadonlyCorpus
@@ -149,6 +162,7 @@ export function App() {
       isReadonlyCorpus: false,
     });
     setSavedContent("");
+    setDocSessionId((n) => n + 1);
     setStatusMsg("Nouveau document prêt.");
   }, []);
 
@@ -190,6 +204,30 @@ export function App() {
         </div>
 
         <div className="wq-actions">
+          <button
+            type="button"
+            className="wq-btn"
+            onClick={() => editorRef.current?.openSearch()}
+            title="Rechercher et remplacer dans le document (Ctrl+F)"
+          >
+            Rechercher (Ctrl+F)
+          </button>
+          <button
+            type="button"
+            className="wq-btn"
+            onClick={() => editorRef.current?.foldAllBlocks()}
+            title="Replier tous les environnements et sections"
+          >
+            Tout plier
+          </button>
+          <button
+            type="button"
+            className="wq-btn"
+            onClick={() => editorRef.current?.unfoldAllBlocks()}
+            title="Déplier tout le document"
+          >
+            Tout déplier
+          </button>
           <button type="button" className="wq-btn" onClick={handleNewDocument}>
             Nouveau
           </button>
@@ -302,15 +340,15 @@ export function App() {
           </ul>
         </aside>
 
-        <section className="wq-editor-pane" aria-label="Éditeur LaTeX">
-          <textarea
-            className="wq-raw-editor"
-            dir="auto"
-            spellCheck={false}
+        <section className="wq-editor-pane" aria-label="Éditeur LaTeX CodeMirror 6">
+          <CodeMirrorPane
+            ref={editorRef}
+            docSessionId={docSessionId}
             value={doc.content}
-            onChange={(e) =>
-              setDoc((prev) => ({ ...prev, content: e.target.value }))
+            onChange={(nextContent) =>
+              setDoc((prev) => ({ ...prev, content: nextContent }))
             }
+            onCursorChange={setCursor}
           />
         </section>
 
@@ -333,6 +371,9 @@ export function App() {
       <footer className="wq-statusbar">
         <span>{statusMsg}</span>
         <div className="wq-status-meta">
+          <span>
+            L{cursor.line}, Col {cursor.column} ({cursor.direction.toUpperCase()})
+          </span>
           <span>{lineCount} lignes</span>
           <span>{doc.hasBom ? "UTF-8 avec BOM" : "UTF-8"}</span>
           <button

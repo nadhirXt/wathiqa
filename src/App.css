@@ -95,13 +95,14 @@ body,
 
 .wq-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .wq-btn {
-  padding: 6px 12px;
-  font-size: 13px;
+  padding: 6px 10px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--text-light);
   background: #1e293b;
@@ -167,7 +168,7 @@ body,
 .wq-workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 250px 1fr 360px;
+  grid-template-columns: 245px minmax(0, 1fr) 340px;
   min-height: 0;
 }
 
@@ -246,25 +247,108 @@ body,
   white-space: nowrap;
 }
 
+/* Panneau CodeMirror 6 (Mode Code + RTL ligne par ligne) */
 .wq-editor-pane {
   display: flex;
+  min-width: 0;
   min-height: 0;
   background: var(--bg-editor);
   border-right: 1px solid var(--border-light);
+  color: var(--text-editor);
 }
 
-.wq-raw-editor {
+.wq-cm-host {
   width: 100%;
   height: 100%;
-  border: none;
-  outline: none;
-  resize: none;
-  padding: 16px 20px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wq-cm-host .cm-editor {
+  height: 100%;
   background: var(--bg-editor);
   color: var(--text-editor);
-  font-family: "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 14px;
-  line-height: 1.55;
+}
+
+.wq-cm-host .cm-editor.cm-focused {
+  outline: none;
+}
+
+.wq-cm-host .cm-scroller {
+  font-family: "DejaVu Sans Mono", "Amiri", "Noto Naskh Arabic", ui-monospace, monospace;
+  line-height: 1.65;
+  overflow: auto;
+}
+
+.wq-cm-host .cm-gutters {
+  background: #f1f5f9;
+  color: #64748b;
+  border-right: 1px solid #e2e8f0;
+  user-select: none;
+}
+
+.wq-cm-host .cm-activeLineGutter {
+  background: #e2e8f0;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.wq-cm-host .cm-activeLine {
+  background: rgba(15, 82, 186, 0.05);
+}
+
+.wq-cm-host .cm-foldPlaceholder {
+  background: #e0f2fe;
+  border: 1px solid #7dd3fc;
+  color: #0369a1;
+  padding: 0 6px;
+  margin: 0 4px;
+  border-radius: 3px;
+}
+
+/* Direction automatique ligne par ligne (T1.2) */
+.wq-cm-host .cm-line.cm-rtl-line {
+  direction: rtl;
+  text-align: right;
+  padding-right: 14px;
+  padding-left: 10px;
+}
+
+.wq-cm-host .cm-line.cm-ltr-line {
+  direction: ltr;
+  text-align: left;
+  padding-left: 10px;
+  padding-right: 14px;
+}
+
+/* Barre de recherche & remplacement CodeMirror 6 */
+.wq-cm-host .cm-panels {
+  background: #f8fafc;
+  border-bottom: 1px solid #cbd5e1;
+  color: #0f172a;
+}
+
+.wq-cm-host .cm-search {
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+.wq-cm-host .cm-textfield {
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+  padding: 3px 7px;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.wq-cm-host .cm-button {
+  background: #e2e8f0;
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+  padding: 3px 8px;
+  color: #0f172a;
+  cursor: pointer;
 }
 
 .wq-preview-pane {

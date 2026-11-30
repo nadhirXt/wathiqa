@@ -28,7 +28,7 @@
 
 - [x] **T1.1 — Squelette Tauri 2 + React + Vite + lecture/écriture atomique `.tex`**
   - *Critère :* L'application bureau ouvre, affiche, modifie et sauvegarde un fichier `.tex` sans perte d'encodage UTF-8 ni de fins de ligne (`LF`/`CRLF`). Test Rust d'écriture atomique inclus.
-- [ ] **T1.2 — Éditeur CodeMirror 6 (Mode Code + coloration LaTeX + RTL par ligne)**
+- [x] **T1.2 — Éditeur CodeMirror 6 (Mode Code + coloration LaTeX + RTL par ligne)**
   - *Critère :* Numéros de lignes, pliage d'environnements, recherche/remplacement, et direction automatique LTR/RTL ligne par ligne sur `corpus/01-rapport-bilingue-fr-ar.tex`.
 - [ ] **T1.3 — Runner `latexmk` Rust avec annulation de jobs et détection `% !TEX program`**
   - *Critère :* Compile en arrière-plan (`pdflatex`, `lualatex`, `xelatex`), tue proprement le job précédent dès qu'une nouvelle compilation démarre, et compile tous les fichiers autonomes de `corpus/`.
