@@ -1,0 +1,68 @@
+% Généré par Wathiqa — source : .wathiqa/theme.json
+% wathiqa-hash: sha256:704fa9a27ee209aef6acf37a030f90892dc41b42e9f8dd031b6f5ba13eb537c7
+% Profil Wathiqa : Impression N&B (print-bw · N&B)
+\usepackage{iftex}
+
+% --- 1. Langues et polices ---
+\ifTUTeX
+  \usepackage{fontspec}
+  \setmainfont{FreeSerif}
+  \setsansfont{FreeSans}
+  \setmonofont{DejaVu Sans Mono}
+  \usepackage[french, provide=*]{babel}
+\else
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+  \usepackage[french, provide=*]{babel}
+\fi
+
+% --- 2. Mise en page et marges ---
+\usepackage[a4paper, top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm, headheight=15pt]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% --- 3. Palette de couleurs ---
+\usepackage{xcolor}
+\definecolor{WathiqaPrimary}{HTML}{111111}
+\definecolor{WathiqaAccent}{HTML}{444444}
+\definecolor{WathiqaText}{HTML}{000000}
+\definecolor{WathiqaMuted}{HTML}{555555}
+\definecolor{WathiqaSurface}{HTML}{F4F4F4}
+\definecolor{WathiqaBorder}{HTML}{888888}
+\AtBeginDocument{\color{WathiqaText}}
+
+% --- 4. En-têtes et pieds de page (fancyhdr) ---
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{WathiqaMuted}Document d'impression}
+\fancyfoot[C]{\small\color{WathiqaMuted}\thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{WathiqaBorder}\leaders\hrule height \headrulewidth\hfill}}
+
+% --- 5. Hiérarchie des titres (titlesec) ---
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\Large\bfseries\color{WathiqaPrimary}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\color{WathiqaText}}{\thesubsection}{0.5em}{}
+
+% --- 6. Encadrés (tcolorbox) ---
+\usepackage{tcolorbox}
+\newtcolorbox{wathiqaBox}[1][]{%
+  colback=WathiqaSurface,
+  colframe=WathiqaPrimary,
+  coltitle=white,
+  fonttitle=\bfseries,
+  arc=1mm,
+  boxrule=0.8pt,
+  #1
+}
+\newtcolorbox{wathiqaNote}[1][]{%
+  colback=WathiqaSurface,
+  colframe=WathiqaAccent,
+  coltitle=white,
+  fonttitle=\bfseries,
+  arc=1mm,
+  boxrule=0.8pt,
+  #1
+}

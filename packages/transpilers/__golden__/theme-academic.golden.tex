@@ -1,0 +1,68 @@
+% Généré par Wathiqa — source : .wathiqa/theme.json
+% wathiqa-hash: sha256:edabc82239c0dc52e04b5f6634387f19c4a6d3f42c3646a7d8a99caae50f6e7d
+% Profil Wathiqa : Académique (academic)
+\usepackage{iftex}
+
+% --- 1. Langues et polices ---
+\ifTUTeX
+  \usepackage{fontspec}
+  \setmainfont{FreeSerif}
+  \setsansfont{FreeSans}
+  \setmonofont{DejaVu Sans Mono}
+  \usepackage[french, provide=*]{babel}
+\else
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+  \usepackage[french, provide=*]{babel}
+\fi
+
+% --- 2. Mise en page et marges ---
+\usepackage[a4paper, top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm, headheight=15pt]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% --- 3. Palette de couleurs ---
+\usepackage{xcolor}
+\definecolor{WathiqaPrimary}{HTML}{1E3A5F}
+\definecolor{WathiqaAccent}{HTML}{8B2635}
+\definecolor{WathiqaText}{HTML}{111827}
+\definecolor{WathiqaMuted}{HTML}{475569}
+\definecolor{WathiqaSurface}{HTML}{F8FAFC}
+\definecolor{WathiqaBorder}{HTML}{CBD5E1}
+\AtBeginDocument{\color{WathiqaText}}
+
+% --- 4. En-têtes et pieds de page (fancyhdr) ---
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{WathiqaMuted}\leftmark}
+\fancyfoot[C]{\small\color{WathiqaMuted}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{WathiqaBorder}\leaders\hrule height \headrulewidth\hfill}}
+
+% --- 5. Hiérarchie des titres (titlesec) ---
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\Large\bfseries\color{WathiqaPrimary}}{\thesection}{0.6em}{}[{\color{WathiqaBorder}\titlerule[0.5pt]}]
+\titleformat{\subsection}{\normalfont\large\bfseries\color{WathiqaAccent}}{\thesubsection}{0.5em}{}
+
+% --- 6. Encadrés (tcolorbox) ---
+\usepackage{tcolorbox}
+\newtcolorbox{wathiqaBox}[1][]{%
+  colback=WathiqaSurface,
+  colframe=WathiqaPrimary,
+  coltitle=white,
+  fonttitle=\bfseries,
+  arc=2mm,
+  boxrule=0.8pt,
+  #1
+}
+\newtcolorbox{wathiqaNote}[1][]{%
+  colback=WathiqaSurface,
+  colframe=WathiqaAccent,
+  coltitle=white,
+  fonttitle=\bfseries,
+  arc=2mm,
+  boxrule=0.8pt,
+  #1
+}

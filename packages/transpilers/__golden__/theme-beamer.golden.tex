@@ -1,0 +1,62 @@
+% Généré par Wathiqa — source : .wathiqa/theme.json
+% wathiqa-hash: sha256:cf86c9b5c0021187ac3fd09b5dc2199f2b0240c2b0c0734ff723442198b9edfd
+% Profil Wathiqa : Présentation Beamer (beamer)
+\usepackage{iftex}
+
+% --- 1. Langues et polices ---
+\ifTUTeX
+  \usepackage{fontspec}
+  \setmainfont{FreeSans}
+  \setsansfont{FreeSans}
+  \setmonofont{DejaVu Sans Mono}
+  \usepackage[french, provide=*]{babel}
+\else
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+  \usepackage[french, provide=*]{babel}
+\fi
+
+% --- 2. Mise en page et marges ---
+\setbeamersize{text margin left=1cm, text margin right=1cm}
+
+% --- 3. Palette de couleurs ---
+\definecolor{WathiqaPrimary}{HTML}{003A70}
+\definecolor{WathiqaAccent}{HTML}{D49B15}
+\definecolor{WathiqaText}{HTML}{0F172A}
+\definecolor{WathiqaMuted}{HTML}{475569}
+\definecolor{WathiqaSurface}{HTML}{F5F8FC}
+\definecolor{WathiqaBorder}{HTML}{CBD5E1}
+
+% --- 4. Thème Beamer ---
+\usetheme{Madrid}
+\setbeamercolor{structure}{fg=WathiqaPrimary}
+\setbeamercolor{palette primary}{bg=WathiqaPrimary, fg=white}
+\setbeamercolor{palette secondary}{bg=WathiqaAccent, fg=white}
+\setbeamercolor{palette tertiary}{bg=WathiqaPrimary!85!black, fg=white}
+\setbeamercolor{frametitle}{bg=WathiqaPrimary, fg=white}
+\setbeamercolor{alerted text}{fg=WathiqaAccent}
+\setbeamercolor{block title}{bg=WathiqaPrimary, fg=white}
+\setbeamercolor{block body}{bg=WathiqaSurface, fg=WathiqaText}
+\setbeamertemplate{navigation symbols}{}
+
+% --- 5. Encadrés (tcolorbox) ---
+\usepackage{tcolorbox}
+\newtcolorbox{wathiqaBox}[1][]{%
+  colback=WathiqaSurface,
+  colframe=WathiqaPrimary,
+  coltitle=white,
+  fonttitle=\bfseries,
+  arc=2mm,
+  boxrule=0.8pt,
+  #1
+}
+\newtcolorbox{wathiqaNote}[1][]{%
+  colback=WathiqaSurface,
+  colframe=WathiqaAccent,
+  coltitle=white,
+  fonttitle=\bfseries,
+  arc=2mm,
+  boxrule=0.8pt,
+  #1
+}

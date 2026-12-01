@@ -1,0 +1,72 @@
+% Généré par Wathiqa — source : .wathiqa/theme.json
+% wathiqa-hash: sha256:7f00433ac79e29ca381db2a800337c5d7dbe3694c2c130f471d0f4dc3267c515
+% Profil Wathiqa : Bilingue FR/AR (corporate)
+\usepackage{iftex}
+
+% --- 1. Langues et polices ---
+\usepackage{fontspec}
+\ifLuaTeX
+  \usepackage[bidi=basic]{babel}
+\else
+  \usepackage[bidi=default]{babel}
+\fi
+\babelprovide[import, main]{french}
+\babelprovide[import]{arabic}
+\babelfont{rm}{FreeSerif}
+\babelfont{sf}{FreeSans}
+\babelfont{tt}{DejaVu Sans Mono}
+\babelfont[arabic]{rm}{Amiri}
+\babelfont[arabic]{sf}{Amiri}
+\providecommand{\ar}[1]{\foreignlanguage{arabic}{#1}}
+\providecommand{\fr}[1]{\foreignlanguage{french}{#1}}
+
+% --- 2. Mise en page et marges ---
+\usepackage[a4paper, top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm, headheight=16pt]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% --- 3. Palette de couleurs ---
+\usepackage{xcolor}
+\definecolor{WathiqaPrimary}{HTML}{003A70}
+\definecolor{WathiqaAccent}{HTML}{D49B15}
+\definecolor{WathiqaText}{HTML}{0F172A}
+\definecolor{WathiqaMuted}{HTML}{475569}
+\definecolor{WathiqaSurface}{HTML}{F5F8FC}
+\definecolor{WathiqaBorder}{HTML}{B8C7D9}
+\AtBeginDocument{\color{WathiqaText}}
+
+% --- 4. En-têtes et pieds de page (fancyhdr) ---
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{WathiqaMuted}Rapport Institutionnel}
+\fancyhead[R]{\small\color{WathiqaMuted}Exercice 2026}
+\fancyfoot[C]{\small\color{WathiqaMuted}\thepage}
+\renewcommand{\headrulewidth}{0.6pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{WathiqaBorder}\leaders\hrule height \headrulewidth\hfill}}
+
+% --- 5. Hiérarchie des titres (titlesec) ---
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\Large\bfseries\color{WathiqaPrimary}}{\thesection}{0.6em}{}[{\color{WathiqaAccent}\titlerule[1pt]}]
+\titleformat{\subsection}{\normalfont\large\bfseries\color{WathiqaPrimary!85!black}}{\thesubsection}{0.5em}{}
+
+% --- 6. Encadrés (tcolorbox) ---
+\usepackage{tcolorbox}
+\newtcolorbox{wathiqaBox}[1][]{%
+  colback=WathiqaSurface,
+  colframe=WathiqaPrimary,
+  coltitle=white,
+  fonttitle=\bfseries,
+  arc=2mm,
+  boxrule=1pt,
+  #1
+}
+\newtcolorbox{wathiqaNote}[1][]{%
+  colback=WathiqaSurface,
+  colframe=WathiqaAccent,
+  coltitle=white,
+  fonttitle=\bfseries,
+  arc=2mm,
+  boxrule=1pt,
+  #1
+}
