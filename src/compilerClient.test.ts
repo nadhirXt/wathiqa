@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { previewDetectedEngine } from "./compilerClient.ts";
+import { formatAccelerationLabel, previewDetectedEngine } from "./compilerClient.ts";
 
-describe("Détection de moteur % !TEX program côté client (T1.3)", () => {
+describe("Détection de moteur et libellés deux vitesses (T1.3 & T1.5)", () => {
   it("reconnaît pdflatex, lualatex, xelatex et le repli fontspec", () => {
     assert.equal(
       previewDetectedEngine("% !TEX program = lualatex\n\\documentclass{article}"),
@@ -19,6 +19,21 @@ describe("Détection de moteur % !TEX program côté client (T1.3)", () => {
     assert.equal(
       previewDetectedEngine("\\documentclass{report}\n\\ifXeTeX\n\\usepackage{fontspec}\n\\fi\n\\begin{document}"),
       "pdflatex",
+    );
+  });
+
+  it("formate clairement le mode d'accélération affiché à l'utilisateur", () => {
+    assert.equal(
+      formatAccelerationLabel({ acceleration: "precompiled_fmt", activeSectionTitle: null }),
+      "Direct (.fmt)",
+    );
+    assert.equal(
+      formatAccelerationLabel({ acceleration: "active_section", activeSectionTitle: "Introduction" }),
+      "Section : Introduction",
+    );
+    assert.equal(
+      formatAccelerationLabel({ acceleration: "full_latexmk", activeSectionTitle: null }),
+      "Complet",
     );
   });
 });

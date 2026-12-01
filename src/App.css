@@ -134,6 +134,12 @@ body,
   background: #095c42;
 }
 
+.wq-btn-live-on {
+  background: #14532d;
+  border-color: #16a34a;
+  color: #dcfce7;
+}
+
 .wq-btn-danger {
   background: #991b1b;
   border-color: #b91c1c;

@@ -11,9 +11,12 @@ import {
 } from "./fsClient.ts";
 import {
   cancelTexCompilation,
+  type CompileMode,
   type CompileResult,
   compileTexDocument,
   type EngineChoice,
+  formatAccelerationLabel,
+  LIVE_DEBOUNCE_MS,
   previewDetectedEngine,
 } from "./compilerClient.ts";
 import {
@@ -44,6 +47,10 @@ const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 
 export function App() {
   const editorRef = useRef<CodeMirrorHandle | null>(null);
+  const compileReqSeqRef = useRef<number>(0);
+  const cursorLineRef = useRef<number>(1);
+  const skipNextLiveDebounceRef = useRef<boolean>(true);
+
   const [docSessionId, setDocSessionId] = useState<number>(1);
   const [doc, setDoc] = useState<TexDocument>({
     path: "",
@@ -63,6 +70,7 @@ export function App() {
     direction: "ltr",
   });
   const [engineChoice, setEngineChoice] = useState<EngineChoice>("auto");
+  const [livePreviewEnabled, setLivePreviewEnabled] = useState<boolean>(true);
   const [isCompiling, setIsCompiling] = useState<boolean>(false);
   const [lastCompile, setLastCompile] = useState<CompileResult | null>(null);
   const [currentDir, setCurrentDir] = useState<string>("");
@@ -71,6 +79,8 @@ export function App() {
   const [showSaveAs, setShowSaveAs] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>("Prêt.");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  cursorLineRef.current = cursor.line;
 
   const isDirty = useMemo(
     () => doc.path === "" || doc.content !== savedContent,
@@ -104,24 +114,108 @@ export function App() {
     void refreshDir();
   }, [refreshDir]);
 
-  const handleOpenFile = useCallback(async (filePath: string) => {
-    setErrorMsg(null);
-    try {
-      const loaded = await openTexDocument(filePath);
-      setDoc(loaded);
-      setSavedContent(loaded.content);
-      setDocSessionId((n) => n + 1);
-      setLastCompile(null);
-      setShowSaveAs(false);
+  const runCompilation = useCallback(
+    async (
+      mode: CompileMode,
+      overrideDoc?: { path: string; content: string },
+    ) => {
+      if (!isTauriRuntime()) {
+        if (mode === "full") {
+          setErrorMsg("La compilation nécessite la fenêtre bureau Tauri.");
+        }
+        return;
+      }
+      const reqSeq = ++compileReqSeqRef.current;
+      const targetPath = overrideDoc ? overrideDoc.path : doc.path;
+      const targetContent = overrideDoc ? overrideDoc.content : doc.content;
+      const effectiveEngine =
+        engineChoice === "auto"
+          ? previewDetectedEngine(targetContent)
+          : engineChoice;
+
+      setErrorMsg(null);
+      setIsCompiling(true);
       setStatusMsg(
-        loaded.isReadonlyCorpus
-          ? `Ouvert en lecture seule (corpus protégé) : ${loaded.fileName}`
-          : `Ouvert : ${loaded.fileName} (${loaded.lineEnding})`,
+        mode === "live"
+          ? `Aperçu direct (${effectiveEngine})…`
+          : `Compilation complète (${effectiveEngine})…`,
       );
-    } catch (err) {
-      setErrorMsg(String(err));
+
+      try {
+        const res = await compileTexDocument({
+          path: targetPath || null,
+          content: targetContent,
+          engineChoice,
+          mode,
+          cursorLine: cursorLineRef.current,
+        });
+
+        if (reqSeq !== compileReqSeqRef.current || res.status === "cancelled") {
+          return;
+        }
+
+        setLastCompile(res);
+        if (res.status === "success") {
+          setStatusMsg(
+            `${formatAccelerationLabel(res)} prêt en ${(res.durationMs / 1000).toFixed(2)} s (${res.engine})`,
+          );
+        } else {
+          setStatusMsg(
+            `Erreur TeX (${res.engine} · ${(res.durationMs / 1000).toFixed(2)} s)`,
+          );
+        }
+      } catch (err) {
+        if (reqSeq === compileReqSeqRef.current) {
+          setErrorMsg(String(err));
+          setStatusMsg("Erreur lors de l'exécution du compilateur.");
+        }
+      } finally {
+        if (reqSeq === compileReqSeqRef.current) {
+          setIsCompiling(false);
+        }
+      }
+    },
+    [doc.content, doc.path, engineChoice],
+  );
+
+  // Recompilation automatique à deux vitesses pendant la frappe (debounce 320 ms)
+  useEffect(() => {
+    if (skipNextLiveDebounceRef.current) {
+      skipNextLiveDebounceRef.current = false;
+      return;
     }
-  }, []);
+    if (!livePreviewEnabled || !isTauriRuntime()) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void runCompilation("live");
+    }, LIVE_DEBOUNCE_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [doc.content, livePreviewEnabled, runCompilation]);
+
+  const handleOpenFile = useCallback(
+    async (filePath: string) => {
+      setErrorMsg(null);
+      try {
+        const loaded = await openTexDocument(filePath);
+        skipNextLiveDebounceRef.current = true;
+        setDoc(loaded);
+        setSavedContent(loaded.content);
+        setDocSessionId((n) => n + 1);
+        setLastCompile(null);
+        setShowSaveAs(false);
+        setStatusMsg(
+          loaded.isReadonlyCorpus
+            ? `Ouvert en lecture seule (corpus protégé) : ${loaded.fileName}`
+            : `Ouvert : ${loaded.fileName} (${loaded.lineEnding})`,
+        );
+      } catch (err) {
+        setErrorMsg(String(err));
+      }
+    },
+    [],
+  );
 
   const handleSaveToPath = useCallback(
     async (targetPath: string) => {
@@ -145,14 +239,16 @@ export function App() {
         setSavedContent(doc.content);
         setShowSaveAs(false);
         setStatusMsg(
-          `Enregistré de manière atomique (${res.bytesWritten} octets · ${res.lineEnding})`,
+          `Enregistré (${res.bytesWritten} octets · ${res.lineEnding}) — compilation complète…`,
         );
         await refreshDir(parentDirectoryOf(res.path));
+        // ARCHITECTURE.md §2 : à la sauvegarde, toujours compiler le document complet !
+        await runCompilation("full", { path: res.path, content: doc.content });
       } catch (err) {
         setErrorMsg(String(err));
       }
     },
-    [doc.content, doc.fileName, doc.hasBom, doc.lineEnding, refreshDir],
+    [doc.content, doc.fileName, doc.hasBom, doc.lineEnding, refreshDir, runCompilation],
   );
 
   const handleSave = useCallback(async () => {
@@ -165,50 +261,12 @@ export function App() {
     await handleSaveToPath(doc.path);
   }, [currentDir, doc.fileName, doc.isReadonlyCorpus, doc.path, handleSaveToPath]);
 
-  const handleCompile = useCallback(async () => {
-    if (!isTauriRuntime()) {
-      setErrorMsg("La compilation latexmk nécessite la fenêtre bureau Tauri.");
-      return;
-    }
-    setErrorMsg(null);
-    setIsCompiling(true);
-    const effectiveEngine = engineChoice === "auto" ? autoEngine : engineChoice;
-    setStatusMsg(`Compilation latexmk (${effectiveEngine}) en cours…`);
-
-    try {
-      const res = await compileTexDocument({
-        path: doc.path || null,
-        content: doc.content,
-        engineChoice,
-      });
-      // Ignorer silencieusement le retour d'un job annulé si un plus récent a pris le relais
-      if (res.status === "cancelled") {
-        setStatusMsg("Compilation précédente annulée.");
-        return;
-      }
-      setLastCompile(res);
-      if (res.status === "success") {
-        setStatusMsg(
-          `PDF compilé en ${(res.durationMs / 1000).toFixed(2)} s (${res.engine})`,
-        );
-      } else {
-        setStatusMsg(
-          `Échec de compilation (${res.engine} · ${(res.durationMs / 1000).toFixed(2)} s)`,
-        );
-      }
-    } catch (err) {
-      setErrorMsg(String(err));
-      setStatusMsg("Erreur lors de l'appel à latexmk.");
-    } finally {
-      setIsCompiling(false);
-    }
-  }, [autoEngine, doc.content, doc.path, engineChoice]);
-
   const handleCancelCompile = useCallback(async () => {
     if (!isTauriRuntime()) {
       return;
     }
     try {
+      compileReqSeqRef.current++;
       await cancelTexCompilation();
       setIsCompiling(false);
       setStatusMsg("Compilation arrêtée.");
@@ -219,6 +277,7 @@ export function App() {
 
   const handleNewDocument = useCallback(() => {
     setErrorMsg(null);
+    skipNextLiveDebounceRef.current = true;
     setDoc({
       path: "",
       fileName: "nouveau.tex",
@@ -243,12 +302,12 @@ export function App() {
         void handleSave();
       } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
-        void handleCompile();
+        void runCompilation("full");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleCompile, handleSave]);
+  }, [handleSave, runCompilation]);
 
   const toggleLineEnding = () => {
     const next: LineEnding = doc.lineEnding === "LF" ? "CRLF" : "LF";
@@ -277,6 +336,15 @@ export function App() {
         </div>
 
         <div className="wq-actions">
+          <button
+            type="button"
+            className={`wq-btn ${livePreviewEnabled ? "wq-btn-live-on" : ""}`}
+            onClick={() => setLivePreviewEnabled((v) => !v)}
+            title="Activer ou couper la recompilation automatique pendant la frappe (< 1 s pdflatex, < 2 s lualatex)"
+          >
+            {livePreviewEnabled ? "Direct : ON" : "Direct : OFF"}
+          </button>
+
           <select
             className="wq-select"
             aria-label="Moteur LaTeX"
@@ -292,10 +360,10 @@ export function App() {
           <button
             type="button"
             className="wq-btn wq-btn-compile"
-            onClick={() => void handleCompile()}
-            title="Lancer ou relancer la compilation (Ctrl+Entrée)"
+            onClick={() => void runCompilation("full")}
+            title="Compiler le document complet avec latexmk (Ctrl+Entrée)"
           >
-            {isCompiling ? "Recompiler" : "Compiler (Ctrl+Entrée)"}
+            Compiler tout (Ctrl+Entrée)
           </button>
 
           {isCompiling && (
@@ -303,7 +371,7 @@ export function App() {
               type="button"
               className="wq-btn wq-btn-danger"
               onClick={() => void handleCancelCompile()}
-              title="Arrêter immédiatement le processus latexmk en cours"
+              title="Arrêter immédiatement le processus TeX en cours"
             >
               Arrêter
             </button>
@@ -448,6 +516,7 @@ export function App() {
           <PdfPreviewPane
             isCompiling={isCompiling}
             compileResult={lastCompile}
+            onCompileFull={() => void runCompilation("full")}
           />
         </section>
       </main>

@@ -7,12 +7,20 @@ export type EngineSource =
   | "magic_comment"
   | "auto_fontspec"
   | "default";
+export type CompileMode = "full" | "live";
+export type AccelerationUsed =
+  | "full_latexmk"
+  | "precompiled_fmt"
+  | "active_section"
+  | "single_pass";
 export type CompileStatus = "success" | "error" | "cancelled";
 
 export interface CompileRequest {
   path: string | null;
   content: string;
   engineChoice: EngineChoice;
+  mode?: CompileMode;
+  cursorLine?: number;
 }
 
 export interface CompileResult {
@@ -20,6 +28,9 @@ export interface CompileResult {
   status: CompileStatus;
   engine: TexEngine;
   engineSource: EngineSource;
+  mode: CompileMode;
+  acceleration: AccelerationUsed;
+  activeSectionTitle: string | null;
   durationMs: number;
   pdfPath: string | null;
   pdfSizeBytes: number | null;
@@ -29,10 +40,23 @@ export interface CompileResult {
   logExcerpt: string;
 }
 
-/**
- * Aperçu instantané côté interface du moteur que le mode `Auto` choisira
- * (miroir exact de `detect_tex_engine` côté Rust).
- */
+export const LIVE_DEBOUNCE_MS = 320;
+
+export function formatAccelerationLabel(res: Pick<CompileResult, "acceleration" | "activeSectionTitle">): string {
+  switch (res.acceleration) {
+    case "precompiled_fmt":
+      return "Direct (.fmt)";
+    case "active_section":
+      return res.activeSectionTitle
+        ? `Section : ${res.activeSectionTitle}`
+        : "Section active";
+    case "single_pass":
+      return "Direct";
+    case "full_latexmk":
+      return "Complet";
+  }
+}
+
 export function previewDetectedEngine(source: string): TexEngine {
   const lines = source.split(/\r?\n/);
   const headLimit = Math.min(lines.length, 25);

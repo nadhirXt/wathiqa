@@ -1,14 +1,16 @@
-//! Runner `latexmk` en arrière-plan avec :
-//! - détection automatique de `% !TEX program = pdflatex | lualatex | xelatex` (et repli `fontspec`) ;
-//! - isolation des fichiers auxiliaires (aucune pollution de `corpus/` ni du dossier projet) ;
-//! - annulation immédiate de tout l'arbre de processus (`process_group` + `SIGKILL` sous Unix, `taskkill /T` sous Windows)
-//!   dès qu'une nouvelle compilation démarre ou que l'utilisateur clique sur « Arrêter ».
+//! Runner TeX Live à deux vitesses (`T1.3` + `T1.5`) :
+//! - Mode `Full` (sauvegarde / `Ctrl+Entrée`) : `latexmk` complet multi-passes.
+//! - Mode `Live` (pendant la frappe) :
+//!   * `pdflatex` : préambule précompilé `mylatexformat` (`.fmt` dans `.wathiqa/cache/`) -> `< 1 s`.
+//!   * `lualatex` / `xelatex` : compilation mono-passe de la section courante (numéros de lignes
+//!     strictement préservés par masquage `%`) -> `< 2 s`.
+//! - Annulation immédiate de tout l'arbre de processus dès qu'une nouvelle frappe ou compilation arrive.
 
 use crate::fs::{is_protected_corpus_path, sha256_bytes};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -22,7 +24,7 @@ pub enum CompilerError {
         #[source]
         source: std::io::Error,
     },
-    #[error("Impossible de lancer `latexmk` (vérifiez que TeX Live et latexmk sont installés) : {0}")]
+    #[error("Impossible de lancer l'outil TeX Live : {0}")]
     SpawnFailed(String),
     #[error("Erreur interne de synchronisation du compilateur")]
     LockPoisoned,
@@ -46,7 +48,7 @@ pub enum TexEngine {
 }
 
 impl TexEngine {
-    pub fn as_str(self) -> &'static str {
+    pub fn binary_name(self) -> &'static str {
         match self {
             TexEngine::PdfLatex => "pdflatex",
             TexEngine::LuaLatex => "lualatex",
@@ -81,6 +83,23 @@ pub enum EngineSource {
     Default,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum CompileMode {
+    #[default]
+    Full,
+    Live,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccelerationUsed {
+    FullLatexmk,
+    PrecompiledFormat,
+    ActiveSection,
+    SinglePass,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CompileStatus {
@@ -92,12 +111,14 @@ pub enum CompileStatus {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompileRequest {
-    /// Chemin du fichier `.tex` ouvert (vide ou `None` si tampon non encore enregistré).
     pub path: Option<String>,
-    /// Contenu actuel dans l'éditeur CodeMirror 6.
     pub content: String,
-    /// Moteur choisi (`auto`, `pdflatex`, `lualatex`, `xelatex`).
     pub engine_choice: EngineChoice,
+    #[serde(default)]
+    pub mode: CompileMode,
+    /// Ligne courante du curseur (1-indexée), utilisée en mode `Live` sous LuaLaTeX/XeLaTeX.
+    #[serde(default)]
+    pub cursor_line: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,6 +128,9 @@ pub struct CompileResult {
     pub status: CompileStatus,
     pub engine: TexEngine,
     pub engine_source: EngineSource,
+    pub mode: CompileMode,
+    pub acceleration: AccelerationUsed,
+    pub active_section_title: Option<String>,
     pub duration_ms: u64,
     pub pdf_path: Option<String>,
     pub pdf_size_bytes: Option<u64>,
@@ -116,8 +140,17 @@ pub struct CompileResult {
     pub log_excerpt: String,
 }
 
-/// Détecte le moteur LaTeX à partir du commentaire magique `% !TEX program = ...`
-/// ou, en repli automatique, de l'utilisation directe de `fontspec` / `polyglossia` hors bloc conditionnel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SectionSlice {
+    pub sliced_source: String,
+    /// Ligne de début de la section active (1-indexée).
+    pub start_line: usize,
+    /// Ligne de fin de la section active (1-indexée).
+    pub end_line: usize,
+    pub title: Option<String>,
+}
+
+/// Détecte le moteur LaTeX à partir de `% !TEX program = ...` ou du repli `fontspec` hors bloc `\if...`.
 pub fn detect_tex_engine(source: &str) -> (TexEngine, EngineSource) {
     for line in source.lines().take(25) {
         let trimmed = line.trim_start();
@@ -152,7 +185,6 @@ pub fn detect_tex_engine(source: &str) -> (TexEngine, EngineSource) {
         }
     }
 
-    // Repli intelligent : détecte fontspec / polyglossia hors garde conditionnelle `\ifXeTeX` / `\ifLuaTeX`
     let mut conditional_depth = 0usize;
     for raw_line in source.lines().take(150) {
         let code = strip_comment(raw_line).trim();
@@ -191,6 +223,161 @@ pub fn resolve_engine(choice: EngineChoice, content: &str) -> (TexEngine, Engine
         EngineChoice::LuaLatex => (TexEngine::LuaLatex, EngineSource::UserOverride),
         EngineChoice::XeLatex => (TexEngine::XeLatex, EngineSource::UserOverride),
     }
+}
+
+/// Extrait le préambule exact (tout ce qui précède la ligne `\begin{document}`) pour le hachage `.fmt`.
+pub fn extract_preamble(source: &str) -> Option<&str> {
+    let mut byte_offset = 0usize;
+    for raw_line in source.split_inclusive('\n') {
+        let code = strip_comment(raw_line);
+        if code.contains("\\begin{document}") {
+            return (byte_offset > 0).then_some(&source[..byte_offset]);
+        }
+        byte_offset += raw_line.len();
+    }
+    None
+}
+
+/// Extrait uniquement la section active autour de `cursor_line_1based` pour LuaLaTeX / XeLaTeX,
+/// en remplaçant toutes les lignes hors section par `%` afin de conserver **exactement** les mêmes
+/// numéros de lignes (1..N) pour les diagnostics d'erreurs et SyncTeX.
+pub fn slice_active_section_preserving_lines(
+    source: &str,
+    cursor_line_1based: usize,
+) -> Option<SectionSlice> {
+    let lines: Vec<&str> = source.lines().collect();
+    if lines.len() < 12 {
+        return None;
+    }
+
+    let begin_doc_idx = lines
+        .iter()
+        .position(|l| strip_comment(l).contains("\\begin{document}"))?;
+    let end_doc_idx = lines
+        .iter()
+        .rposition(|l| strip_comment(l).contains("\\end{document}"))?;
+
+    if end_doc_idx <= begin_doc_idx + 2 {
+        return None;
+    }
+
+    // Détecte les frontières `\chapter` / `\section` de niveau supérieur (hors environnements imbriqués)
+    let mut boundaries: Vec<(usize, Option<String>)> = Vec::new();
+    let mut env_depth = 0isize;
+
+    for (idx, raw_line) in lines
+        .iter()
+        .enumerate()
+        .take(end_doc_idx)
+        .skip(begin_doc_idx + 1)
+    {
+        let code = strip_comment(raw_line).trim();
+        if env_depth == 0 {
+            if let Some(title) = parse_top_section_heading(code) {
+                boundaries.push((idx, Some(title)));
+            }
+        }
+        env_depth += count_non_doc_env_delta(code);
+        if env_depth < 0 {
+            env_depth = 0;
+        }
+    }
+
+    if boundaries.len() < 2 {
+        return None;
+    }
+
+    let cursor_idx = cursor_line_1based
+        .saturating_sub(1)
+        .min(lines.len().saturating_sub(1));
+
+    // Choisir la section contenant le curseur (ou la première section si le curseur est dans le préambule)
+    let mut chosen = 0usize;
+    for (b_i, (line_idx, _)) in boundaries.iter().enumerate() {
+        if cursor_idx >= *line_idx {
+            chosen = b_i;
+        } else {
+            break;
+        }
+    }
+
+    let (sec_start, ref title) = boundaries[chosen];
+    let sec_end_exclusive = if chosen + 1 < boundaries.len() {
+        boundaries[chosen + 1].0
+    } else {
+        end_doc_idx
+    };
+
+    let mut out_lines: Vec<&str> = Vec::with_capacity(lines.len());
+    for (idx, orig_line) in lines.iter().enumerate() {
+        if idx <= begin_doc_idx || idx >= end_doc_idx || (idx >= sec_start && idx < sec_end_exclusive)
+        {
+            out_lines.push(orig_line);
+        } else {
+            out_lines.push("%");
+        }
+    }
+
+    let mut sliced_source = out_lines.join("\n");
+    if source.ends_with('\n') {
+        sliced_source.push('\n');
+    }
+
+    Some(SectionSlice {
+        sliced_source,
+        start_line: sec_start + 1,
+        end_line: sec_end_exclusive,
+        title: title.clone(),
+    })
+}
+
+fn parse_top_section_heading(code: &str) -> Option<String> {
+    for prefix in ["\\chapter*", "\\chapter", "\\section*", "\\section"] {
+        if let Some(rest) = code.strip_prefix(prefix) {
+            let trimmed = rest.trim_start();
+            if trimmed.starts_with('[') || trimmed.starts_with('{') {
+                // Extraire un aperçu court du titre entre `{...}`
+                if let Some(open_b) = trimmed.find('{') {
+                    let after = &trimmed[open_b + 1..];
+                    let title: String = after.chars().take_while(|&c| c != '}').take(48).collect();
+                    return Some(title);
+                }
+                return Some(prefix.trim_start_matches('\\').to_string());
+            }
+        }
+    }
+    None
+}
+
+fn count_non_doc_env_delta(code: &str) -> isize {
+    let mut delta = 0isize;
+    let mut rest = code;
+    while let Some(pos) = rest.find("\\begin{") {
+        let after = &rest[pos + 7..];
+        if let Some(end_b) = after.find('}') {
+            let env_name = after[..end_b].trim();
+            if env_name != "document" {
+                delta += 1;
+            }
+            rest = &after[end_b + 1..];
+        } else {
+            break;
+        }
+    }
+    let mut rest_end = code;
+    while let Some(pos) = rest_end.find("\\end{") {
+        let after = &rest_end[pos + 5..];
+        if let Some(end_b) = after.find('}') {
+            let env_name = after[..end_b].trim();
+            if env_name != "document" {
+                delta -= 1;
+            }
+            rest_end = &after[end_b + 1..];
+        } else {
+            break;
+        }
+    }
+    delta
 }
 
 fn strip_comment(line: &str) -> &str {
@@ -237,7 +424,6 @@ impl CompilerManager {
         }
     }
 
-    /// Annule immédiatement toute compilation active en tuant tout son groupe de processus.
     pub fn cancel_active(&self) -> Result<bool, CompilerError> {
         let mut guard = self.active.lock().map_err(|_| CompilerError::LockPoisoned)?;
         Ok(Self::kill_active_locked(&mut guard))
@@ -253,94 +439,296 @@ impl CompilerManager {
         }
     }
 
-    /// Lance une compilation `latexmk` après avoir annulé tout job précédent.
-    pub fn compile(&self, req: CompileRequest) -> Result<CompileResult, CompilerError> {
-        let started = Instant::now();
-        let job_id = self.latest_job_id.fetch_add(1, Ordering::SeqCst) + 1;
-        let cancelled = Arc::new(AtomicBool::new(false));
-
-        // 1. Tuer immédiatement toute compilation précédente encore en cours
-        {
-            let mut guard = self.active.lock().map_err(|_| CompilerError::LockPoisoned)?;
-            Self::kill_active_locked(&mut guard);
+    fn run_tracked_command(
+        &self,
+        job_id: u64,
+        cancelled: &Arc<AtomicBool>,
+        mut cmd: Command,
+    ) -> Result<Option<Output>, CompilerError> {
+        if cancelled.load(Ordering::SeqCst) || self.latest_job_id.load(Ordering::SeqCst) != job_id {
+            return Ok(None);
         }
 
-        let (engine, engine_source) = resolve_engine(req.engine_choice, &req.content);
-        let prep = prepare_workspace(req.path.as_deref(), &req.content)?;
-
-        // Vérifier qu'aucun job plus récent n'est arrivé pendant la préparation disque
-        if self.latest_job_id.load(Ordering::SeqCst) != job_id {
-            return Ok(cancelled_result(job_id, engine, engine_source, started));
-        }
-
-        let mut cmd = build_latexmk_command(engine, &prep);
-        let mut child = cmd
+        let mut child: Child = cmd
             .spawn()
             .map_err(|e| CompilerError::SpawnFailed(e.to_string()))?;
         let pid = child.id();
 
         {
             let mut guard = self.active.lock().map_err(|_| CompilerError::LockPoisoned)?;
-            if self.latest_job_id.load(Ordering::SeqCst) != job_id {
+            if cancelled.load(Ordering::SeqCst)
+                || self.latest_job_id.load(Ordering::SeqCst) != job_id
+            {
                 drop(guard);
                 cancelled.store(true, Ordering::SeqCst);
                 kill_process_tree(pid);
                 let _ = child.wait();
-                return Ok(cancelled_result(job_id, engine, engine_source, started));
+                return Ok(None);
             }
             *guard = Some(ActiveProcess {
                 job_id,
                 pid,
-                cancelled: Arc::clone(&cancelled),
+                cancelled: Arc::clone(cancelled),
             });
         }
 
-        let output = child.wait_with_output();
+        let out = child
+            .wait_with_output()
+            .map_err(|e| CompilerError::SpawnFailed(e.to_string()))?;
 
-        // Nettoyer l'emplacement actif si c'est toujours notre job
+        if let Ok(mut guard) = self.active.lock() {
+            if guard.as_ref().map(|a| a.job_id) == Some(job_id) {
+                *guard = None;
+            }
+        }
+
+        if cancelled.load(Ordering::SeqCst) || self.latest_job_id.load(Ordering::SeqCst) != job_id {
+            return Ok(None);
+        }
+
+        Ok(Some(out))
+    }
+
+    pub fn compile(&self, req: CompileRequest) -> Result<CompileResult, CompilerError> {
+        let started = Instant::now();
+        let job_id = self.latest_job_id.fetch_add(1, Ordering::SeqCst) + 1;
+        let cancelled = Arc::new(AtomicBool::new(false));
+
         {
-            if let Ok(mut guard) = self.active.lock() {
-                if guard.as_ref().map(|a| a.job_id) == Some(job_id) {
-                    *guard = None;
+            let mut guard = self.active.lock().map_err(|_| CompilerError::LockPoisoned)?;
+            Self::kill_active_locked(&mut guard);
+        }
+
+        let (engine, engine_source) = resolve_engine(req.engine_choice, &req.content);
+
+        if req.mode == CompileMode::Live {
+            match engine {
+                TexEngine::PdfLatex => {
+                    return self.compile_live_pdflatex(
+                        job_id,
+                        &cancelled,
+                        started,
+                        engine_source,
+                        &req,
+                    );
+                }
+                TexEngine::LuaLatex | TexEngine::XeLatex => {
+                    return self.compile_live_unicode_engine(
+                        job_id,
+                        &cancelled,
+                        started,
+                        engine,
+                        engine_source,
+                        &req,
+                    );
                 }
             }
         }
 
-        let duration_ms = started.elapsed().as_millis() as u64;
+        self.compile_full_latexmk(job_id, &cancelled, started, engine, engine_source, &req)
+    }
 
-        if cancelled.load(Ordering::SeqCst) || self.latest_job_id.load(Ordering::SeqCst) != job_id {
-            return Ok(CompileResult {
+    /// Mode `Full` : `latexmk` complet (convergence TOC, références, bibliographie + copie du PDF).
+    fn compile_full_latexmk(
+        &self,
+        job_id: u64,
+        cancelled: &Arc<AtomicBool>,
+        started: Instant,
+        engine: TexEngine,
+        engine_source: EngineSource,
+        req: &CompileRequest,
+    ) -> Result<CompileResult, CompilerError> {
+        let prep = prepare_workspace(req.path.as_deref(), &req.content, false)?;
+        let cmd = build_latexmk_command(engine, &prep);
+
+        let Some(out) = self.run_tracked_command(job_id, cancelled, cmd)? else {
+            return Ok(cancelled_result(
                 job_id,
-                status: CompileStatus::Cancelled,
                 engine,
                 engine_source,
-                duration_ms,
-                pdf_path: None,
-                pdf_size_bytes: None,
-                synctex_path: None,
-                log_path: None,
-                exit_code: None,
-                log_excerpt: "Compilation annulée (remplacée par une tâche plus récente).".to_string(),
-            });
+                CompileMode::Full,
+                AccelerationUsed::FullLatexmk,
+                started,
+            ));
+        };
+
+        finalize_output(
+            job_id,
+            started,
+            engine,
+            engine_source,
+            CompileMode::Full,
+            AccelerationUsed::FullLatexmk,
+            None,
+            &prep,
+            out,
+            true,
+        )
+    }
+
+    /// Mode `Live` sous `pdflatex` : préambule précompilé `mylatexformat` (`.fmt` dans `.wathiqa/cache/`) -> `< 1 s`.
+    fn compile_live_pdflatex(
+        &self,
+        job_id: u64,
+        cancelled: &Arc<AtomicBool>,
+        started: Instant,
+        engine_source: EngineSource,
+        req: &CompileRequest,
+    ) -> Result<CompileResult, CompilerError> {
+        let prep = prepare_workspace(req.path.as_deref(), &req.content, false)?;
+
+        if let Some(preamble) = extract_preamble(&req.content) {
+            let fmt_hash = &sha256_bytes(preamble.as_bytes())[..16];
+            let fmt_jobname = format!("preamble_{fmt_hash}");
+            let fmt_file = prep.cache_dir.join(format!("{fmt_jobname}.fmt"));
+            let fmt_base = prep.cache_dir.join(&fmt_jobname);
+
+            let mut fmt_ready = fmt_file.is_file();
+            if !fmt_ready {
+                let ini_cmd = build_mylatexformat_ini_command(&prep, &fmt_jobname);
+                match self.run_tracked_command(job_id, cancelled, ini_cmd)? {
+                    None => {
+                        return Ok(cancelled_result(
+                            job_id,
+                            TexEngine::PdfLatex,
+                            engine_source,
+                            CompileMode::Live,
+                            AccelerationUsed::PrecompiledFormat,
+                            started,
+                        ));
+                    }
+                    Some(ini_out) => {
+                        fmt_ready = ini_out.status.success() && fmt_file.is_file();
+                    }
+                }
+            }
+
+            if fmt_ready {
+                let fast_cmd = build_pdflatex_fmt_command(&prep, &fmt_base);
+                let Some(out) = self.run_tracked_command(job_id, cancelled, fast_cmd)? else {
+                    return Ok(cancelled_result(
+                        job_id,
+                        TexEngine::PdfLatex,
+                        engine_source,
+                        CompileMode::Live,
+                        AccelerationUsed::PrecompiledFormat,
+                        started,
+                    ));
+                };
+
+                return finalize_output(
+                    job_id,
+                    started,
+                    TexEngine::PdfLatex,
+                    engine_source,
+                    CompileMode::Live,
+                    AccelerationUsed::PrecompiledFormat,
+                    None,
+                    &prep,
+                    out,
+                    false,
+                );
+            }
         }
 
-        let out = output.map_err(|e| CompilerError::SpawnFailed(e.to_string()))?;
-        let exit_code = out.status.code();
+        // Repli transparent vers `latexmk` si le document n'a pas de préambule standard
+        self.compile_full_latexmk(
+            job_id,
+            cancelled,
+            started,
+            TexEngine::PdfLatex,
+            engine_source,
+            req,
+        )
+    }
 
-        let built_pdf = prep.out_dir.join(format!("{}.pdf", prep.stem));
-        let built_synctex = prep.out_dir.join(format!("{}.synctex.gz", prep.stem));
-        let built_log = prep.out_dir.join(format!("{}.log", prep.stem));
+    /// Mode `Live` sous `lualatex` / `xelatex` : compilation mono-passe de la section courante (`< 2 s`).
+    fn compile_live_unicode_engine(
+        &self,
+        job_id: u64,
+        cancelled: &Arc<AtomicBool>,
+        started: Instant,
+        engine: TexEngine,
+        engine_source: EngineSource,
+        req: &CompileRequest,
+    ) -> Result<CompileResult, CompilerError> {
+        let cursor = req.cursor_line.unwrap_or(1);
+        let maybe_slice = slice_active_section_preserving_lines(&req.content, cursor);
 
-        let combined_log = read_lossy_log(&built_log, &out.stdout, &out.stderr);
-        let log_excerpt = extract_log_excerpt(&combined_log, 35);
+        let (effective_content, accel, sec_title, use_live_stem) = match maybe_slice {
+            Some(slice) => (
+                slice.sliced_source,
+                AccelerationUsed::ActiveSection,
+                slice.title,
+                true,
+            ),
+            None => (
+                req.content.clone(),
+                AccelerationUsed::SinglePass,
+                None,
+                true,
+            ),
+        };
 
-        let pdf_ok = out.status.success()
-            && built_pdf.is_file()
-            && fs::metadata(&built_pdf).map(|m| m.len() > 0).unwrap_or(false);
+        let prep = prepare_workspace(req.path.as_deref(), &effective_content, use_live_stem)?;
+        let cmd = build_single_pass_engine_command(engine, &prep);
 
-        if pdf_ok {
-            // Pour un projet utilisateur normal (hors corpus/), copier atomiquement le PDF à côté du .tex
-            let final_pdf = if let Some(ref project_pdf) = prep.mirror_pdf_to {
+        let Some(out) = self.run_tracked_command(job_id, cancelled, cmd)? else {
+            return Ok(cancelled_result(
+                job_id,
+                engine,
+                engine_source,
+                CompileMode::Live,
+                accel,
+                started,
+            ));
+        };
+
+        finalize_output(
+            job_id,
+            started,
+            engine,
+            engine_source,
+            CompileMode::Live,
+            accel,
+            sec_title,
+            &prep,
+            out,
+            false,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finalize_output(
+    job_id: u64,
+    started: Instant,
+    engine: TexEngine,
+    engine_source: EngineSource,
+    mode: CompileMode,
+    acceleration: AccelerationUsed,
+    active_section_title: Option<String>,
+    prep: &PreparedWorkspace,
+    out: Output,
+    mirror_to_project: bool,
+) -> Result<CompileResult, CompilerError> {
+    let duration_ms = started.elapsed().as_millis() as u64;
+    let exit_code = out.status.code();
+
+    let built_pdf = prep.out_dir.join(format!("{}.pdf", prep.stem));
+    let built_synctex = prep.out_dir.join(format!("{}.synctex.gz", prep.stem));
+    let built_log = prep.out_dir.join(format!("{}.log", prep.stem));
+
+    let combined_log = read_lossy_log(&built_log, &out.stdout, &out.stderr);
+    let log_excerpt = extract_log_excerpt(&combined_log, 35);
+
+    let pdf_ok = out.status.success()
+        && built_pdf.is_file()
+        && fs::metadata(&built_pdf).map(|m| m.len() > 0).unwrap_or(false);
+
+    if pdf_ok {
+        let final_pdf = if mirror_to_project {
+            if let Some(ref project_pdf) = prep.mirror_pdf_to {
                 let _ = copy_atomic(&built_pdf, project_pdf);
                 if project_pdf.is_file() {
                     project_pdf.clone()
@@ -349,44 +737,53 @@ impl CompilerManager {
                 }
             } else {
                 built_pdf.clone()
-            };
-
-            let pdf_size_bytes = fs::metadata(&final_pdf).ok().map(|m| m.len());
-            Ok(CompileResult {
-                job_id,
-                status: CompileStatus::Success,
-                engine,
-                engine_source,
-                duration_ms,
-                pdf_path: Some(final_pdf.display().to_string()),
-                pdf_size_bytes,
-                synctex_path: built_synctex
-                    .is_file()
-                    .then(|| built_synctex.display().to_string()),
-                log_path: built_log.is_file().then(|| built_log.display().to_string()),
-                exit_code,
-                log_excerpt,
-            })
+            }
         } else {
-            Ok(CompileResult {
-                job_id,
-                status: CompileStatus::Error,
-                engine,
-                engine_source,
-                duration_ms,
-                pdf_path: None,
-                pdf_size_bytes: None,
-                synctex_path: None,
-                log_path: built_log.is_file().then(|| built_log.display().to_string()),
-                exit_code,
-                log_excerpt,
-            })
-        }
+            built_pdf.clone()
+        };
+
+        let pdf_size_bytes = fs::metadata(&final_pdf).ok().map(|m| m.len());
+        Ok(CompileResult {
+            job_id,
+            status: CompileStatus::Success,
+            engine,
+            engine_source,
+            mode,
+            acceleration,
+            active_section_title,
+            duration_ms,
+            pdf_path: Some(final_pdf.display().to_string()),
+            pdf_size_bytes,
+            synctex_path: built_synctex
+                .is_file()
+                .then(|| built_synctex.display().to_string()),
+            log_path: built_log.is_file().then(|| built_log.display().to_string()),
+            exit_code,
+            log_excerpt,
+        })
+    } else {
+        Ok(CompileResult {
+            job_id,
+            status: CompileStatus::Error,
+            engine,
+            engine_source,
+            mode,
+            acceleration,
+            active_section_title,
+            duration_ms,
+            pdf_path: None,
+            pdf_size_bytes: None,
+            synctex_path: None,
+            log_path: built_log.is_file().then(|| built_log.display().to_string()),
+            exit_code,
+            log_excerpt,
+        })
     }
 }
 
 struct PreparedWorkspace {
     cwd: PathBuf,
+    cache_dir: PathBuf,
     out_dir: PathBuf,
     staged_tex_path: PathBuf,
     stem: String,
@@ -415,6 +812,7 @@ fn sanitize_job_stem(raw_stem: &str) -> String {
 fn prepare_workspace(
     source_path: Option<&str>,
     content: &str,
+    live_suffix: bool,
 ) -> Result<PreparedWorkspace, CompilerError> {
     let cleaned_opt = source_path.map(str::trim).filter(|p| !p.is_empty());
 
@@ -427,18 +825,23 @@ fn prepare_workspace(
             .filter(|s| !s.is_empty())
             .unwrap_or("document")
             .to_string();
-        let safe_stem = sanitize_job_stem(&orig_stem);
+        let base_safe = sanitize_job_stem(&orig_stem);
+        let safe_stem = if live_suffix {
+            format!("{base_safe}_live")
+        } else {
+            base_safe
+        };
         let parent = canonical
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(std::env::temp_dir);
 
         if is_protected_corpus_path(&canonical) {
-            // Fichier de `corpus/` : compilation 100 % isolée dans `/tmp` (zéro écriture dans `corpus/`)
             let hash_short = &sha256_bytes(canonical.to_string_lossy().as_bytes())[..12];
-            let out_dir = std::env::temp_dir()
+            let cache_dir = std::env::temp_dir()
                 .join("wathiqa-live-build")
                 .join(format!("corpus-{hash_short}"));
+            let out_dir = cache_dir.join("build");
             fs::create_dir_all(&out_dir).map_err(|source| CompilerError::Io {
                 path: out_dir.display().to_string(),
                 source,
@@ -450,6 +853,7 @@ fn prepare_workspace(
             })?;
             return Ok(PreparedWorkspace {
                 cwd: out_dir.clone(),
+                cache_dir,
                 out_dir,
                 staged_tex_path,
                 stem: safe_stem,
@@ -457,9 +861,9 @@ fn prepare_workspace(
             });
         }
 
-        // Projet utilisateur standard : dossier auxiliaire dans `.wathiqa/cache/build`
-        // pour garder son dossier propre tout en résolvant `\input` et `\includegraphics` depuis `parent`.
-        let out_dir = parent.join(".wathiqa").join("cache").join("build");
+        // Projet utilisateur standard : formats `.fmt` dans `.wathiqa/cache/`, artefacts dans `.wathiqa/cache/build/`
+        let cache_dir = parent.join(".wathiqa").join("cache");
+        let out_dir = cache_dir.join("build");
         fs::create_dir_all(&out_dir).map_err(|source| CompilerError::Io {
             path: out_dir.display().to_string(),
             source,
@@ -472,6 +876,7 @@ fn prepare_workspace(
         let mirror_pdf_to = Some(parent.join(format!("{orig_stem}.pdf")));
         return Ok(PreparedWorkspace {
             cwd: parent,
+            cache_dir,
             out_dir,
             staged_tex_path,
             stem: safe_stem,
@@ -479,27 +884,59 @@ fn prepare_workspace(
         });
     }
 
-    // Tampon non enregistré (`sans-titre.tex`)
-    let out_dir = std::env::temp_dir()
+    let cache_dir = std::env::temp_dir()
         .join("wathiqa-live-build")
         .join("unsaved");
+    let out_dir = cache_dir.join("build");
     fs::create_dir_all(&out_dir).map_err(|source| CompilerError::Io {
         path: out_dir.display().to_string(),
         source,
     })?;
-    let stem = "sans-titre".to_string();
-    let staged_tex_path = out_dir.join("sans-titre.tex");
+    let stem = if live_suffix {
+        "sans-titre_live".to_string()
+    } else {
+        "sans-titre".to_string()
+    };
+    let staged_tex_path = out_dir.join(format!("{stem}.tex"));
     fs::write(&staged_tex_path, content.as_bytes()).map_err(|source| CompilerError::Io {
         path: staged_tex_path.display().to_string(),
         source,
     })?;
     Ok(PreparedWorkspace {
         cwd: out_dir.clone(),
+        cache_dir,
         out_dir,
         staged_tex_path,
         stem,
         mirror_pdf_to: None,
     })
+}
+
+fn configure_tex_environment(cmd: &mut Command) {
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    if let Ok(home) = std::env::var("HOME") {
+        let local_bin = Path::new(&home).join(".local/bin");
+        if local_bin.is_dir() {
+            let current_path = std::env::var("PATH").unwrap_or_default();
+            if !current_path.split(':').any(|p| Path::new(p) == local_bin) {
+                cmd.env("PATH", format!("{}:{current_path}", local_bin.display()));
+            }
+        }
+        if std::env::var_os("TEXMFVAR").is_none() && !is_dir_writable(Path::new(&home)) {
+            let fallback_var = std::env::temp_dir().join("wathiqa-texmfvar");
+            let _ = fs::create_dir_all(&fallback_var);
+            cmd.env("TEXMFVAR", fallback_var);
+        }
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
 }
 
 fn build_latexmk_command(engine: TexEngine, prep: &PreparedWorkspace) -> Command {
@@ -511,35 +948,50 @@ fn build_latexmk_command(engine: TexEngine, prep: &PreparedWorkspace) -> Command
         .arg("-halt-on-error")
         .arg("-file-line-error")
         .arg(format!("-outdir={}", prep.out_dir.display()))
-        .arg(&prep.staged_tex_path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .arg(&prep.staged_tex_path);
+    configure_tex_environment(&mut cmd);
+    cmd
+}
 
-    // Garantir que `~/.local/bin` (ex. xelatex) est dans PATH
-    if let Ok(home) = std::env::var("HOME") {
-        let local_bin = Path::new(&home).join(".local/bin");
-        if local_bin.is_dir() {
-            let current_path = std::env::var("PATH").unwrap_or_default();
-            if !current_path.split(':').any(|p| Path::new(p) == local_bin) {
-                cmd.env("PATH", format!("{}:{current_path}", local_bin.display()));
-            }
-        }
-        // Si `$HOME` n'est pas inscriptible (ex. bac à sable de test), fournir un cache `TEXMFVAR` dans `/tmp`
-        if std::env::var_os("TEXMFVAR").is_none() && !is_dir_writable(Path::new(&home)) {
-            let fallback_var = std::env::temp_dir().join("wathiqa-texmfvar");
-            let _ = fs::create_dir_all(&fallback_var);
-            cmd.env("TEXMFVAR", fallback_var);
-        }
-    }
+fn build_mylatexformat_ini_command(prep: &PreparedWorkspace, fmt_jobname: &str) -> Command {
+    let mut cmd = Command::new("pdftex");
+    cmd.current_dir(&prep.cwd)
+        .arg("-ini")
+        .arg("-interaction=nonstopmode")
+        .arg("-halt-on-error")
+        .arg(format!("-output-directory={}", prep.cache_dir.display()))
+        .arg(format!("-jobname={fmt_jobname}"))
+        .arg("&pdflatex")
+        .arg("mylatexformat.ltx")
+        .arg(&prep.staged_tex_path);
+    configure_tex_environment(&mut cmd);
+    cmd
+}
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        // Place `latexmk` dans son propre groupe de processus (`pgid == pid`) pour tuer tout l'arbre proprement
-        cmd.process_group(0);
-    }
+fn build_pdflatex_fmt_command(prep: &PreparedWorkspace, fmt_base: &Path) -> Command {
+    let mut cmd = Command::new("pdflatex");
+    cmd.current_dir(&prep.cwd)
+        .arg(format!("-fmt={}", fmt_base.display()))
+        .arg("-synctex=1")
+        .arg("-interaction=nonstopmode")
+        .arg("-halt-on-error")
+        .arg("-file-line-error")
+        .arg(format!("-output-directory={}", prep.out_dir.display()))
+        .arg(&prep.staged_tex_path);
+    configure_tex_environment(&mut cmd);
+    cmd
+}
 
+fn build_single_pass_engine_command(engine: TexEngine, prep: &PreparedWorkspace) -> Command {
+    let mut cmd = Command::new(engine.binary_name());
+    cmd.current_dir(&prep.cwd)
+        .arg("-synctex=1")
+        .arg("-interaction=nonstopmode")
+        .arg("-halt-on-error")
+        .arg("-file-line-error")
+        .arg(format!("-output-directory={}", prep.out_dir.display()))
+        .arg(&prep.staged_tex_path);
+    configure_tex_environment(&mut cmd);
     cmd
 }
 
@@ -558,7 +1010,6 @@ fn kill_process_tree(pid: u32) {
     #[cfg(unix)]
     {
         if pid > 0 {
-            // Envoie SIGKILL à tout le groupe de processus `-(pid as i32)`
             unsafe {
                 let _ = libc::kill(-(pid as libc::pid_t), libc::SIGKILL);
                 let _ = libc::kill(pid as libc::pid_t, libc::SIGKILL);
@@ -604,8 +1055,10 @@ fn read_lossy_log(log_path: &Path, stdout: &[u8], stderr: &[u8]) -> String {
 
 fn extract_log_excerpt(full_log: &str, max_lines: usize) -> String {
     let lines: Vec<&str> = full_log.lines().collect();
-    // Chercher d'abord une erreur explicite (`! ` ou `:line: `)
-    if let Some(err_idx) = lines.iter().position(|l| l.starts_with('!') || contains_file_line_err(l)) {
+    if let Some(err_idx) = lines
+        .iter()
+        .position(|l| l.starts_with('!') || contains_file_line_err(l))
+    {
         let start = err_idx.saturating_sub(2);
         let end = (err_idx + 14).min(lines.len());
         return lines[start..end].join("\n");
@@ -615,7 +1068,6 @@ fn extract_log_excerpt(full_log: &str, max_lines: usize) -> String {
 }
 
 fn contains_file_line_err(line: &str) -> bool {
-    // Format `-file-line-error` : `./doc.tex:42: Undefined control sequence.`
     if let Some(tex_pos) = line.find(".tex:") {
         let rest = &line[tex_pos + 5..];
         let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
@@ -628,6 +1080,8 @@ fn cancelled_result(
     job_id: u64,
     engine: TexEngine,
     engine_source: EngineSource,
+    mode: CompileMode,
+    acceleration: AccelerationUsed,
     started: Instant,
 ) -> CompileResult {
     CompileResult {
@@ -635,6 +1089,9 @@ fn cancelled_result(
         status: CompileStatus::Cancelled,
         engine,
         engine_source,
+        mode,
+        acceleration,
+        active_section_title: None,
         duration_ms: started.elapsed().as_millis() as u64,
         pdf_path: None,
         pdf_size_bytes: None,
@@ -650,7 +1107,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use std::thread;
-    use std::time::Duration;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     #[test]
     fn detects_magic_tex_program_and_fontspec_safely() {
@@ -666,13 +1123,13 @@ mod tests {
             (TexEngine::XeLatex, EngineSource::MagicComment)
         );
 
-        let fontspec_unconditional = "\\documentclass{report}\n\\usepackage{fontspec}\n\\begin{document}\nHi\\end{document}";
+        let fontspec_unconditional =
+            "\\documentclass{report}\n\\usepackage{fontspec}\n\\begin{document}\nHi\\end{document}";
         assert_eq!(
             detect_tex_engine(fontspec_unconditional),
             (TexEngine::LuaLatex, EngineSource::AutoFontspec)
         );
 
-        // Cas réel `corpus/main (copy 3).tex` : `\ifXeTeX \usepackage{fontspec} \else ... \fi` -> reste pdflatex par défaut
         let conditional = "\\documentclass{report}\n\\ifXeTeX\n  \\usepackage{fontspec}\n\\else\n  \\usepackage[utf8]{inputenc}\n\\fi\n\\begin{document}\nHi\\end{document}";
         assert_eq!(
             detect_tex_engine(conditional),
@@ -681,10 +1138,136 @@ mod tests {
     }
 
     #[test]
+    fn slices_active_section_preserving_exact_line_numbers_and_env_balance() {
+        let corpus_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("corpus");
+        let raw15 = fs::read_to_string(corpus_dir.join("15-long-lualatex-10-pages.tex")).unwrap();
+        let orig_lines: Vec<&str> = raw15.lines().collect();
+
+        // Trouver la ligne de `\section{Compilation par section active}`
+        let sec3_idx = orig_lines
+            .iter()
+            .position(|l| l.contains("\\section{Compilation par section active}"))
+            .unwrap();
+        let slice = slice_active_section_preserving_lines(&raw15, sec3_idx + 2).unwrap();
+        let sliced_lines: Vec<&str> = slice.sliced_source.lines().collect();
+
+        // Même nombre total de lignes, et la ligne `sec3_idx` reste exactement au même numéro !
+        assert_eq!(sliced_lines.len(), orig_lines.len());
+        assert_eq!(sliced_lines[sec3_idx], orig_lines[sec3_idx]);
+        assert_eq!(
+            slice.title.as_deref(),
+            Some("Compilation par section active")
+        );
+
+        // Les sections précédentes sont masquées par `%`
+        let sec1_idx = orig_lines
+            .iter()
+            .position(|l| l.contains("\\section{Contexte typographique OpenType}"))
+            .unwrap();
+        assert_eq!(sliced_lines[sec1_idx], "%");
+    }
+
+    #[test]
+    fn two_speed_benchmark_pdflatex_under_1s_and_lualatex_under_2s_on_10_pages() {
+        let corpus_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("corpus");
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let proj_dir = std::env::temp_dir().join(format!("wathiqa-t15-bench-{nanos}"));
+        fs::create_dir_all(&proj_dir).unwrap();
+
+        let manager = CompilerManager::new();
+
+        // 1. Test `pdflatex` 10 pages : création du `.fmt` dans `.wathiqa/cache/`, puis recompilation < 1000 ms
+        let doc14_src =
+            fs::read_to_string(corpus_dir.join("14-long-document-10-pages.tex")).unwrap();
+        let user_doc14 = proj_dir.join("rapport10p.tex");
+        fs::write(&user_doc14, &doc14_src).unwrap();
+
+        // Premier passage Live : génère le `.fmt` dans `.wathiqa/cache/`
+        let warm = manager
+            .compile(CompileRequest {
+                path: Some(user_doc14.display().to_string()),
+                content: doc14_src.clone(),
+                engine_choice: EngineChoice::Auto,
+                mode: CompileMode::Live,
+                cursor_line: Some(30),
+            })
+            .unwrap();
+        assert_eq!(warm.status, CompileStatus::Success);
+        assert_eq!(warm.acceleration, AccelerationUsed::PrecompiledFormat);
+
+        // Vérifie que `.wathiqa/cache/preamble_*.fmt` existe bien dans le dossier projet
+        let has_fmt = fs::read_dir(proj_dir.join(".wathiqa/cache"))
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().ends_with(".fmt"));
+        assert!(has_fmt, "le fichier .fmt doit être stocké dans .wathiqa/cache/");
+
+        // Deuxième passage Live (simulation d'une frappe clavier) : DOIT être < 1000 ms !
+        let edited14 = doc14_src.replace(
+            "Introduction et objectifs de performance",
+            "Introduction modifiée en direct",
+        );
+        let fast_pdf = manager
+            .compile(CompileRequest {
+                path: Some(user_doc14.display().to_string()),
+                content: edited14,
+                engine_choice: EngineChoice::Auto,
+                mode: CompileMode::Live,
+                cursor_line: Some(30),
+            })
+            .unwrap();
+        assert_eq!(fast_pdf.status, CompileStatus::Success);
+        assert_eq!(fast_pdf.acceleration, AccelerationUsed::PrecompiledFormat);
+        assert!(
+            fast_pdf.duration_ms < 1000,
+            "pdflatex Live doit prendre < 1000 ms, mesuré : {} ms",
+            fast_pdf.duration_ms
+        );
+
+        // 2. Test `lualatex` 10 pages : compilation de la section courante < 2000 ms
+        let doc15_src =
+            fs::read_to_string(corpus_dir.join("15-long-lualatex-10-pages.tex")).unwrap();
+        let user_doc15 = proj_dir.join("lualatex10p.tex");
+        fs::write(&user_doc15, &doc15_src).unwrap();
+
+        let fast_lua = manager
+            .compile(CompileRequest {
+                path: Some(user_doc15.display().to_string()),
+                content: doc15_src,
+                engine_choice: EngineChoice::Auto,
+                mode: CompileMode::Live,
+                cursor_line: Some(38),
+            })
+            .unwrap();
+        assert_eq!(
+            fast_lua.status,
+            CompileStatus::Success,
+            "échec Live LuaLaTeX: {}",
+            fast_lua.log_excerpt
+        );
+        assert_eq!(fast_lua.acceleration, AccelerationUsed::ActiveSection);
+        assert!(
+            fast_lua.duration_ms < 2000,
+            "lualatex section courante doit prendre < 2000 ms, mesuré : {} ms",
+            fast_lua.duration_ms
+        );
+
+        let _ = fs::remove_dir_all(&proj_dir);
+    }
+
+    #[test]
     fn kills_previous_running_job_when_new_compilation_starts() {
         let manager = Arc::new(CompilerManager::new());
 
-        // Job 1 volontairement très lent (boucle TeX longue) pour garantir qu'il est en cours d'exécution
         let slow_tex = r#"\documentclass{article}
 \newcount\ii
 \begin{document}
@@ -701,20 +1284,23 @@ Lent
                 path: None,
                 content: slow_tex,
                 engine_choice: EngineChoice::PdfLatex,
+                mode: CompileMode::Full,
+                cursor_line: None,
             })
             .unwrap()
         });
 
-        // Laisser `latexmk` + `pdflatex` démarrer réellement
         thread::sleep(Duration::from_millis(250));
 
-        // Démarrer immédiatement le Job 2 : doit tuer l'arbre de processus du Job 1
-        let fast_tex = "\\documentclass{article}\n\\begin{document}\nRapide 2026\\end{document}\n".to_string();
+        let fast_tex =
+            "\\documentclass{article}\n\\begin{document}\nRapide 2026\\end{document}\n".to_string();
         let res2 = manager
             .compile(CompileRequest {
                 path: None,
                 content: fast_tex,
                 engine_choice: EngineChoice::PdfLatex,
+                mode: CompileMode::Full,
+                cursor_line: None,
             })
             .unwrap();
 
@@ -744,7 +1330,6 @@ Lent
             .collect();
         assert_eq!(standalone_names.len(), 16);
 
-        // Exécute les 16 compilations isolées sur 4 threads parallèles pour accélérer la suite de tests
         let shared_names = Arc::new(Mutex::new(standalone_names));
         let mut handles = Vec::new();
         for _ in 0..4 {
@@ -767,6 +1352,8 @@ Lent
                             path: Some(sample_path.display().to_string()),
                             content,
                             engine_choice: EngineChoice::Auto,
+                            mode: CompileMode::Full,
+                            cursor_line: None,
                         })
                         .unwrap();
                     assert_eq!(
@@ -786,7 +1373,6 @@ Lent
             h.join().unwrap();
         }
 
-        // Vérifie également le moteur XeLaTeX explicitement sur le document bilingue FR/AR
         let xe_sample = corpus_dir.join("01-rapport-bilingue-fr-ar.tex");
         let xe_content = fs::read_to_string(&xe_sample).unwrap();
         let xe_res = CompilerManager::new()
@@ -794,6 +1380,8 @@ Lent
                 path: Some(xe_sample.display().to_string()),
                 content: xe_content,
                 engine_choice: EngineChoice::XeLatex,
+                mode: CompileMode::Full,
+                cursor_line: None,
             })
             .unwrap();
         assert_eq!(

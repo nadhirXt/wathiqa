@@ -8,7 +8,10 @@ import {
 import * as pdfjsLib from "pdfjs-dist";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import type { CompileResult } from "../compilerClient.ts";
+import {
+  type CompileResult,
+  formatAccelerationLabel,
+} from "../compilerClient.ts";
 import { readCompiledPdfBytes } from "../fsClient.ts";
 import {
   clampZoom,
@@ -134,11 +137,13 @@ function PdfPageCanvas({
 interface PdfPreviewPaneProps {
   isCompiling: boolean;
   compileResult: CompileResult | null;
+  onCompileFull: () => void;
 }
 
 export function PdfPreviewPane({
   isCompiling,
   compileResult,
+  onCompileFull,
 }: PdfPreviewPaneProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const activeDocRef = useRef<PDFDocumentProxy | null>(null);
@@ -375,11 +380,22 @@ export function PdfPreviewPane({
           {!isCompiling && compileResult && (
             <span
               className={`wq-status-pill ${compileResult.status === "success" ? "ok" : "err"}`}
+              title="Mode d'accélération et durée de la dernière compilation"
             >
               {compileResult.status === "success"
-                ? `${(compileResult.durationMs / 1000).toFixed(2)} s`
+                ? `${formatAccelerationLabel(compileResult)} · ${(compileResult.durationMs / 1000).toFixed(2)} s`
                 : "Erreur TeX"}
             </span>
+          )}
+          {!isCompiling && compileResult?.acceleration === "active_section" && (
+            <button
+              type="button"
+              className="wq-btn-inline"
+              onClick={onCompileFull}
+              title="Compiler toutes les sections du document (Ctrl+Entrée)"
+            >
+              Document entier
+            </button>
           )}
         </div>
 
