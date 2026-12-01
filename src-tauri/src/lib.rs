@@ -5,8 +5,11 @@ pub mod diagnostics;
 pub mod fs;
 pub mod synctex;
 
+use compiler::{CompileRequest, CompileResult, CompilerError, CompilerManager};
 use fs::{DirEntryItem, FsError, LineEnding, SaveResult, TexDocument};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tauri::State;
 
 #[tauri::command]
 fn open_tex_document(path: String) -> Result<TexDocument, FsError> {
@@ -34,13 +37,32 @@ fn list_directory(path: Option<String>) -> Result<(String, Vec<DirEntryItem>), F
     Ok((canonical.display().to_string(), entries))
 }
 
+#[tauri::command]
+async fn compile_tex_document(
+    compiler: State<'_, Arc<CompilerManager>>,
+    request: CompileRequest,
+) -> Result<CompileResult, CompilerError> {
+    let manager = Arc::clone(&compiler);
+    tauri::async_runtime::spawn_blocking(move || manager.compile(request))
+        .await
+        .map_err(|e| CompilerError::SpawnFailed(e.to_string()))?
+}
+
+#[tauri::command]
+fn cancel_tex_compilation(compiler: State<'_, Arc<CompilerManager>>) -> Result<bool, CompilerError> {
+    compiler.cancel_active()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(Arc::new(CompilerManager::new()))
         .invoke_handler(tauri::generate_handler![
             open_tex_document,
             save_tex_document,
             list_directory,
+            compile_tex_document,
+            cancel_tex_compilation,
         ])
         .run(tauri::generate_context!())
         .expect("erreur lors du lancement de l'application Wathiqa");

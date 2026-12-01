@@ -1,0 +1,95 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type TexEngine = "pdflatex" | "lualatex" | "xelatex";
+export type EngineChoice = "auto" | TexEngine;
+export type EngineSource =
+  | "user_override"
+  | "magic_comment"
+  | "auto_fontspec"
+  | "default";
+export type CompileStatus = "success" | "error" | "cancelled";
+
+export interface CompileRequest {
+  path: string | null;
+  content: string;
+  engineChoice: EngineChoice;
+}
+
+export interface CompileResult {
+  jobId: number;
+  status: CompileStatus;
+  engine: TexEngine;
+  engineSource: EngineSource;
+  durationMs: number;
+  pdfPath: string | null;
+  pdfSizeBytes: number | null;
+  synctexPath: string | null;
+  logPath: string | null;
+  exitCode: number | null;
+  logExcerpt: string;
+}
+
+/**
+ * Aperçu instantané côté interface du moteur que le mode `Auto` choisira
+ * (miroir exact de `detect_tex_engine` côté Rust).
+ */
+export function previewDetectedEngine(source: string): TexEngine {
+  const lines = source.split(/\r?\n/);
+  const headLimit = Math.min(lines.length, 25);
+  for (let i = 0; i < headLimit; i++) {
+    const trimmed = lines[i]!.trimStart();
+    if (!trimmed.startsWith("%")) {
+      continue;
+    }
+    const match = /^%\s*!tex\s+(?:ts-)?program\s*=\s*([a-z]+)/i.exec(trimmed);
+    if (match?.[1]) {
+      const val = match[1].toLowerCase();
+      if (val === "lualatex" || val === "luatex") {
+        return "lualatex";
+      }
+      if (val === "xelatex" || val === "xetex") {
+        return "xelatex";
+      }
+      if (val === "pdflatex" || val === "pdf") {
+        return "pdflatex";
+      }
+    }
+  }
+
+  let conditionalDepth = 0;
+  const bodyLimit = Math.min(lines.length, 150);
+  for (let i = 0; i < bodyLimit; i++) {
+    const clean = lines[i]!.replace(/(?<!\\)%.*$/, "").trim();
+    if (clean.includes("\\begin{document}")) {
+      break;
+    }
+    if (/^\\if(?:XeTeX|LuaTeX|PDFTeX|xetex|luatex)/.test(clean)) {
+      conditionalDepth++;
+      continue;
+    }
+    if (clean.startsWith("\\fi")) {
+      conditionalDepth = Math.max(0, conditionalDepth - 1);
+      continue;
+    }
+    if (
+      conditionalDepth === 0 &&
+      (clean.includes("\\usepackage{fontspec}") ||
+        clean.includes("\\usepackage{polyglossia}") ||
+        clean.includes("\\babelprovide"))
+    ) {
+      return "lualatex";
+    }
+  }
+
+  return "pdflatex";
+}
+
+export async function compileTexDocument(
+  request: CompileRequest,
+): Promise<CompileResult> {
+  return invoke<CompileResult>("compile_tex_document", { request });
+}
+
+export async function cancelTexCompilation(): Promise<boolean> {
+  return invoke<boolean>("cancel_tex_compilation");
+}

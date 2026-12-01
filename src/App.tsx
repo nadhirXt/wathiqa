@@ -10,6 +10,13 @@ import {
   type TexDocument,
 } from "./fsClient.ts";
 import {
+  cancelTexCompilation,
+  type CompileResult,
+  compileTexDocument,
+  type EngineChoice,
+  previewDetectedEngine,
+} from "./compilerClient.ts";
+import {
   type CodeMirrorHandle,
   CodeMirrorPane,
   type CursorStatus,
@@ -54,6 +61,9 @@ export function App() {
     column: 1,
     direction: "ltr",
   });
+  const [engineChoice, setEngineChoice] = useState<EngineChoice>("auto");
+  const [isCompiling, setIsCompiling] = useState<boolean>(false);
+  const [lastCompile, setLastCompile] = useState<CompileResult | null>(null);
   const [currentDir, setCurrentDir] = useState<string>("");
   const [entries, setEntries] = useState<DirEntryItem[]>([]);
   const [saveAsPath, setSaveAsPath] = useState<string>("");
@@ -68,6 +78,11 @@ export function App() {
 
   const lineCount = useMemo(
     () => doc.content.split("\n").length,
+    [doc.content],
+  );
+
+  const autoEngine = useMemo(
+    () => previewDetectedEngine(doc.content),
     [doc.content],
   );
 
@@ -95,6 +110,7 @@ export function App() {
       setDoc(loaded);
       setSavedContent(loaded.content);
       setDocSessionId((n) => n + 1);
+      setLastCompile(null);
       setShowSaveAs(false);
       setStatusMsg(
         loaded.isReadonlyCorpus
@@ -148,6 +164,58 @@ export function App() {
     await handleSaveToPath(doc.path);
   }, [currentDir, doc.fileName, doc.isReadonlyCorpus, doc.path, handleSaveToPath]);
 
+  const handleCompile = useCallback(async () => {
+    if (!isTauriRuntime()) {
+      setErrorMsg("La compilation latexmk nécessite la fenêtre bureau Tauri.");
+      return;
+    }
+    setErrorMsg(null);
+    setIsCompiling(true);
+    const effectiveEngine = engineChoice === "auto" ? autoEngine : engineChoice;
+    setStatusMsg(`Compilation latexmk (${effectiveEngine}) en cours…`);
+
+    try {
+      const res = await compileTexDocument({
+        path: doc.path || null,
+        content: doc.content,
+        engineChoice,
+      });
+      // Ignorer silencieusement le retour d'un job annulé si un plus récent a pris le relais
+      if (res.status === "cancelled") {
+        setStatusMsg("Compilation précédente annulée.");
+        return;
+      }
+      setLastCompile(res);
+      if (res.status === "success") {
+        setStatusMsg(
+          `PDF compilé en ${(res.durationMs / 1000).toFixed(2)} s (${res.engine})`,
+        );
+      } else {
+        setStatusMsg(
+          `Échec de compilation (${res.engine} · ${(res.durationMs / 1000).toFixed(2)} s)`,
+        );
+      }
+    } catch (err) {
+      setErrorMsg(String(err));
+      setStatusMsg("Erreur lors de l'appel à latexmk.");
+    } finally {
+      setIsCompiling(false);
+    }
+  }, [autoEngine, doc.content, doc.path, engineChoice]);
+
+  const handleCancelCompile = useCallback(async () => {
+    if (!isTauriRuntime()) {
+      return;
+    }
+    try {
+      await cancelTexCompilation();
+      setIsCompiling(false);
+      setStatusMsg("Compilation arrêtée.");
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  }, []);
+
   const handleNewDocument = useCallback(() => {
     setErrorMsg(null);
     setDoc({
@@ -162,6 +230,7 @@ export function App() {
       isReadonlyCorpus: false,
     });
     setSavedContent("");
+    setLastCompile(null);
     setDocSessionId((n) => n + 1);
     setStatusMsg("Nouveau document prêt.");
   }, []);
@@ -171,11 +240,14 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void handleSave();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        void handleCompile();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSave]);
+  }, [handleCompile, handleSave]);
 
   const toggleLineEnding = () => {
     const next: LineEnding = doc.lineEnding === "LF" ? "CRLF" : "LF";
@@ -204,13 +276,45 @@ export function App() {
         </div>
 
         <div className="wq-actions">
+          <select
+            className="wq-select"
+            aria-label="Moteur LaTeX"
+            value={engineChoice}
+            onChange={(e) => setEngineChoice(e.target.value as EngineChoice)}
+          >
+            <option value="auto">Auto ({autoEngine})</option>
+            <option value="pdflatex">pdfLaTeX</option>
+            <option value="lualatex">LuaLaTeX</option>
+            <option value="xelatex">XeLaTeX</option>
+          </select>
+
+          <button
+            type="button"
+            className="wq-btn wq-btn-compile"
+            onClick={() => void handleCompile()}
+            title="Lancer ou relancer la compilation (Ctrl+Entrée)"
+          >
+            {isCompiling ? "Recompiler" : "Compiler (Ctrl+Entrée)"}
+          </button>
+
+          {isCompiling && (
+            <button
+              type="button"
+              className="wq-btn wq-btn-danger"
+              onClick={() => void handleCancelCompile()}
+              title="Arrêter immédiatement le processus latexmk en cours"
+            >
+              Arrêter
+            </button>
+          )}
+
           <button
             type="button"
             className="wq-btn"
             onClick={() => editorRef.current?.openSearch()}
             title="Rechercher et remplacer dans le document (Ctrl+F)"
           >
-            Rechercher (Ctrl+F)
+            Rechercher
           </button>
           <button
             type="button"
@@ -238,20 +342,7 @@ export function App() {
           >
             {doc.isReadonlyCorpus || !doc.path
               ? "Enregistrer sous…"
-              : "Enregistrer (Ctrl+S)"}
-          </button>
-          <button
-            type="button"
-            className="wq-btn"
-            onClick={() => {
-              const baseDir = doc.path
-                ? parentDirectoryOf(doc.path)
-                : currentDir || "/tmp";
-              setSaveAsPath(`${baseDir}/copie-${doc.fileName}`);
-              setShowSaveAs((v) => !v);
-            }}
-          >
-            Enregistrer sous…
+              : "Enregistrer"}
           </button>
         </div>
       </header>
@@ -352,19 +443,59 @@ export function App() {
           />
         </section>
 
-        <section className="wq-preview-pane" aria-label="Aperçu PDF">
-          <div className="wq-preview-placeholder">
-            <h2>Aperçu PDF</h2>
-            <p>
-              Le runner <code>latexmk</code> (T1.3) et le moteur{" "}
-              <code>PDF.js</code> (T1.4) prendront place dans ce panneau.
-            </p>
-            {doc.path && (
-              <p className="wq-meta-path">
-                Source active : <code>{doc.path}</code>
+        <section className="wq-preview-pane" aria-label="Compilation et Aperçu PDF">
+          {isCompiling ? (
+            <div className="wq-compile-card">
+              <strong>Compilation en cours…</strong>
+              <p>
+                Moteur actif :{" "}
+                <code>{engineChoice === "auto" ? autoEngine : engineChoice}</code>
               </p>
-            )}
-          </div>
+              <p className="wq-muted-note">
+                Cliquer sur « Recompiler » annule automatiquement le job actuel.
+              </p>
+            </div>
+          ) : lastCompile ? (
+            <div className="wq-compile-card">
+              <div className="wq-compile-header">
+                <span
+                  className={`wq-status-pill ${lastCompile.status === "success" ? "ok" : "err"}`}
+                >
+                  {lastCompile.status === "success" ? "PDF prêt" : "Erreur TeX"}
+                </span>
+                <span>
+                  <code>{lastCompile.engine}</code> ·{" "}
+                  {(lastCompile.durationMs / 1000).toFixed(2)} s
+                </span>
+              </div>
+
+              {lastCompile.pdfPath && (
+                <div className="wq-pdf-ready-box">
+                  <p>
+                    <strong>Fichier généré :</strong>{" "}
+                    {Math.round((lastCompile.pdfSizeBytes ?? 0) / 1024)} Ko
+                  </p>
+                  <code className="wq-meta-path">{lastCompile.pdfPath}</code>
+                  {lastCompile.synctexPath && (
+                    <p className="wq-muted-note">SyncTeX généré (.synctex.gz)</p>
+                  )}
+                </div>
+              )}
+
+              <div className="wq-log-box">
+                <div className="wq-log-title">Extrait du journal (.log)</div>
+                <pre>{lastCompile.logExcerpt || "Aucune sortie."}</pre>
+              </div>
+            </div>
+          ) : (
+            <div className="wq-preview-placeholder">
+              <h2>Prêt à compiler</h2>
+              <p>
+                Cliquez sur <strong>Compiler (Ctrl+Entrée)</strong> pour générer
+                le PDF via <code>latexmk</code> (rendu visuel PDF.js en T1.4).
+              </p>
+            </div>
+          )}
         </section>
       </main>
 

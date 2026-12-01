@@ -124,6 +124,34 @@ body,
   background: #084b8a;
 }
 
+.wq-btn-compile {
+  background: #0b6e4f;
+  border-color: #0d8a63;
+  font-weight: 600;
+}
+
+.wq-btn-compile:hover {
+  background: #095c42;
+}
+
+.wq-btn-danger {
+  background: #991b1b;
+  border-color: #b91c1c;
+}
+
+.wq-btn-danger:hover {
+  background: #7f1d1d;
+}
+
+.wq-select {
+  padding: 5px 8px;
+  font-size: 12.5px;
+  color: var(--text-light);
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 5px;
+}
+
 .wq-btn-inline {
   background: transparent;
   border: 1px solid #334155;
@@ -353,18 +381,100 @@ body,
 
 .wq-preview-pane {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 16px;
   background: var(--bg-preview);
-  color: #334155;
+  color: #1e293b;
+  overflow-y: auto;
+  min-height: 0;
 }
 
 .wq-preview-placeholder {
+  margin: auto;
   max-width: 300px;
   text-align: center;
   font-size: 13px;
   line-height: 1.5;
+}
+
+.wq-compile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 14px;
+  font-size: 13px;
+}
+
+.wq-compile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wq-status-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.wq-status-pill.ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.wq-status-pill.err {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.wq-pdf-ready-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  padding: 10px;
+}
+
+.wq-pdf-ready-box p {
+  margin: 0 0 6px;
+}
+
+.wq-muted-note {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.wq-log-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wq-log-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.wq-log-box pre {
+  margin: 0;
+  padding: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 5px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 360px;
+  overflow-y: auto;
 }
 
 .wq-preview-placeholder h2 {
