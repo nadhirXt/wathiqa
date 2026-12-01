@@ -9,6 +9,9 @@ use compiler::{CompileRequest, CompileResult, CompilerError, CompilerManager};
 use fs::{DirEntryItem, FsError, LineEnding, SaveResult, TexDocument};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use synctex::{
+    BackwardSyncRequest, ForwardSyncRequest, PdfSyncRect, SourceSyncLocation, SyncTexError,
+};
 use tauri::State;
 
 #[tauri::command]
@@ -59,6 +62,16 @@ fn read_compiled_pdf(path: String) -> Result<tauri::ipc::Response, FsError> {
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+#[tauri::command]
+fn synctex_forward(request: ForwardSyncRequest) -> Result<PdfSyncRect, SyncTexError> {
+    synctex::forward_sync(&request)
+}
+
+#[tauri::command]
+fn synctex_backward(request: BackwardSyncRequest) -> Result<SourceSyncLocation, SyncTexError> {
+    synctex::backward_sync(&request)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -70,6 +83,8 @@ pub fn run() {
             compile_tex_document,
             cancel_tex_compilation,
             read_compiled_pdf,
+            synctex_forward,
+            synctex_backward,
         ])
         .run(tauri::generate_context!())
         .expect("erreur lors du lancement de l'application Wathiqa");

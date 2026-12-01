@@ -4,8 +4,15 @@ import {
   useImperativeHandle,
   useRef,
 } from "react";
-import { EditorState } from "@codemirror/state";
 import {
+  EditorState,
+  RangeSetBuilder,
+  StateEffect,
+  StateField,
+} from "@codemirror/state";
+import {
+  Decoration,
+  type DecorationSet,
   EditorView,
   highlightActiveLine,
   highlightActiveLineGutter,
@@ -44,30 +51,60 @@ export interface CodeMirrorHandle {
   openSearch: () => void;
   foldAllBlocks: () => void;
   unfoldAllBlocks: () => void;
-  jumpToLine: (lineNumber: number) => void;
+  jumpToLine: (lineNumber: number, flashHighlight?: boolean) => void;
 }
 
 interface CodeMirrorPaneProps {
-  /** Identifiant de session du document (change à l'ouverture d'un autre fichier pour réinitialiser l'historique). */
   docSessionId: number;
   value: string;
   onChange: (nextContent: string) => void;
   onCursorChange: (cursor: CursorStatus) => void;
+  onForwardSync?: () => void;
 }
+
+const setSynctexFlashLine = StateEffect.define<number | null>();
+const synctexFlashDeco = Decoration.line({ class: "cm-synctex-flash" });
+
+const synctexFlashField = StateField.define<DecorationSet>({
+  create() {
+    return Decoration.none;
+  },
+  update(decos, tr) {
+    let next = decos.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (effect.is(setSynctexFlashLine)) {
+        if (effect.value === null) {
+          next = Decoration.none;
+        } else {
+          const clamped = Math.max(1, Math.min(effect.value, tr.state.doc.lines));
+          const lineObj = tr.state.doc.line(clamped);
+          const builder = new RangeSetBuilder<Decoration>();
+          builder.add(lineObj.from, lineObj.from, synctexFlashDeco);
+          next = builder.finish();
+        }
+      }
+    }
+    return next;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
 
 export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
   function CodeMirrorPane(
-    { docSessionId, value, onChange, onCursorChange },
+    { docSessionId, value, onChange, onCursorChange, onForwardSync },
     ref,
   ) {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
+    const flashTimerRef = useRef<number | null>(null);
     const onChangeRef = useRef(onChange);
     const onCursorRef = useRef(onCursorChange);
+    const onForwardSyncRef = useRef(onForwardSync);
     const initialValueRef = useRef(value);
 
     onChangeRef.current = onChange;
     onCursorRef.current = onCursorChange;
+    onForwardSyncRef.current = onForwardSync;
     initialValueRef.current = value;
 
     useImperativeHandle(ref, () => ({
@@ -90,22 +127,38 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
           unfoldAll(view);
         }
       },
-      jumpToLine(lineNumber: number) {
+      jumpToLine(lineNumber: number, flashHighlight = true) {
         const view = viewRef.current;
         if (!view) {
           return;
         }
         const clamped = Math.max(1, Math.min(lineNumber, view.state.doc.lines));
         const line = view.state.doc.line(clamped);
+
         view.dispatch({
-          selection: { anchor: line.from },
-          effects: EditorView.scrollIntoView(line.from, { y: "center" }),
+          selection: { anchor: line.from, head: line.to },
+          effects: [
+            EditorView.scrollIntoView(line.from, { y: "center" }),
+            ...(flashHighlight ? [setSynctexFlashLine.of(clamped)] : []),
+          ],
         });
         view.focus();
+
+        if (flashHighlight) {
+          if (flashTimerRef.current !== null) {
+            window.clearTimeout(flashTimerRef.current);
+          }
+          flashTimerRef.current = window.setTimeout(() => {
+            if (viewRef.current) {
+              viewRef.current.dispatch({
+                effects: setSynctexFlashLine.of(null),
+              });
+            }
+          }, 1800);
+        }
       },
     }));
 
-    // Crée / recrée un état propre (et un historique d'annulation neuf) à chaque nouveau fichier ouvert
     useEffect(() => {
       const parent = hostRef.current;
       if (!parent) {
@@ -127,8 +180,23 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
           search({ top: true }),
           highlightSelectionMatches(),
           EditorView.lineWrapping,
+          synctexFlashField,
           ...wathiqaLatexExtensions(),
           keymap.of([
+            {
+              key: "F7",
+              run: () => {
+                onForwardSyncRef.current?.();
+                return true;
+              },
+            },
+            {
+              key: "Mod-Shift-j",
+              run: () => {
+                onForwardSyncRef.current?.();
+                return true;
+              },
+            },
             ...searchKeymap,
             ...foldKeymap,
             ...historyKeymap,
@@ -166,12 +234,15 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
       });
 
       return () => {
+        if (flashTimerRef.current !== null) {
+          window.clearTimeout(flashTimerRef.current);
+          flashTimerRef.current = null;
+        }
         view.destroy();
         viewRef.current = null;
       };
     }, [docSessionId]);
 
-    // Synchronise uniquement si `value` est modifiée de l'extérieur hors saisie utilisateur
     useEffect(() => {
       const view = viewRef.current;
       if (!view) {

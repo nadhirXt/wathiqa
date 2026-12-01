@@ -24,7 +24,11 @@ import {
   CodeMirrorPane,
   type CursorStatus,
 } from "./editor/CodeMirrorPane.tsx";
-import { PdfPreviewPane } from "./preview/PdfPreviewPane.tsx";
+import {
+  type PdfPreviewHandle,
+  PdfPreviewPane,
+} from "./preview/PdfPreviewPane.tsx";
+import { synctexBackward, synctexForward } from "./synctexClient.ts";
 
 const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 \\documentclass[12pt,a4paper]{article}
@@ -47,8 +51,10 @@ const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 
 export function App() {
   const editorRef = useRef<CodeMirrorHandle | null>(null);
+  const pdfPreviewRef = useRef<PdfPreviewHandle | null>(null);
   const compileReqSeqRef = useRef<number>(0);
   const cursorLineRef = useRef<number>(1);
+  const cursorColRef = useRef<number>(1);
   const skipNextLiveDebounceRef = useRef<boolean>(true);
 
   const [docSessionId, setDocSessionId] = useState<number>(1);
@@ -81,6 +87,7 @@ export function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   cursorLineRef.current = cursor.line;
+  cursorColRef.current = cursor.column;
 
   const isDirty = useMemo(
     () => doc.path === "" || doc.content !== savedContent,
@@ -275,6 +282,55 @@ export function App() {
     }
   }, []);
 
+  const handleForwardSync = useCallback(async () => {
+    const synctexPath = lastCompile?.synctexPath;
+    if (!synctexPath) {
+      setStatusMsg("Compilez d'abord le document pour utiliser SyncTeX (F7).");
+      return;
+    }
+    try {
+      const rect = await synctexForward({
+        synctexPath,
+        line: cursorLineRef.current,
+        column: cursorColRef.current,
+      });
+      pdfPreviewRef.current?.highlightAndCenterRect(rect);
+      setStatusMsg(`SyncTeX : L${cursorLineRef.current} → PDF page ${rect.page}`);
+    } catch (err) {
+      setStatusMsg(String(err));
+    }
+  }, [lastCompile?.synctexPath]);
+
+  const handleBackwardSync = useCallback(
+    async (page: number, xPt: number, yPt: number) => {
+      const synctexPath = lastCompile?.synctexPath;
+      if (!synctexPath) {
+        return;
+      }
+      try {
+        const loc = await synctexBackward({
+          synctexPath,
+          userTexPath: doc.path || null,
+          page,
+          xPt,
+          yPt,
+        });
+        if (!loc.isCurrentDocument && loc.filePath) {
+          await handleOpenFile(loc.filePath);
+          window.setTimeout(() => {
+            editorRef.current?.jumpToLine(loc.line, true);
+          }, 40);
+        } else {
+          editorRef.current?.jumpToLine(loc.line, true);
+        }
+        setStatusMsg(`SyncTeX : PDF page ${page} → ligne ${loc.line}`);
+      } catch (err) {
+        setStatusMsg(String(err));
+      }
+    },
+    [doc.path, handleOpenFile, lastCompile?.synctexPath],
+  );
+
   const handleNewDocument = useCallback(() => {
     setErrorMsg(null);
     skipNextLiveDebounceRef.current = true;
@@ -363,7 +419,17 @@ export function App() {
             onClick={() => void runCompilation("full")}
             title="Compiler le document complet avec latexmk (Ctrl+Entrée)"
           >
-            Compiler tout (Ctrl+Entrée)
+            Compiler tout
+          </button>
+
+          <button
+            type="button"
+            className="wq-btn"
+            onClick={() => void handleForwardSync()}
+            disabled={!lastCompile?.synctexPath}
+            title="Centrer et surligner dans le PDF la ligne actuelle du curseur (F7 ou Ctrl+Maj+J)"
+          >
+            Sync PDF (F7)
           </button>
 
           {isCompiling && (
@@ -509,14 +575,19 @@ export function App() {
               setDoc((prev) => ({ ...prev, content: nextContent }))
             }
             onCursorChange={setCursor}
+            onForwardSync={() => void handleForwardSync()}
           />
         </section>
 
         <section className="wq-preview-pane" aria-label="Compilation et Aperçu PDF">
           <PdfPreviewPane
+            ref={pdfPreviewRef}
             isCompiling={isCompiling}
             compileResult={lastCompile}
             onCompileFull={() => void runCompilation("full")}
+            onBackwardSyncClick={(page, xPt, yPt) =>
+              void handleBackwardSync(page, xPt, yPt)
+            }
           />
         </section>
       </main>

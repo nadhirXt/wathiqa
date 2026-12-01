@@ -36,7 +36,7 @@
   - *Critère :* Affichage fluide multi-pages, conservation exacte du zoom et de la position de défilement lors du rechargement du PDF compilé.
 - [x] **T1.5 — Accélération à deux vitesses (`mylatexformat` + compilation de section)**
   - *Critère :* Recompilation `< 1 s` sous `pdflatex` (format précompilé dans `.wathiqa/cache/`) et `< 2 s` sous `lualatex`/`xelatex` sur un document de 10 pages (section courante pendant la frappe, document complet à la sauvegarde).
-- [ ] **T1.6 — Pont SyncTeX bidirectionnel (clic PDF ↔ ligne code)**
+- [x] **T1.6 — Pont SyncTeX bidirectionnel (clic PDF ↔ ligne code)**
   - *Critère :* Double-clic dans le PDF sélectionne la ligne `.tex` avec surlignage temporaire ; raccourci dans l'éditeur centre et surligne la zone correspondante du PDF.
 - [ ] **T1.7 — Débogueur humain FR/EN + correctifs automatiques en 1 clic**
   - *Critère :* Parseur Rust de `.log` couvrant les 20 erreurs LaTeX les plus fréquentes (accolades, maths `$`, environnement non fermé, commande inconnue, package manquant, image introuvable) avec tests unitaires sur journaux `.log` réels et bouton « Corriger ».

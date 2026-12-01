@@ -332,6 +332,13 @@ body,
   background: rgba(15, 82, 186, 0.05);
 }
 
+/* Surlignage temporaire SyncTeX dans l'éditeur (PDF -> Code) */
+.wq-cm-host .cm-line.cm-synctex-flash {
+  background: rgba(212, 155, 21, 0.28) !important;
+  box-shadow: inset 3px 0 0 #d49b15;
+  transition: background-color 0.35s ease;
+}
+
 .wq-cm-host .cm-foldPlaceholder {
   background: #e0f2fe;
   border: 1px solid #7dd3fc;
@@ -468,6 +475,16 @@ body,
 
 .wq-pdf-canvas {
   display: block;
+}
+
+/* Surlignage temporaire SyncTeX sur le PDF (Code -> PDF) */
+.wq-synctex-pdf-box {
+  position: absolute;
+  background: rgba(212, 155, 21, 0.28);
+  border: 2px solid #d49b15;
+  border-radius: 3px;
+  pointer-events: none;
+  box-shadow: 0 0 0 3px rgba(212, 155, 21, 0.16);
 }
 
 .wq-pdf-page-tag {
