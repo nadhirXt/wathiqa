@@ -18,6 +18,8 @@ pub enum FsError {
     NotFound(String),
     #[error("Encodage UTF-8 invalide dans {path} : {reason}")]
     InvalidUtf8 { path: String, reason: String },
+    #[error("Fichier PDF invalide ou vide : {0}")]
+    InvalidPdf(String),
     #[error("Écriture refusée : {0} appartient au dossier protégé corpus/ (lecture seule)")]
     ReadOnlyCorpus(String),
     #[error("Chemin invalide (dossier parent manquant) : {0}")]
@@ -351,6 +353,21 @@ pub fn list_tex_directory(dir: &Path) -> Result<Vec<DirEntryItem>, FsError> {
     Ok(items)
 }
 
+/// Lit les octets bruts d'un fichier `.pdf` compilé en vérifiant son en-tête `%PDF-`.
+pub fn read_pdf_bytes(path: &Path) -> Result<Vec<u8>, FsError> {
+    if !path.is_file() {
+        return Err(FsError::NotFound(path.display().to_string()));
+    }
+    let bytes = fs::read(path).map_err(|source| FsError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    if bytes.len() < 5 || &bytes[..5] != b"%PDF-" {
+        return Err(FsError::InvalidPdf(path.display().to_string()));
+    }
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -462,6 +479,22 @@ mod tests {
 
         let err = read_tex_file(&path).unwrap_err();
         assert!(matches!(err, FsError::InvalidUtf8 { .. }));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_valid_pdf_bytes_and_rejects_corrupt_header() {
+        let dir = make_temp_dir("pdf-bytes");
+        let valid_pdf = dir.join("ok.pdf");
+        fs::write(&valid_pdf, b"%PDF-1.7\n1 0 obj\n%%EOF\n").unwrap();
+        let bytes = read_pdf_bytes(&valid_pdf).unwrap();
+        assert!(bytes.starts_with(b"%PDF-1.7"));
+
+        let bad_pdf = dir.join("bad.pdf");
+        fs::write(&bad_pdf, b"not a pdf").unwrap();
+        let err = read_pdf_bytes(&bad_pdf).unwrap_err();
+        assert!(matches!(err, FsError::InvalidPdf(_)));
 
         let _ = fs::remove_dir_all(&dir);
     }

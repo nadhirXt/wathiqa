@@ -734,44 +734,62 @@ Lent
             .join("corpus");
         let manifest_raw = fs::read_to_string(corpus_dir.join("manifest.json")).unwrap();
         let manifest: serde_json::Value = serde_json::from_str(&manifest_raw).unwrap();
-        let manager = CompilerManager::new();
 
-        let files = manifest["files"].as_array().unwrap();
-        let mut compiled_count = 0usize;
+        let standalone_names: Vec<String> = manifest["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["standalone"].as_bool().unwrap_or(false))
+            .map(|e| e["file"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(standalone_names.len(), 16);
 
-        for entry in files {
-            if !entry["standalone"].as_bool().unwrap_or(false) {
-                continue;
-            }
-            let sample = entry["file"].as_str().unwrap();
-            let sample_path = corpus_dir.join(sample);
-            let content = fs::read_to_string(&sample_path).unwrap();
-            let res = manager
-                .compile(CompileRequest {
-                    path: Some(sample_path.display().to_string()),
-                    content,
-                    engine_choice: EngineChoice::Auto,
-                })
-                .unwrap();
-
-            assert_eq!(
-                res.status,
-                CompileStatus::Success,
-                "échec sur {sample} ({:?}): {}",
-                res.engine,
-                res.log_excerpt
-            );
-            assert!(res.pdf_size_bytes.unwrap_or(0) > 1000);
-            assert!(!corpus_dir.join(sample.replace(".tex", ".pdf")).exists());
-            assert!(!corpus_dir.join(sample.replace(".tex", ".aux")).exists());
-            compiled_count += 1;
+        // Exécute les 16 compilations isolées sur 4 threads parallèles pour accélérer la suite de tests
+        let shared_names = Arc::new(Mutex::new(standalone_names));
+        let mut handles = Vec::new();
+        for _ in 0..4 {
+            let queue = Arc::clone(&shared_names);
+            let cdir = corpus_dir.clone();
+            handles.push(thread::spawn(move || {
+                let worker_mgr = CompilerManager::new();
+                loop {
+                    let next_name = {
+                        let mut g = queue.lock().unwrap();
+                        g.pop()
+                    };
+                    let Some(sample) = next_name else {
+                        break;
+                    };
+                    let sample_path = cdir.join(&sample);
+                    let content = fs::read_to_string(&sample_path).unwrap();
+                    let res = worker_mgr
+                        .compile(CompileRequest {
+                            path: Some(sample_path.display().to_string()),
+                            content,
+                            engine_choice: EngineChoice::Auto,
+                        })
+                        .unwrap();
+                    assert_eq!(
+                        res.status,
+                        CompileStatus::Success,
+                        "échec sur {sample} ({:?}): {}",
+                        res.engine,
+                        res.log_excerpt
+                    );
+                    assert!(res.pdf_size_bytes.unwrap_or(0) > 1000);
+                    assert!(!cdir.join(sample.replace(".tex", ".pdf")).exists());
+                    assert!(!cdir.join(sample.replace(".tex", ".aux")).exists());
+                }
+            }));
         }
-        assert_eq!(compiled_count, 16);
+        for h in handles {
+            h.join().unwrap();
+        }
 
         // Vérifie également le moteur XeLaTeX explicitement sur le document bilingue FR/AR
         let xe_sample = corpus_dir.join("01-rapport-bilingue-fr-ar.tex");
         let xe_content = fs::read_to_string(&xe_sample).unwrap();
-        let xe_res = manager
+        let xe_res = CompilerManager::new()
             .compile(CompileRequest {
                 path: Some(xe_sample.display().to_string()),
                 content: xe_content,

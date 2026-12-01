@@ -21,6 +21,7 @@ import {
   CodeMirrorPane,
   type CursorStatus,
 } from "./editor/CodeMirrorPane.tsx";
+import { PdfPreviewPane } from "./preview/PdfPreviewPane.tsx";
 
 const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 \\documentclass[12pt,a4paper]{article}
@@ -444,58 +445,10 @@ export function App() {
         </section>
 
         <section className="wq-preview-pane" aria-label="Compilation et Aperçu PDF">
-          {isCompiling ? (
-            <div className="wq-compile-card">
-              <strong>Compilation en cours…</strong>
-              <p>
-                Moteur actif :{" "}
-                <code>{engineChoice === "auto" ? autoEngine : engineChoice}</code>
-              </p>
-              <p className="wq-muted-note">
-                Cliquer sur « Recompiler » annule automatiquement le job actuel.
-              </p>
-            </div>
-          ) : lastCompile ? (
-            <div className="wq-compile-card">
-              <div className="wq-compile-header">
-                <span
-                  className={`wq-status-pill ${lastCompile.status === "success" ? "ok" : "err"}`}
-                >
-                  {lastCompile.status === "success" ? "PDF prêt" : "Erreur TeX"}
-                </span>
-                <span>
-                  <code>{lastCompile.engine}</code> ·{" "}
-                  {(lastCompile.durationMs / 1000).toFixed(2)} s
-                </span>
-              </div>
-
-              {lastCompile.pdfPath && (
-                <div className="wq-pdf-ready-box">
-                  <p>
-                    <strong>Fichier généré :</strong>{" "}
-                    {Math.round((lastCompile.pdfSizeBytes ?? 0) / 1024)} Ko
-                  </p>
-                  <code className="wq-meta-path">{lastCompile.pdfPath}</code>
-                  {lastCompile.synctexPath && (
-                    <p className="wq-muted-note">SyncTeX généré (.synctex.gz)</p>
-                  )}
-                </div>
-              )}
-
-              <div className="wq-log-box">
-                <div className="wq-log-title">Extrait du journal (.log)</div>
-                <pre>{lastCompile.logExcerpt || "Aucune sortie."}</pre>
-              </div>
-            </div>
-          ) : (
-            <div className="wq-preview-placeholder">
-              <h2>Prêt à compiler</h2>
-              <p>
-                Cliquez sur <strong>Compiler (Ctrl+Entrée)</strong> pour générer
-                le PDF via <code>latexmk</code> (rendu visuel PDF.js en T1.4).
-              </p>
-            </div>
-          )}
+          <PdfPreviewPane
+            isCompiling={isCompiling}
+            compileResult={lastCompile}
+          />
         </section>
       </main>
 

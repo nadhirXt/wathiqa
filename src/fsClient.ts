@@ -58,6 +58,20 @@ export async function listDirectory(
   });
 }
 
+export async function readCompiledPdfBytes(path: string): Promise<Uint8Array> {
+  const raw = await invoke<ArrayBuffer | Uint8Array | number[]>(
+    "read_compiled_pdf",
+    { path },
+  );
+  if (raw instanceof Uint8Array) {
+    return new Uint8Array(raw);
+  }
+  if (raw instanceof ArrayBuffer) {
+    return new Uint8Array(raw);
+  }
+  return new Uint8Array(raw);
+}
+
 export function parentDirectoryOf(fullPath: string): string {
   const normalized = fullPath.replace(/\\/g, "/").replace(/\/+$/, "");
   const idx = normalized.lastIndexOf("/");

@@ -53,6 +53,12 @@ fn cancel_tex_compilation(compiler: State<'_, Arc<CompilerManager>>) -> Result<b
     compiler.cancel_active()
 }
 
+#[tauri::command]
+fn read_compiled_pdf(path: String) -> Result<tauri::ipc::Response, FsError> {
+    let bytes = fs::read_pdf_bytes(Path::new(&path))?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -63,6 +69,7 @@ pub fn run() {
             list_directory,
             compile_tex_document,
             cancel_tex_compilation,
+            read_compiled_pdf,
         ])
         .run(tauri::generate_context!())
         .expect("erreur lors du lancement de l'application Wathiqa");

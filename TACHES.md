@@ -32,7 +32,7 @@
   - *Critère :* Numéros de lignes, pliage d'environnements, recherche/remplacement, et direction automatique LTR/RTL ligne par ligne sur `corpus/01-rapport-bilingue-fr-ar.tex`.
 - [x] **T1.3 — Runner `latexmk` Rust avec annulation de jobs et détection `% !TEX program`**
   - *Critère :* Compile en arrière-plan (`pdflatex`, `lualatex`, `xelatex`), tue proprement le job précédent dès qu'une nouvelle compilation démarre, et compile tous les fichiers autonomes de `corpus/`.
-- [ ] **T1.4 — Aperçu PDF intégré (PDF.js) sans clignotement**
+- [x] **T1.4 — Aperçu PDF intégré (PDF.js) sans clignotement**
   - *Critère :* Affichage fluide multi-pages, conservation exacte du zoom et de la position de défilement lors du rechargement du PDF compilé.
 - [ ] **T1.5 — Accélération à deux vitesses (`mylatexformat` + compilation de section)**
   - *Critère :* Recompilation `< 1 s` sous `pdflatex` (format précompilé dans `.wathiqa/cache/`) et `< 2 s` sous `lualatex`/`xelatex` sur un document de 10 pages (section courante pendant la frappe, document complet à la sauvegarde).

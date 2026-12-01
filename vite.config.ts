@@ -18,6 +18,7 @@ export default defineConfig({
             "@codemirror/search",
             "@lezer/highlight",
           ],
+          pdfjs: ["pdfjs-dist"],
         },
       },
     },
