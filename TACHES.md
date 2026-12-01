@@ -40,7 +40,7 @@
   - *Critère :* Double-clic dans le PDF sélectionne la ligne `.tex` avec surlignage temporaire ; raccourci dans l'éditeur centre et surligne la zone correspondante du PDF.
 - [x] **T1.7 — Débogueur humain FR/EN + correctifs automatiques en 1 clic**
   - *Critère :* Parseur Rust de `.log` couvrant les 20 erreurs LaTeX les plus fréquentes (accolades, maths `$`, environnement non fermé, commande inconnue, package manquant, image introuvable) avec tests unitaires sur journaux `.log` réels et bouton « Corriger ».
-- [ ] **T1.8 — Transpileur pur & Panneau Images v1 (`figure`, `\includegraphics`, `subcaption`)**
+- [x] **T1.8 — Transpileur pur & Panneau Images v1 (`figure`, `\includegraphics`, `subcaption`)**
   - *Critère :* Glisser-déposer d'image, redimensionnement visuel calibré sur `\textwidth`, choix `htbp`, légende, étiquette et mode 2 images côte à côte (`subcaption`), validé par Golden Files dans `packages/transpilers/__golden__/`.
 
 **🎯 Critère de sortie Jalon 1 :** Tous les documents autonomes de `corpus/` compilent, les 4 entrées multi-fichiers restent intactes octet par octet, vitesse `< 1 s` (`pdflatex`) / `< 2 s` (`lualatex`), et le créateur utilise Wathiqa sur ses propres documents.

@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import {
+  ensureLatexPackages,
+  parseFiguresInSource,
+  updateIncludegraphicsWidthAtLine,
+} from "../packages/transpilers/index.ts";
 import {
   type DirEntryItem,
+  isSupportedGraphicPath,
   isTauriRuntime,
   type LineEnding,
   listDirectory,
@@ -33,6 +40,7 @@ import {
   applyQuickFixToSource,
   type QuickFix,
 } from "./diagnosticsClient.ts";
+import { ImageToolPanel } from "./panels/ImageToolPanel.tsx";
 
 const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 \\documentclass[12pt,a4paper]{article}
@@ -87,6 +95,9 @@ export function App() {
   const [entries, setEntries] = useState<DirEntryItem[]>([]);
   const [saveAsPath, setSaveAsPath] = useState<string>("");
   const [showSaveAs, setShowSaveAs] = useState<boolean>(false);
+  const [showImageTool, setShowImageTool] = useState<boolean>(false);
+  const [droppedImages, setDroppedImages] = useState<string[]>([]);
+  const [isDraggingFiles, setIsDraggingFiles] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>("Prêt.");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -106,6 +117,16 @@ export function App() {
   const autoEngine = useMemo(
     () => previewDetectedEngine(doc.content),
     [doc.content],
+  );
+
+  const detectedFigures = useMemo(
+    () => parseFiguresInSource(doc.content),
+    [doc.content],
+  );
+
+  const folderImages = useMemo(
+    () => entries.filter((e) => e.isImage),
+    [entries],
   );
 
   const refreshDir = useCallback(async (targetDir?: string) => {
@@ -189,7 +210,6 @@ export function App() {
     [doc.content, doc.path, engineChoice],
   );
 
-  // Recompilation automatique à deux vitesses pendant la frappe (debounce 320 ms)
   useEffect(() => {
     if (skipNextLiveDebounceRef.current) {
       skipNextLiveDebounceRef.current = false;
@@ -205,28 +225,68 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [doc.content, livePreviewEnabled, runCompilation]);
 
-  const handleOpenFile = useCallback(
-    async (filePath: string) => {
-      setErrorMsg(null);
-      try {
-        const loaded = await openTexDocument(filePath);
-        skipNextLiveDebounceRef.current = true;
-        setDoc(loaded);
-        setSavedContent(loaded.content);
-        setDocSessionId((n) => n + 1);
-        setLastCompile(null);
-        setShowSaveAs(false);
-        setStatusMsg(
-          loaded.isReadonlyCorpus
-            ? `Ouvert en lecture seule (corpus protégé) : ${loaded.fileName}`
-            : `Ouvert : ${loaded.fileName} (${loaded.lineEnding})`,
-        );
-      } catch (err) {
-        setErrorMsg(String(err));
+  const handleOpenFile = useCallback(async (filePath: string) => {
+    setErrorMsg(null);
+    try {
+      const loaded = await openTexDocument(filePath);
+      skipNextLiveDebounceRef.current = true;
+      setDoc(loaded);
+      setSavedContent(loaded.content);
+      setDocSessionId((n) => n + 1);
+      setLastCompile(null);
+      setShowSaveAs(false);
+      setStatusMsg(
+        loaded.isReadonlyCorpus
+          ? `Ouvert en lecture seule (corpus protégé) : ${loaded.fileName}`
+          : `Ouvert : ${loaded.fileName} (${loaded.lineEnding})`,
+      );
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  }, []);
+
+  // Glisser-déposer natif Tauri 2 d'images (.png/.jpg/.pdf/.eps) ou de fichiers .tex
+  useEffect(() => {
+    if (!isTauriRuntime()) {
+      return;
+    }
+    let unlisten: (() => void) | null = null;
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (event.payload.type === "enter") {
+          setIsDraggingFiles(true);
+        } else if (event.payload.type === "leave") {
+          setIsDraggingFiles(false);
+        } else if (event.payload.type === "drop") {
+          setIsDraggingFiles(false);
+          const paths = event.payload.paths;
+          const texFile = paths.find((p) => /\.tex$/i.test(p));
+          if (texFile) {
+            void handleOpenFile(texFile);
+            return;
+          }
+          const graphicPaths = paths.filter(isSupportedGraphicPath);
+          if (graphicPaths.length > 0) {
+            setDroppedImages(graphicPaths);
+            setShowImageTool(true);
+            setStatusMsg(
+              graphicPaths.length >= 2
+                ? `${graphicPaths.length} images déposées — mode Côte à côte prêt.`
+                : `Image déposée : ${graphicPaths[0]!.split("/").pop()}`,
+            );
+          }
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+
+    return () => {
+      if (unlisten) {
+        unlisten();
       }
-    },
-    [],
-  );
+    };
+  }, [handleOpenFile]);
 
   const handleSaveToPath = useCallback(
     async (targetPath: string) => {
@@ -253,7 +313,6 @@ export function App() {
           `Enregistré (${res.bytesWritten} octets · ${res.lineEnding}) — compilation complète…`,
         );
         await refreshDir(parentDirectoryOf(res.path));
-        // ARCHITECTURE.md §2 : à la sauvegarde, toujours compiler le document complet !
         await runCompilation("full", { path: res.path, content: doc.content });
       } catch (err) {
         setErrorMsg(String(err));
@@ -286,24 +345,30 @@ export function App() {
     }
   }, []);
 
-  const handleForwardSync = useCallback(async () => {
-    const synctexPath = lastCompile?.synctexPath;
-    if (!synctexPath) {
-      setStatusMsg("Compilez d'abord le document pour utiliser SyncTeX (F7).");
-      return;
-    }
-    try {
-      const rect = await synctexForward({
-        synctexPath,
-        line: cursorLineRef.current,
-        column: cursorColRef.current,
-      });
-      pdfPreviewRef.current?.highlightAndCenterRect(rect);
-      setStatusMsg(`SyncTeX : L${cursorLineRef.current} → PDF page ${rect.page}`);
-    } catch (err) {
-      setStatusMsg(String(err));
-    }
-  }, [lastCompile?.synctexPath]);
+  const handleForwardSyncLine = useCallback(
+    async (targetLine?: number) => {
+      const synctexPath = lastCompile?.synctexPath;
+      if (!synctexPath) {
+        if (targetLine === undefined) {
+          setStatusMsg("Compilez d'abord le document pour utiliser SyncTeX (F7).");
+        }
+        return;
+      }
+      const ln = targetLine ?? cursorLineRef.current;
+      try {
+        const rect = await synctexForward({
+          synctexPath,
+          line: ln,
+          column: targetLine ? 1 : cursorColRef.current,
+        });
+        pdfPreviewRef.current?.highlightAndCenterRect(rect);
+        setStatusMsg(`SyncTeX : L${ln} → PDF page ${rect.page}`);
+      } catch (err) {
+        setStatusMsg(String(err));
+      }
+    },
+    [lastCompile?.synctexPath],
+  );
 
   const handleBackwardSync = useCallback(
     async (page: number, xPt: number, yPt: number) => {
@@ -351,6 +416,44 @@ export function App() {
     [doc.content, doc.path, runCompilation],
   );
 
+  const handleInsertFigureFromTool = useCallback(
+    (latexBlock: string, requiredPackages: string[]) => {
+      setShowImageTool(false);
+      // 1. Insérer d'abord le bloc figure à la position exacte du curseur dans CodeMirror
+      editorRef.current?.insertBlockAtCursor(latexBlock.trimEnd());
+      // 2. S'assurer que `\usepackage{graphicx}` / `\usepackage{subcaption}` sont dans le préambule
+      window.setTimeout(() => {
+        setDoc((prev) => {
+          const withPkgs = ensureLatexPackages(prev.content, requiredPackages);
+          return { ...prev, content: withPkgs };
+        });
+        setStatusMsg("Figure LaTeX insérée — compilation de l'aperçu…");
+        if (doc.path) {
+          void refreshDir(parentDirectoryOf(doc.path));
+        }
+      }, 15);
+    },
+    [doc.path, refreshDir],
+  );
+
+  const handleResizeFigureOnPdf = useCallback(
+    (includeLine: number, newFraction: number) => {
+      const updated = updateIncludegraphicsWidthAtLine(
+        doc.content,
+        includeLine,
+        newFraction,
+      );
+      skipNextLiveDebounceRef.current = true;
+      setDoc((prev) => ({ ...prev, content: updated }));
+      editorRef.current?.jumpToLine(includeLine, true);
+      setStatusMsg(
+        `Figure calibrée à ${Math.round(newFraction * 100)} % de \\textwidth — recompilation…`,
+      );
+      void runCompilation("live", { path: doc.path, content: updated });
+    },
+    [doc.content, doc.path, runCompilation],
+  );
+
   const handleNewDocument = useCallback(() => {
     setErrorMsg(null);
     skipNextLiveDebounceRef.current = true;
@@ -392,7 +495,7 @@ export function App() {
   };
 
   return (
-    <div className="wq-shell">
+    <div className={`wq-shell ${isDraggingFiles ? "is-dragging" : ""}`}>
       <header className="wq-topbar">
         <div className="wq-brand">
           <span className="wq-brand-mark" aria-hidden="true" />
@@ -414,9 +517,21 @@ export function App() {
         <div className="wq-actions">
           <button
             type="button"
+            className="wq-btn wq-btn-accent"
+            onClick={() => {
+              setDroppedImages([]);
+              setShowImageTool(true);
+            }}
+            title="Insérer une image ou 2 images côte à côte (ou glisser-déposer une image)"
+          >
+            + Image
+          </button>
+
+          <button
+            type="button"
             className={`wq-btn ${livePreviewEnabled ? "wq-btn-live-on" : ""}`}
             onClick={() => setLivePreviewEnabled((v) => !v)}
-            title="Activer ou couper la recompilation automatique pendant la frappe (< 1 s pdflatex, < 2 s lualatex)"
+            title="Activer ou couper la recompilation automatique pendant la frappe"
           >
             {livePreviewEnabled ? "Direct : ON" : "Direct : OFF"}
           </button>
@@ -445,7 +560,7 @@ export function App() {
           <button
             type="button"
             className="wq-btn"
-            onClick={() => void handleForwardSync()}
+            onClick={() => void handleForwardSyncLine()}
             disabled={!lastCompile?.synctexPath}
             title="Centrer et surligner dans le PDF la ligne actuelle du curseur (F7 ou Ctrl+Maj+J)"
           >
@@ -471,22 +586,6 @@ export function App() {
           >
             Rechercher
           </button>
-          <button
-            type="button"
-            className="wq-btn"
-            onClick={() => editorRef.current?.foldAllBlocks()}
-            title="Replier tous les environnements et sections"
-          >
-            Tout plier
-          </button>
-          <button
-            type="button"
-            className="wq-btn"
-            onClick={() => editorRef.current?.unfoldAllBlocks()}
-            title="Déplier tout le document"
-          >
-            Tout déplier
-          </button>
           <button type="button" className="wq-btn" onClick={handleNewDocument}>
             Nouveau
           </button>
@@ -501,6 +600,13 @@ export function App() {
           </button>
         </div>
       </header>
+
+      {isDraggingFiles && (
+        <div className="wq-drop-banner">
+          Déposez 1 image (figure simple), 2 images (côte à côte{" "}
+          <code>subcaption</code>) ou un fichier <code>.tex</code>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="wq-banner-error" role="alert">
@@ -546,10 +652,21 @@ export function App() {
         </form>
       )}
 
+      {showImageTool && (
+        <ImageToolPanel
+          projectTexPath={doc.path || null}
+          isReadonlyCorpus={doc.isReadonlyCorpus}
+          folderImages={folderImages}
+          initialPaths={droppedImages}
+          onInsertFigure={handleInsertFigureFromTool}
+          onClose={() => setShowImageTool(false)}
+        />
+      )}
+
       <main className="wq-workspace">
         <aside className="wq-sidebar" aria-label="Explorateur de fichiers">
           <div className="wq-sidebar-header">
-            <span className="wq-sidebar-title">Fichiers .tex</span>
+            <span className="wq-sidebar-title">Projet &amp; Images</span>
             {currentDir && (
               <button
                 type="button"
@@ -570,14 +687,19 @@ export function App() {
                 <button
                   type="button"
                   className={`wq-file-item ${doc.path === item.path ? "active" : ""}`}
-                  onClick={() =>
-                    item.isDir
-                      ? void refreshDir(item.path)
-                      : void handleOpenFile(item.path)
-                  }
+                  onClick={() => {
+                    if (item.isDir) {
+                      void refreshDir(item.path);
+                    } else if (item.isImage) {
+                      setDroppedImages([item.path]);
+                      setShowImageTool(true);
+                    } else {
+                      void handleOpenFile(item.path);
+                    }
+                  }}
                 >
                   <span className="wq-item-kind">
-                    {item.isDir ? "[Dossier]" : ".tex"}
+                    {item.isDir ? "[Dossier]" : item.isImage ? "[Img]" : ".tex"}
                   </span>
                   <span className="wq-item-name">{item.name}</span>
                 </button>
@@ -595,7 +717,7 @@ export function App() {
               setDoc((prev) => ({ ...prev, content: nextContent }))
             }
             onCursorChange={setCursor}
-            onForwardSync={() => void handleForwardSync()}
+            onForwardSync={() => void handleForwardSyncLine()}
           />
         </section>
 
@@ -604,12 +726,17 @@ export function App() {
             ref={pdfPreviewRef}
             isCompiling={isCompiling}
             compileResult={lastCompile}
+            figures={detectedFigures}
             onCompileFull={() => void runCompilation("full")}
             onBackwardSyncClick={(page, xPt, yPt) =>
               void handleBackwardSync(page, xPt, yPt)
             }
-            onJumpToLine={(ln) => editorRef.current?.jumpToLine(ln, true)}
+            onJumpToLine={(ln) => {
+              editorRef.current?.jumpToLine(ln, true);
+              void handleForwardSyncLine(ln);
+            }}
             onApplyDiagnosticFix={handleApplyDiagnosticFix}
+            onResizeFigureWidth={handleResizeFigureOnPdf}
           />
         </section>
       </main>

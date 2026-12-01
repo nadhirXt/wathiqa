@@ -11,6 +11,10 @@ import * as pdfjsLib from "pdfjs-dist";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
+  clampWidthFraction,
+  type DetectedFigureInSource,
+} from "../../packages/transpilers/index.ts";
+import {
   type CompileResult,
   formatAccelerationLabel,
 } from "../compilerClient.ts";
@@ -47,6 +51,14 @@ interface PdfPageCanvasProps {
   baseWidthPt: number;
   baseHeightPt: number;
   highlightRect: PdfSyncRect | null;
+  activeResizeFig: {
+    includeLine: number;
+    widthPct: number;
+    page: number;
+    topPt: number;
+  } | null;
+  onLiveDragPct: (pct: number) => void;
+  onCommitDragPct: (includeLine: number, pct: number) => void;
   onBackwardSyncClick?: (page: number, xPt: number, yPt: number) => void;
 }
 
@@ -57,6 +69,9 @@ function PdfPageCanvas({
   baseWidthPt,
   baseHeightPt,
   highlightRect,
+  activeResizeFig,
+  onLiveDragPct,
+  onCommitDragPct,
   onBackwardSyncClick,
 }: PdfPageCanvasProps) {
   const visibleCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -167,6 +182,65 @@ function PdfPageCanvas({
           }}
         />
       )}
+      {activeResizeFig &&
+        activeResizeFig.page === pageNumber &&
+        (() => {
+          const textWidthPx = cssWidth * 0.76;
+          const boxWidthPx = Math.max(
+            48,
+            Math.round((activeResizeFig.widthPct / 100) * textWidthPx),
+          );
+          const boxLeftPx = Math.round((cssWidth - boxWidthPx) / 2);
+          const boxTopPx = Math.max(
+            24,
+            Math.round(activeResizeFig.topPt * scale) - 90,
+          );
+          return (
+            <div
+              className="wq-pdf-resize-frame"
+              style={{
+                left: `${boxLeftPx}px`,
+                top: `${boxTopPx}px`,
+                width: `${boxWidthPx}px`,
+                height: "110px",
+              }}
+            >
+              <span className="wq-pdf-resize-badge">
+                {activeResizeFig.widthPct} % de \textwidth
+              </span>
+              <div
+                className="wq-pdf-resize-handle"
+                title="Glisser à la souris pour redimensionner l'image sur \\textwidth"
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  const startX = e.clientX;
+                  const startPct = activeResizeFig.widthPct;
+                  let latestPct = startPct;
+
+                  const onMove = (ev: MouseEvent) => {
+                    const dx = ev.clientX - startX;
+                    // Comme l'image est centrée, tirer le bord droit de +dx augmente la largeur de +2*dx
+                    const deltaPct = Math.round(((dx * 2) / textWidthPx) * 100);
+                    latestPct = Math.min(100, Math.max(15, startPct + deltaPct));
+                    onLiveDragPct(latestPct);
+                  };
+
+                  const onUp = () => {
+                    window.removeEventListener("mousemove", onMove);
+                    window.removeEventListener("mouseup", onUp);
+                    onCommitDragPct(activeResizeFig.includeLine, latestPct);
+                  };
+
+                  window.addEventListener("mousemove", onMove);
+                  window.addEventListener("mouseup", onUp);
+                }}
+              >
+                ◢
+              </div>
+            </div>
+          );
+        })()}
       <span className="wq-pdf-page-tag">p. {pageNumber}</span>
     </div>
   );
@@ -179,10 +253,12 @@ export interface PdfPreviewHandle {
 interface PdfPreviewPaneProps {
   isCompiling: boolean;
   compileResult: CompileResult | null;
+  figures: DetectedFigureInSource[];
   onCompileFull: () => void;
   onBackwardSyncClick?: (page: number, xPt: number, yPt: number) => void;
   onJumpToLine: (line: number) => void;
   onApplyDiagnosticFix: (fix: QuickFix, line: number | null) => void;
+  onResizeFigureWidth: (includeLine: number, newFraction: number) => void;
 }
 
 export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
@@ -190,10 +266,12 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
     {
       isCompiling,
       compileResult,
+      figures,
       onCompileFull,
       onBackwardSyncClick,
       onJumpToLine,
       onApplyDiagnosticFix,
+      onResizeFigureWidth,
     },
     ref,
   ) {
@@ -213,6 +291,8 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
     const [fitWidthMode, setFitWidthMode] = useState<boolean>(true);
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [highlightRect, setHighlightRect] = useState<PdfSyncRect | null>(null);
+    const [selectedFigIdx, setSelectedFigIdx] = useState<number | null>(null);
+    const [dragPreviewPct, setDragPreviewPct] = useState<number | null>(null);
     const [showLogDrawer, setShowLogDrawer] = useState<boolean>(false);
     const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -553,6 +633,78 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
           </div>
         )}
 
+        {figures.length > 0 && pages.length > 0 && (
+          <div className="wq-pdf-figbar" aria-label="Calibrage visuel des figures">
+            <span className="wq-figbar-label">Figures :</span>
+            {figures.slice(0, 6).map((fig) => {
+              const isSelected = selectedFigIdx === fig.index;
+              const shownPct =
+                isSelected && dragPreviewPct !== null
+                  ? dragPreviewPct
+                  : Math.round(fig.widthFraction * 100);
+              return (
+                <button
+                  key={`${fig.includeLine}-${fig.index}`}
+                  type="button"
+                  className={`wq-btn-inline ${isSelected ? "active" : ""}`}
+                  onClick={() => {
+                    setSelectedFigIdx(isSelected ? null : fig.index);
+                    setDragPreviewPct(null);
+                    onJumpToLine(fig.includeLine);
+                  }}
+                  title={`Cliquer pour calibrer ${fig.imagePath} sur \\textwidth`}
+                >
+                  Fig. {fig.index} ({shownPct} %)
+                </button>
+              );
+            })}
+
+            {selectedFigIdx !== null &&
+              (() => {
+                const activeFig = figures.find((f) => f.index === selectedFigIdx);
+                if (!activeFig) {
+                  return null;
+                }
+                const livePct =
+                  dragPreviewPct ?? Math.round(activeFig.widthFraction * 100);
+                return (
+                  <div className="wq-fig-slider-Overlay">
+                    <input
+                      type="range"
+                      min={15}
+                      max={100}
+                      step={5}
+                      value={livePct}
+                      aria-label="Redimensionner la figure sur \\textwidth"
+                      onChange={(e) => setDragPreviewPct(Number(e.target.value))}
+                      onMouseUp={() => {
+                        if (dragPreviewPct !== null) {
+                          onResizeFigureWidth(
+                            activeFig.includeLine,
+                            clampWidthFraction(dragPreviewPct / 100),
+                          );
+                          setDragPreviewPct(null);
+                        }
+                      }}
+                      onKeyUp={() => {
+                        if (dragPreviewPct !== null) {
+                          onResizeFigureWidth(
+                            activeFig.includeLine,
+                            clampWidthFraction(dragPreviewPct / 100),
+                          );
+                          setDragPreviewPct(null);
+                        }
+                      }}
+                    />
+                    <span className="wq-figbar-pct">
+                      <code>{(livePct / 100).toFixed(2).replace(/0$/, "")}\textwidth</code>
+                    </span>
+                  </div>
+                );
+              })()}
+          </div>
+        )}
+
         <div
           ref={scrollerRef}
           className="wq-pdf-scroller"
@@ -567,7 +719,21 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
         >
           {pdfDoc && pages.length > 0 ? (
             <div className="wq-pdf-pages-stack">
-              {pages.map((pm) => (
+            {pages.map((pm) => {
+              const selFig =
+                selectedFigIdx !== null
+                  ? figures.find((f) => f.index === selectedFigIdx) ?? null
+                  : null;
+              const activeResizeFig = selFig
+                ? {
+                    includeLine: selFig.includeLine,
+                    widthPct:
+                      dragPreviewPct ?? Math.round(selFig.widthFraction * 100),
+                    page: highlightRect?.page ?? currentPage,
+                    topPt: highlightRect?.yPt ?? pm.baseHeightPt * 0.35,
+                  }
+                : null;
+              return (
                 <PdfPageCanvas
                   key={pm.pageNumber}
                   pdfDoc={pdfDoc}
@@ -576,9 +742,16 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
                   baseWidthPt={pm.baseWidthPt}
                   baseHeightPt={pm.baseHeightPt}
                   highlightRect={highlightRect}
+                  activeResizeFig={activeResizeFig}
+                  onLiveDragPct={(pct) => setDragPreviewPct(pct)}
+                  onCommitDragPct={(incLine, pct) => {
+                    setDragPreviewPct(null);
+                    onResizeFigureWidth(incLine, clampWidthFraction(pct / 100));
+                  }}
                   onBackwardSyncClick={onBackwardSyncClick}
                 />
-              ))}
+              );
+            })}
             </div>
           ) : (
             <div className="wq-preview-placeholder">

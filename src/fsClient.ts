@@ -26,10 +26,21 @@ export interface DirEntryItem {
   path: string;
   isDir: boolean;
   isTex: boolean;
+  isImage: boolean;
+}
+
+export interface ImportedImage {
+  latexPath: string;
+  fullPath: string;
+  copiedToImagesDir: boolean;
 }
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export function isSupportedGraphicPath(filePath: string): boolean {
+  return /\.(png|jpe?g|pdf|eps)$/i.test(filePath.trim());
 }
 
 export async function openTexDocument(path: string): Promise<TexDocument> {
@@ -55,6 +66,18 @@ export async function listDirectory(
 ): Promise<[string, DirEntryItem[]]> {
   return invoke<[string, DirEntryItem[]]>("list_directory", {
     path: path ?? null,
+  });
+}
+
+export async function importProjectImage(params: {
+  projectTexPath: string | null;
+  sourceImagePath: string;
+  copyToImagesDir: boolean;
+}): Promise<ImportedImage> {
+  return invoke<ImportedImage>("import_project_image", {
+    projectTexPath: params.projectTexPath,
+    sourceImagePath: params.sourceImagePath,
+    copyToImagesDir: params.copyToImagesDir,
   });
 }
 

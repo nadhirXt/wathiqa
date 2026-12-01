@@ -52,6 +52,7 @@ export interface CodeMirrorHandle {
   foldAllBlocks: () => void;
   unfoldAllBlocks: () => void;
   jumpToLine: (lineNumber: number, flashHighlight?: boolean) => void;
+  insertBlockAtCursor: (latexBlock: string) => void;
 }
 
 interface CodeMirrorPaneProps {
@@ -156,6 +157,25 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
             }
           }, 1800);
         }
+      },
+      insertBlockAtCursor(latexBlock: string) {
+        const view = viewRef.current;
+        if (!view) {
+          return;
+        }
+        const pos = view.state.selection.main.head;
+        const line = view.state.doc.lineAt(pos);
+        const prefix = line.text.trim().length > 0 ? "\n\n" : "\n";
+        const insertText = `${prefix}${latexBlock}`;
+        const insertAt = line.to;
+        view.dispatch({
+          changes: { from: insertAt, to: insertAt, insert: insertText },
+          selection: { anchor: insertAt + insertText.length },
+          effects: EditorView.scrollIntoView(insertAt + insertText.length, {
+            y: "center",
+          }),
+        });
+        view.focus();
       },
     }));
 

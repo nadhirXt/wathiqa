@@ -7,7 +7,7 @@ pub mod synctex;
 
 use compiler::{CompileRequest, CompileResult, CompilerError, CompilerManager};
 use diagnostics::QuickFix;
-use fs::{DirEntryItem, FsError, LineEnding, SaveResult, TexDocument};
+use fs::{DirEntryItem, FsError, ImportedImage, LineEnding, SaveResult, TexDocument};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use synctex::{
@@ -78,6 +78,19 @@ fn apply_diagnostic_quick_fix(source: String, fix: QuickFix) -> String {
     diagnostics::apply_quick_fix(&source, &fix)
 }
 
+#[tauri::command]
+fn import_project_image(
+    project_tex_path: Option<String>,
+    source_image_path: String,
+    copy_to_images_dir: bool,
+) -> Result<ImportedImage, FsError> {
+    fs::import_image_to_project(
+        project_tex_path.as_deref(),
+        Path::new(&source_image_path),
+        copy_to_images_dir,
+    )
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -92,6 +105,7 @@ pub fn run() {
             synctex_forward,
             synctex_backward,
             apply_diagnostic_quick_fix,
+            import_project_image,
         ])
         .run(tauri::generate_context!())
         .expect("erreur lors du lancement de l'application Wathiqa");

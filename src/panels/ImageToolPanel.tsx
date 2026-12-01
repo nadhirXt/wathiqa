@@ -1,0 +1,412 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  type FigureAlignment,
+  type ImageFigureSpec,
+  suggestLabelFromImagePath,
+  transpileFigureLatex,
+} from "../../packages/transpilers/index.ts";
+import {
+  type DirEntryItem,
+  importProjectImage,
+  isTauriRuntime,
+} from "../fsClient.ts";
+
+interface ImageToolPanelProps {
+  projectTexPath: string | null;
+  isReadonlyCorpus: boolean;
+  folderImages: DirEntryItem[];
+  initialPaths: string[];
+  onInsertFigure: (latexBlock: string, requiredPackages: string[]) => void;
+  onClose: () => void;
+}
+
+const PLACEMENT_OPTIONS = [
+  { value: "htbp", label: "htbp (Auto recommandé)" },
+  { value: "h!", label: "h! (Ici en priorité)" },
+  { value: "t", label: "t (Haut de page)" },
+  { value: "b", label: "b (Bas de page)" },
+  { value: "p", label: "p (Page dédiée)" },
+  { value: "H", label: "H (Position stricte)" },
+];
+
+export function ImageToolPanel({
+  projectTexPath,
+  isReadonlyCorpus,
+  folderImages,
+  initialPaths,
+  onInsertFigure,
+  onClose,
+}: ImageToolPanelProps) {
+  const [mode, setMode] = useState<"single" | "side_by_side">(
+    initialPaths.length >= 2 ? "side_by_side" : "single",
+  );
+  const [copyToImagesDir, setCopyToImagesDir] = useState<boolean>(
+    Boolean(projectTexPath && !isReadonlyCorpus),
+  );
+
+  // État Figure simple
+  const [imagePath, setImagePath] = useState<string>(
+    initialPaths[0] ?? "example-image-a",
+  );
+  const [widthPercent, setWidthPercent] = useState<number>(75);
+  const [placement, setPlacement] = useState<string>("htbp");
+  const [alignment, setAlignment] = useState<FigureAlignment>("center");
+  const [caption, setCaption] = useState<string>("Légende de la figure.");
+  const [label, setLabel] = useState<string>(
+    suggestLabelFromImagePath(initialPaths[0] ?? "example-image-a"),
+  );
+
+  // État Côte à côte (subcaption)
+  const [leftPath, setLeftPath] = useState<string>(
+    initialPaths[0] ?? "example-image-a",
+  );
+  const [rightPath, setRightPath] = useState<string>(
+    initialPaths[1] ?? "example-image-b",
+  );
+  const [leftWidthPct, setLeftWidthPct] = useState<number>(48);
+  const [leftCaption, setLeftCaption] = useState<string>("Première vue.");
+  const [rightCaption, setRightCaption] = useState<string>("Seconde vue.");
+  const [leftLabel, setLeftLabel] = useState<string>("fig:gauche");
+  const [rightLabel, setRightLabel] = useState<string>("fig:droite");
+
+  useEffect(() => {
+    if (initialPaths.length >= 2) {
+      setMode("side_by_side");
+      setLeftPath(initialPaths[0]!);
+      setRightPath(initialPaths[1]!);
+    } else if (initialPaths.length === 1) {
+      setMode("single");
+      setImagePath(initialPaths[0]!);
+      setLabel(suggestLabelFromImagePath(initialPaths[0]!));
+    }
+  }, [initialPaths]);
+
+  const currentSpec: ImageFigureSpec = useMemo(() => {
+    if (mode === "single") {
+      return {
+        kind: "single",
+        imagePath,
+        widthFraction: widthPercent / 100,
+        placement,
+        alignment,
+        caption,
+        label,
+      };
+    }
+    const rightPct = Math.min(48, 96 - leftWidthPct);
+    return {
+      kind: "side_by_side",
+      placement,
+      subAlignment: "b",
+      left: {
+        imagePath: leftPath,
+        widthFraction: leftWidthPct / 100,
+        caption: leftCaption,
+        label: leftLabel,
+      },
+      right: {
+        imagePath: rightPath,
+        widthFraction: rightPct / 100,
+        caption: rightCaption,
+        label: rightLabel,
+      },
+      caption,
+      label,
+    };
+  }, [
+    alignment,
+    caption,
+    imagePath,
+    label,
+    leftCaption,
+    leftLabel,
+    leftPath,
+    leftWidthPct,
+    mode,
+    placement,
+    rightCaption,
+    rightLabel,
+    rightPath,
+    widthPercent,
+  ]);
+
+  const transpiled = useMemo(
+    () => transpileFigureLatex(currentSpec),
+    [currentSpec],
+  );
+
+  const resolveMaybeImport = async (raw: string): Promise<string> => {
+    const trimmed = raw.trim();
+    if (
+      !isTauriRuntime() ||
+      !trimmed ||
+      /^example-image/i.test(trimmed) ||
+      (!trimmed.startsWith("/") && !/^[A-Za-z]:\\/.test(trimmed))
+    ) {
+      return trimmed;
+    }
+    try {
+      const imported = await importProjectImage({
+        projectTexPath,
+        sourceImagePath: trimmed,
+        copyToImagesDir: copyToImagesDir && Boolean(projectTexPath && !isReadonlyCorpus),
+      });
+      return imported.latexPath;
+    } catch {
+      return trimmed;
+    }
+  };
+
+  const handleInsert = async () => {
+    if (mode === "single") {
+      const finalImg = await resolveMaybeImport(imagePath);
+      const out = transpileFigureLatex({
+        ...currentSpec,
+        kind: "single",
+        imagePath: finalImg,
+        widthFraction: widthPercent / 100,
+        placement,
+        alignment,
+        caption,
+        label,
+      });
+      onInsertFigure(out.latex, out.requiredPackages);
+    } else {
+      const [finalLeft, finalRight] = await Promise.all([
+        resolveMaybeImport(leftPath),
+        resolveMaybeImport(rightPath),
+      ]);
+      const rightPct = Math.min(48, 96 - leftWidthPct);
+      const out = transpileFigureLatex({
+        kind: "side_by_side",
+        placement,
+        subAlignment: "b",
+        left: {
+          imagePath: finalLeft,
+          widthFraction: leftWidthPct / 100,
+          caption: leftCaption,
+          label: leftLabel,
+        },
+        right: {
+          imagePath: finalRight,
+          widthFraction: rightPct / 100,
+          caption: rightCaption,
+          label: rightLabel,
+        },
+        caption,
+        label,
+      });
+      onInsertFigure(out.latex, out.requiredPackages);
+    }
+  };
+
+  return (
+    <div className="wq-img-modal-backdrop" role="dialog" aria-label="Outil Images">
+      <div className="wq-img-modal">
+        <div className="wq-img-modal-header">
+          <div className="wq-img-tabs">
+            <button
+              type="button"
+              className={`wq-btn ${mode === "single" ? "wq-btn-primary" : ""}`}
+              onClick={() => setMode("single")}
+            >
+              1 Image (figure)
+            </button>
+            <button
+              type="button"
+              className={`wq-btn ${mode === "side_by_side" ? "wq-btn-primary" : ""}`}
+              onClick={() => setMode("side_by_side")}
+            >
+              2 Images côte à côte (subcaption)
+            </button>
+          </div>
+          <button type="button" className="wq-btn-inline" onClick={onClose}>
+            Fermer
+          </button>
+        </div>
+
+        <div className="wq-img-modal-body">
+          {folderImages.length > 0 && (
+            <div className="wq-img-quick-row">
+              <span>Images du dossier :</span>
+              {folderImages.slice(0, 5).map((img) => (
+                <button
+                  key={img.path}
+                  type="button"
+                  className="wq-btn-inline"
+                  onClick={() => {
+                    if (mode === "single") {
+                      setImagePath(img.path);
+                      setLabel(suggestLabelFromImagePath(img.name));
+                    } else {
+                      setLeftPath(img.path);
+                    }
+                  }}
+                >
+                  {img.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {mode === "single" ? (
+            <div className="wq-img-grid">
+              <label>
+                Fichier image (ou glisser-déposer sur la fenêtre)
+                <input
+                  type="text"
+                  value={imagePath}
+                  onChange={(e) => {
+                    setImagePath(e.target.value);
+                    setLabel(suggestLabelFromImagePath(e.target.value));
+                  }}
+                  placeholder="images/graphique.png ou example-image-a"
+                />
+              </label>
+
+              <label>
+                Largeur : <strong>{widthPercent} %</strong> de <code>\textwidth</code>
+                <input
+                  type="range"
+                  min={15}
+                  max={100}
+                  step={5}
+                  value={widthPercent}
+                  onChange={(e) => setWidthPercent(Number(e.target.value))}
+                />
+              </label>
+
+              <label>
+                Alignement
+                <select
+                  value={alignment}
+                  onChange={(e) => setAlignment(e.target.value as FigureAlignment)}
+                >
+                  <option value="center">Centré (\centering)</option>
+                  <option value="left">Gauche (\raggedright)</option>
+                  <option value="right">Droite (\raggedleft)</option>
+                </select>
+              </label>
+            </div>
+          ) : (
+            <div className="wq-img-grid">
+              <label>
+                Image gauche
+                <input
+                  type="text"
+                  value={leftPath}
+                  onChange={(e) => setLeftPath(e.target.value)}
+                />
+              </label>
+              <label>
+                Sous-légende gauche
+                <input
+                  type="text"
+                  value={leftCaption}
+                  onChange={(e) => setLeftCaption(e.target.value)}
+                />
+              </label>
+              <label>
+                Image droite
+                <input
+                  type="text"
+                  value={rightPath}
+                  onChange={(e) => setRightPath(e.target.value)}
+                />
+              </label>
+              <label>
+                Sous-légende droite
+                <input
+                  type="text"
+                  value={rightCaption}
+                  onChange={(e) => setRightCaption(e.target.value)}
+                />
+              </label>
+              <label>
+                Répartition gauche / droite : <strong>{leftWidthPct} %</strong> /{" "}
+                <strong>{Math.min(48, 96 - leftWidthPct)} %</strong>
+                <input
+                  type="range"
+                  min={25}
+                  max={70}
+                  step={2}
+                  value={leftWidthPct}
+                  onChange={(e) => setLeftWidthPct(Number(e.target.value))}
+                />
+              </label>
+            </div>
+          )}
+
+          <div className="wq-img-grid">
+            <label>
+              Position flottante
+              <select
+                value={placement}
+                onChange={(e) => setPlacement(e.target.value)}
+              >
+                {PLACEMENT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Légende globale (\caption)
+              <input
+                type="text"
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+              />
+            </label>
+
+            <label>
+              Étiquette (\label)
+              <input
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+              />
+            </label>
+          </div>
+
+          {projectTexPath && !isReadonlyCorpus && (
+            <label className="wq-img-checkbox">
+              <input
+                type="checkbox"
+                checked={copyToImagesDir}
+                onChange={(e) => setCopyToImagesDir(e.target.checked)}
+              />
+              <span>
+                Copier automatiquement l'image dans le sous-dossier{" "}
+                <code>images/</code> du projet
+              </span>
+            </label>
+          )}
+
+          <div className="wq-img-code-preview">
+            <div className="wq-log-title">
+              Code LaTeX généré (paquets :{" "}
+              <code>{transpiled.requiredPackages.join(", ")}</code>)
+            </div>
+            <pre>{transpiled.latex}</pre>
+          </div>
+        </div>
+
+        <div className="wq-img-modal-footer">
+          <button type="button" className="wq-btn" onClick={onClose}>
+            Annuler
+          </button>
+          <button
+            type="button"
+            className="wq-btn wq-btn-compile"
+            onClick={() => void handleInsert()}
+          >
+            Insérer au curseur
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

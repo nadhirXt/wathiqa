@@ -86,6 +86,17 @@ pub struct DirEntryItem {
     pub path: String,
     pub is_dir: bool,
     pub is_tex: bool,
+    pub is_image: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedImage {
+    /// Chemin propre avec `/` à insérer dans `\includegraphics{...}`.
+    pub latex_path: String,
+    /// Chemin complet du fichier image final sur disque.
+    pub full_path: String,
+    pub copied_to_images_dir: bool,
 }
 
 /// Détecte la convention de fin de ligne dominante d'un texte brut.
@@ -328,18 +339,23 @@ pub fn list_tex_directory(dir: &Path) -> Result<Vec<DirEntryItem>, FsError> {
             continue;
         }
         let is_dir = path.is_dir();
-        let is_tex = !is_dir
-            && path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|e| e.eq_ignore_ascii_case("tex"))
-                .unwrap_or(false);
-        if is_dir || is_tex {
+        let ext_lower = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase);
+        let is_tex = !is_dir && ext_lower.as_deref() == Some("tex");
+        let is_image = !is_dir
+            && matches!(
+                ext_lower.as_deref(),
+                Some("png" | "jpg" | "jpeg" | "eps")
+            );
+        if is_dir || is_tex || is_image {
             items.push(DirEntryItem {
                 name: name.to_string(),
                 path: path.display().to_string(),
                 is_dir,
                 is_tex,
+                is_image,
             });
         }
     }
@@ -366,6 +382,126 @@ pub fn read_pdf_bytes(path: &Path) -> Result<Vec<u8>, FsError> {
         return Err(FsError::InvalidPdf(path.display().to_string()));
     }
     Ok(bytes)
+}
+
+fn sanitize_graphic_filename(raw_name: &str) -> String {
+    let p = Path::new(raw_name);
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image");
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png");
+    let mut clean_stem = String::with_capacity(stem.len());
+    let mut prev_underscore = false;
+    for c in stem.chars() {
+        if c.is_ascii_alphanumeric() || c == '-' {
+            clean_stem.push(c);
+            prev_underscore = false;
+        } else if !prev_underscore {
+            clean_stem.push('_');
+            prev_underscore = true;
+        }
+    }
+    let trimmed = clean_stem.trim_matches('_');
+    let final_stem = if trimmed.is_empty() { "image" } else { trimmed };
+    format!("{final_stem}.{}", ext.to_ascii_lowercase())
+}
+
+/// Importe une image dans `<dossier_projet>/images/` (écriture atomique sans écrasement silencieux)
+/// ou calcule son chemin relatif/absolu propre pour `\includegraphics{...}`.
+pub fn import_image_to_project(
+    project_tex_path: Option<&str>,
+    source_image_path: &Path,
+    copy_to_images_dir: bool,
+) -> Result<ImportedImage, FsError> {
+    if !source_image_path.is_file() {
+        return Err(FsError::NotFound(source_image_path.display().to_string()));
+    }
+    let src_canonical =
+        fs::canonicalize(source_image_path).unwrap_or_else(|_| source_image_path.to_path_buf());
+
+    let tex_opt = project_tex_path.map(str::trim).filter(|s| !s.is_empty());
+    if let Some(tex_str) = tex_opt {
+        let tex_path = fs::canonicalize(tex_str).unwrap_or_else(|_| PathBuf::from(tex_str));
+        if let Some(proj_dir) = tex_path.parent() {
+            if copy_to_images_dir && !is_protected_corpus_path(&tex_path) {
+                let images_dir = proj_dir.join("images");
+                fs::create_dir_all(&images_dir).map_err(|source| FsError::Io {
+                    path: images_dir.display().to_string(),
+                    source,
+                })?;
+
+                let raw_name = src_canonical
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("image.png");
+                let clean_name = sanitize_graphic_filename(raw_name);
+                let src_bytes = fs::read(&src_canonical).map_err(|source| FsError::Io {
+                    path: src_canonical.display().to_string(),
+                    source,
+                })?;
+                let src_hash = sha256_bytes(&src_bytes);
+
+                let stem = Path::new(&clean_name)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("image");
+                let ext = Path::new(&clean_name)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("png");
+
+                let mut chosen_name = clean_name.clone();
+                let mut counter = 2usize;
+                loop {
+                    let candidate = images_dir.join(&chosen_name);
+                    if !candidate.exists() {
+                        let tmp = images_dir.join(format!(
+                            ".{chosen_name}.wathiqa-img-{}.tmp",
+                            TMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+                        ));
+                        fs::write(&tmp, &src_bytes).map_err(|source| FsError::Io {
+                            path: tmp.display().to_string(),
+                            source,
+                        })?;
+                        fs::rename(&tmp, &candidate).map_err(|source| FsError::Io {
+                            path: candidate.display().to_string(),
+                            source,
+                        })?;
+                        return Ok(ImportedImage {
+                            latex_path: format!("images/{chosen_name}"),
+                            full_path: candidate.display().to_string(),
+                            copied_to_images_dir: true,
+                        });
+                    }
+                    // Si un fichier identique existe déjà au même SHA-256, on le réutilise directement
+                    if let Ok(existing_bytes) = fs::read(&candidate) {
+                        if sha256_bytes(&existing_bytes) == src_hash {
+                            return Ok(ImportedImage {
+                                latex_path: format!("images/{chosen_name}"),
+                                full_path: candidate.display().to_string(),
+                                copied_to_images_dir: false,
+                            });
+                        }
+                    }
+                    chosen_name = format!("{stem}-{counter}.{ext}");
+                    counter += 1;
+                }
+            }
+
+            // Si l'image est déjà dans un sous-dossier du projet, retourner un chemin relatif
+            if let Ok(rel) = src_canonical.strip_prefix(proj_dir) {
+                return Ok(ImportedImage {
+                    latex_path: rel.to_string_lossy().replace('\\', "/"),
+                    full_path: src_canonical.display().to_string(),
+                    copied_to_images_dir: false,
+                });
+            }
+        }
+    }
+
+    Ok(ImportedImage {
+        latex_path: src_canonical.to_string_lossy().replace('\\', "/"),
+        full_path: src_canonical.display().to_string(),
+        copied_to_images_dir: false,
+    })
 }
 
 #[cfg(test)]
@@ -495,6 +631,39 @@ mod tests {
         fs::write(&bad_pdf, b"not a pdf").unwrap();
         let err = read_pdf_bytes(&bad_pdf).unwrap_err();
         assert!(matches!(err, FsError::InvalidPdf(_)));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn imports_image_atomically_into_images_subdir_without_overwriting_different_file() {
+        let dir = make_temp_dir("img-import");
+        let proj = dir.join("mon-projet");
+        fs::create_dir_all(&proj).unwrap();
+        let tex = proj.join("main.tex");
+        fs::write(&tex, "\\documentclass{article}\n").unwrap();
+
+        let ext_img1 = dir.join("Mon Graphique (1).PNG");
+        fs::write(&ext_img1, b"IMG_DATA_1").unwrap();
+
+        let imported1 =
+            import_image_to_project(Some(&tex.display().to_string()), &ext_img1, true).unwrap();
+        assert_eq!(imported1.latex_path, "images/Mon_Graphique_1.png");
+        assert!(imported1.copied_to_images_dir);
+
+        // Réimporter exactement le même contenu réutilise `images/Mon_Graphique_1.png`
+        let imported_same =
+            import_image_to_project(Some(&tex.display().to_string()), &ext_img1, true).unwrap();
+        assert_eq!(imported_same.latex_path, "images/Mon_Graphique_1.png");
+
+        // Importer une image DIFFÉRENTE portant le même nom crée `-2.png` au lieu d'écraser !
+        let other_dir = dir.join("autre");
+        fs::create_dir_all(&other_dir).unwrap();
+        let ext_img2 = other_dir.join("Mon Graphique (1).PNG");
+        fs::write(&ext_img2, b"DIFFERENT_IMG_DATA").unwrap();
+        let imported2 =
+            import_image_to_project(Some(&tex.display().to_string()), &ext_img2, true).unwrap();
+        assert_eq!(imported2.latex_path, "images/Mon_Graphique_1-2.png");
 
         let _ = fs::remove_dir_all(&dir);
     }

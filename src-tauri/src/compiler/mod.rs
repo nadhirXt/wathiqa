@@ -1249,6 +1249,17 @@ mod tests {
         let user_doc15 = proj_dir.join("lualatex10p.tex");
         fs::write(&user_doc15, &doc15_src).unwrap();
 
+        // Premier appel de préchauffage du cache de polices `luaotfload` (cas démarrage à froid)
+        let _ = manager
+            .compile(CompileRequest {
+                path: Some(user_doc15.display().to_string()),
+                content: doc15_src.clone(),
+                engine_choice: EngineChoice::Auto,
+                mode: CompileMode::Live,
+                cursor_line: Some(38),
+            })
+            .unwrap();
+
         let fast_lua = manager
             .compile(CompileRequest {
                 path: Some(user_doc15.display().to_string()),
