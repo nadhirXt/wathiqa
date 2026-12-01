@@ -27,6 +27,8 @@
     "@lezer/common": "^1.5.7",
     "@lezer/highlight": "^1.2.1",
     "@tauri-apps/api": "^2.2.0",
+    "@types/katex": "^0.16.8",
+    "katex": "^0.19.1",
     "pdfjs-dist": "^4.10.38",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

@@ -20,6 +20,7 @@ export default defineConfig({
             "@lezer/highlight",
           ],
           pdfjs: ["pdfjs-dist"],
+          katex: ["katex"],
         },
       },
     },

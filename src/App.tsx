@@ -31,6 +31,7 @@ import {
   CodeMirrorPane,
   type CursorStatus,
 } from "./editor/CodeMirrorPane.tsx";
+import type { EditorMode } from "./editor/visual/visualModeExtension.ts";
 import {
   type PdfPreviewHandle,
   PdfPreviewPane,
@@ -88,6 +89,7 @@ export function App() {
     direction: "ltr",
   });
   const [engineChoice, setEngineChoice] = useState<EngineChoice>("auto");
+  const [editorMode, setEditorMode] = useState<EditorMode>("code");
   const [livePreviewEnabled, setLivePreviewEnabled] = useState<boolean>(true);
   const [isCompiling, setIsCompiling] = useState<boolean>(false);
   const [lastCompile, setLastCompile] = useState<CompileResult | null>(null);
@@ -482,6 +484,13 @@ export function App() {
       } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         void runCompilation("full");
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        e.key.toLowerCase() === "m"
+      ) {
+        e.preventDefault();
+        setEditorMode((prev) => (prev === "code" ? "visual" : "code"));
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -515,6 +524,30 @@ export function App() {
         </div>
 
         <div className="wq-actions">
+          <div
+            className="wq-mode-switch"
+            role="group"
+            aria-label="Mode d'édition Code ou Visuel"
+            title="Basculer entre Mode Code et Mode Visuel (Ctrl+Maj+M)"
+          >
+            <button
+              type="button"
+              className={`wq-mode-btn ${editorMode === "code" ? "active" : ""}`}
+              aria-pressed={editorMode === "code"}
+              onClick={() => setEditorMode("code")}
+            >
+              Code
+            </button>
+            <button
+              type="button"
+              className={`wq-mode-btn ${editorMode === "visual" ? "active" : ""}`}
+              aria-pressed={editorMode === "visual"}
+              onClick={() => setEditorMode("visual")}
+            >
+              Visuel
+            </button>
+          </div>
+
           <button
             type="button"
             className="wq-btn wq-btn-accent"
@@ -713,6 +746,7 @@ export function App() {
             ref={editorRef}
             docSessionId={docSessionId}
             value={doc.content}
+            mode={editorMode}
             onChange={(nextContent) =>
               setDoc((prev) => ({ ...prev, content: nextContent }))
             }
@@ -744,6 +778,9 @@ export function App() {
       <footer className="wq-statusbar">
         <span>{statusMsg}</span>
         <div className="wq-status-meta">
+          <span className="wq-status-mode">
+            {editorMode === "visual" ? "Mode Visuel" : "Mode Code"}
+          </span>
           <span>
             L{cursor.line}, Col {cursor.column} ({cursor.direction.toUpperCase()})
           </span>

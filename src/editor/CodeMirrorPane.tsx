@@ -5,6 +5,7 @@ import {
   useRef,
 } from "react";
 import {
+  Compartment,
   EditorState,
   RangeSetBuilder,
   StateEffect,
@@ -40,6 +41,10 @@ import {
 } from "@codemirror/search";
 import { wathiqaLatexExtensions } from "./latexLanguage.ts";
 import { detectLatexLineDirection, type TextDirection } from "./rtlLineDirection.ts";
+import {
+  type EditorMode,
+  wathiqaVisualModeExtension,
+} from "./visual/visualModeExtension.ts";
 
 export interface CursorStatus {
   line: number;
@@ -58,6 +63,7 @@ export interface CodeMirrorHandle {
 interface CodeMirrorPaneProps {
   docSessionId: number;
   value: string;
+  mode: EditorMode;
   onChange: (nextContent: string) => void;
   onCursorChange: (cursor: CursorStatus) => void;
   onForwardSync?: () => void;
@@ -92,21 +98,24 @@ const synctexFlashField = StateField.define<DecorationSet>({
 
 export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
   function CodeMirrorPane(
-    { docSessionId, value, onChange, onCursorChange, onForwardSync },
+    { docSessionId, value, mode, onChange, onCursorChange, onForwardSync },
     ref,
   ) {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
+    const visualCompartmentRef = useRef<Compartment>(new Compartment());
     const flashTimerRef = useRef<number | null>(null);
     const onChangeRef = useRef(onChange);
     const onCursorRef = useRef(onCursorChange);
     const onForwardSyncRef = useRef(onForwardSync);
     const initialValueRef = useRef(value);
+    const initialModeRef = useRef<EditorMode>(mode);
 
     onChangeRef.current = onChange;
     onCursorRef.current = onCursorChange;
     onForwardSyncRef.current = onForwardSync;
     initialValueRef.current = value;
+    initialModeRef.current = mode;
 
     useImperativeHandle(ref, () => ({
       openSearch() {
@@ -202,6 +211,9 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
           EditorView.lineWrapping,
           synctexFlashField,
           ...wathiqaLatexExtensions(),
+          visualCompartmentRef.current.of(
+            initialModeRef.current === "visual" ? wathiqaVisualModeExtension() : [],
+          ),
           keymap.of([
             {
               key: "F7",
@@ -262,6 +274,19 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
         viewRef.current = null;
       };
     }, [docSessionId]);
+
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view) {
+        return;
+      }
+      // Bascule purement visuelle via Compartment : aucune modification du texte source
+      view.dispatch({
+        effects: visualCompartmentRef.current.reconfigure(
+          mode === "visual" ? wathiqaVisualModeExtension() : [],
+        ),
+      });
+    }, [mode]);
 
     useEffect(() => {
       const view = viewRef.current;
