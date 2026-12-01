@@ -29,6 +29,10 @@ import {
   PdfPreviewPane,
 } from "./preview/PdfPreviewPane.tsx";
 import { synctexBackward, synctexForward } from "./synctexClient.ts";
+import {
+  applyQuickFixToSource,
+  type QuickFix,
+} from "./diagnosticsClient.ts";
 
 const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 \\documentclass[12pt,a4paper]{article}
@@ -331,6 +335,22 @@ export function App() {
     [doc.path, handleOpenFile, lastCompile?.synctexPath],
   );
 
+  const handleApplyDiagnosticFix = useCallback(
+    (fix: QuickFix, targetLine: number | null) => {
+      const updated = applyQuickFixToSource(doc.content, fix);
+      skipNextLiveDebounceRef.current = true;
+      setDoc((prev) => ({ ...prev, content: updated }));
+      if (targetLine !== null) {
+        window.setTimeout(() => {
+          editorRef.current?.jumpToLine(targetLine, true);
+        }, 20);
+      }
+      setStatusMsg("Correctif appliqué — recompilation de vérification…");
+      void runCompilation("full", { path: doc.path, content: updated });
+    },
+    [doc.content, doc.path, runCompilation],
+  );
+
   const handleNewDocument = useCallback(() => {
     setErrorMsg(null);
     skipNextLiveDebounceRef.current = true;
@@ -588,6 +608,8 @@ export function App() {
             onBackwardSyncClick={(page, xPt, yPt) =>
               void handleBackwardSync(page, xPt, yPt)
             }
+            onJumpToLine={(ln) => editorRef.current?.jumpToLine(ln, true)}
+            onApplyDiagnosticFix={handleApplyDiagnosticFix}
           />
         </section>
       </main>

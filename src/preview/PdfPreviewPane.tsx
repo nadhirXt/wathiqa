@@ -14,6 +14,8 @@ import {
   type CompileResult,
   formatAccelerationLabel,
 } from "../compilerClient.ts";
+import type { QuickFix } from "../diagnosticsClient.ts";
+import { DiagnosticsPanel } from "../panels/DiagnosticsPanel.tsx";
 import { readCompiledPdfBytes } from "../fsClient.ts";
 import {
   clientClickToPdfPoint,
@@ -179,11 +181,20 @@ interface PdfPreviewPaneProps {
   compileResult: CompileResult | null;
   onCompileFull: () => void;
   onBackwardSyncClick?: (page: number, xPt: number, yPt: number) => void;
+  onJumpToLine: (line: number) => void;
+  onApplyDiagnosticFix: (fix: QuickFix, line: number | null) => void;
 }
 
 export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
   function PdfPreviewPane(
-    { isCompiling, compileResult, onCompileFull, onBackwardSyncClick },
+    {
+      isCompiling,
+      compileResult,
+      onCompileFull,
+      onBackwardSyncClick,
+      onJumpToLine,
+      onApplyDiagnosticFix,
+    },
     ref,
   ) {
     const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -528,7 +539,9 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
                 className={`wq-btn-inline ${showLogDrawer ? "active" : ""}`}
                 onClick={() => setShowLogDrawer((v) => !v)}
               >
-                Journal
+                {compileResult.diagnostics.length > 0
+                  ? `Diagnostics (${compileResult.diagnostics.length})`
+                  : "Journal"}
               </button>
             )}
           </div>
@@ -580,21 +593,14 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
         </div>
 
         {showLogDrawer && compileResult && (
-          <div className="wq-pdf-log-drawer">
-            <div className="wq-log-drawer-header">
-              <span>
-                Journal <code>{compileResult.engine}</code>
-              </span>
-              <button
-                type="button"
-                className="wq-btn-inline"
-                onClick={() => setShowLogDrawer(false)}
-              >
-                Fermer
-              </button>
-            </div>
-            <pre>{compileResult.logExcerpt || "Aucune sortie."}</pre>
-          </div>
+          <DiagnosticsPanel
+            diagnostics={compileResult.diagnostics}
+            rawLogExcerpt={compileResult.logExcerpt}
+            engineName={compileResult.engine}
+            onJumpToLine={onJumpToLine}
+            onApplyFix={onApplyDiagnosticFix}
+            onClose={() => setShowLogDrawer(false)}
+          />
         )}
       </div>
     );

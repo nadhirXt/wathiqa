@@ -6,6 +6,7 @@
 //!     strictement préservés par masquage `%`) -> `< 2 s`.
 //! - Annulation immédiate de tout l'arbre de processus dès qu'une nouvelle frappe ou compilation arrive.
 
+use crate::diagnostics::{parse_latex_log, LatexDiagnostic};
 use crate::fs::{is_protected_corpus_path, sha256_bytes};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -138,6 +139,7 @@ pub struct CompileResult {
     pub log_path: Option<String>,
     pub exit_code: Option<i32>,
     pub log_excerpt: String,
+    pub diagnostics: Vec<LatexDiagnostic>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -560,6 +562,7 @@ impl CompilerManager {
             CompileMode::Full,
             AccelerationUsed::FullLatexmk,
             None,
+            &req.content,
             &prep,
             out,
             true,
@@ -624,6 +627,7 @@ impl CompilerManager {
                     CompileMode::Live,
                     AccelerationUsed::PrecompiledFormat,
                     None,
+                    &req.content,
                     &prep,
                     out,
                     false,
@@ -692,6 +696,7 @@ impl CompilerManager {
             CompileMode::Live,
             accel,
             sec_title,
+            &req.content,
             &prep,
             out,
             false,
@@ -708,6 +713,7 @@ fn finalize_output(
     mode: CompileMode,
     acceleration: AccelerationUsed,
     active_section_title: Option<String>,
+    original_source: &str,
     prep: &PreparedWorkspace,
     out: Output,
     mirror_to_project: bool,
@@ -721,6 +727,7 @@ fn finalize_output(
 
     let combined_log = read_lossy_log(&built_log, &out.stdout, &out.stderr);
     let log_excerpt = extract_log_excerpt(&combined_log, 35);
+    let diagnostics = parse_latex_log(&combined_log, original_source);
 
     let pdf_ok = out.status.success()
         && built_pdf.is_file()
@@ -760,6 +767,7 @@ fn finalize_output(
             log_path: built_log.is_file().then(|| built_log.display().to_string()),
             exit_code,
             log_excerpt,
+            diagnostics,
         })
     } else {
         Ok(CompileResult {
@@ -777,6 +785,7 @@ fn finalize_output(
             log_path: built_log.is_file().then(|| built_log.display().to_string()),
             exit_code,
             log_excerpt,
+            diagnostics,
         })
     }
 }
@@ -1099,6 +1108,7 @@ fn cancelled_result(
         log_path: None,
         exit_code: None,
         log_excerpt: "Compilation annulée.".to_string(),
+        diagnostics: Vec::new(),
     }
 }
 

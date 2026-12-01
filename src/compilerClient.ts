@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { LatexDiagnostic } from "./diagnosticsClient.ts";
 
 export type TexEngine = "pdflatex" | "lualatex" | "xelatex";
 export type EngineChoice = "auto" | TexEngine;
@@ -38,6 +39,7 @@ export interface CompileResult {
   logPath: string | null;
   exitCode: number | null;
   logExcerpt: string;
+  diagnostics: LatexDiagnostic[];
 }
 
 export const LIVE_DEBOUNCE_MS = 320;

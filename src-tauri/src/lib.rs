@@ -6,6 +6,7 @@ pub mod fs;
 pub mod synctex;
 
 use compiler::{CompileRequest, CompileResult, CompilerError, CompilerManager};
+use diagnostics::QuickFix;
 use fs::{DirEntryItem, FsError, LineEnding, SaveResult, TexDocument};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -72,6 +73,11 @@ fn synctex_backward(request: BackwardSyncRequest) -> Result<SourceSyncLocation, 
     synctex::backward_sync(&request)
 }
 
+#[tauri::command]
+fn apply_diagnostic_quick_fix(source: String, fix: QuickFix) -> String {
+    diagnostics::apply_quick_fix(&source, &fix)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -85,6 +91,7 @@ pub fn run() {
             read_compiled_pdf,
             synctex_forward,
             synctex_backward,
+            apply_diagnostic_quick_fix,
         ])
         .run(tauri::generate_context!())
         .expect("erreur lors du lancement de l'application Wathiqa");

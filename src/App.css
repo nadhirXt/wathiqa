@@ -499,26 +499,44 @@ body,
   pointer-events: none;
 }
 
-.wq-pdf-log-drawer {
-  height: 190px;
+.wq-diag-drawer {
+  height: 245px;
   display: flex;
   flex-direction: column;
   background: #0f172a;
-  border-top: 1px solid var(--border-subtle);
-  color: #e2e8f0;
+  border-top: 2px solid #334155;
+  color: #f1f5f9;
 }
 
-.wq-log-drawer-header {
+.wq-diag-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 12px;
-  font-size: 12px;
+  padding: 6px 12px;
   background: #162238;
   border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+  gap: 8px;
 }
 
-.wq-pdf-log-drawer pre {
+.wq-diag-header-left,
+.wq-diag-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wq-diag-summary {
+  color: #cbd5e1;
+  font-size: 11.5px;
+}
+
+.wq-lang-switch {
+  display: flex;
+  gap: 3px;
+}
+
+.wq-diag-raw-log {
   margin: 0;
   padding: 10px 12px;
   font-size: 11.5px;
@@ -527,6 +545,95 @@ body,
   word-break: break-word;
   overflow-y: auto;
   flex: 1;
+}
+
+.wq-diag-empty {
+  padding: 16px;
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+
+.wq-diag-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wq-diag-card {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-left: 4px solid #ef4444;
+  border-radius: 5px;
+  padding: 8px 10px;
+}
+
+.wq-diag-card.is-warn {
+  border-left-color: #f59e0b;
+}
+
+.wq-diag-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wq-diag-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.wq-diag-line-btn {
+  background: #334155;
+  border: 1px solid #475569;
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wq-diag-expl {
+  margin: 5px 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+
+.wq-diag-actions,
+.wq-diag-install-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wq-diag-install-box code {
+  background: #0f172a;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: #bae6fd;
+}
+
+.wq-btn-fix {
+  background: #0b6e4f;
+  border-color: #10b981;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+}
+
+.wq-btn-fix:hover {
+  background: #095c42;
 }
 
 .wq-preview-placeholder {
