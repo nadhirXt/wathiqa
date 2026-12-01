@@ -9,163 +9,27 @@ import {
 import {
   foldService,
   HighlightStyle,
-  StreamLanguage,
-  type StringStream,
+  Language,
+  LanguageSupport,
   syntaxHighlighting,
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { computeLatexFoldSpan } from "./latexFolding.ts";
 import { detectLatexLineDirection } from "./rtlLineDirection.ts";
+import { latexLanguageData } from "./parser/latexNodeSet.ts";
+import { wathiqaLatexParser } from "./parser/latexLezerParser.ts";
 
-interface LatexStreamState {
-  inMath: "none" | "inline" | "display" | "paren" | "bracket";
-}
-
-const SECTION_COMMANDS = new Set([
-  "part",
-  "chapter",
-  "section",
-  "subsection",
-  "subsubsection",
-  "paragraph",
-  "subparagraph",
-  "title",
-  "subtitle",
-]);
-
-const KEYWORD_COMMANDS = new Set([
-  "documentclass",
-  "usepackage",
-  "RequirePackage",
-  "usetikzlibrary",
-  "tcbuselibrary",
-  "begin",
-  "end",
-  "input",
-  "include",
-  "newcommand",
-  "renewcommand",
-  "providecommand",
-  "DeclareMathOperator",
-  "newenvironment",
-  "renewenvironment",
-  "definecolor",
-  "colorlet",
-  "babelprovide",
-  "babelfont",
-  "setmainfont",
-  "setsansfont",
-  "setmonofont",
-  "newfontfamily",
-  "setmainlanguage",
-  "setotherlanguage",
-]);
-
-export const latexStreamLanguage = StreamLanguage.define<LatexStreamState>({
-  name: "latex",
-  startState(): LatexStreamState {
-    return { inMath: "none" };
-  },
-  copyState(state: LatexStreamState): LatexStreamState {
-    return { inMath: state.inMath };
-  },
-  token(stream: StringStream, state: LatexStreamState): string | null {
-    // 1. Commentaires et directives magiques `% !TEX ...` / `% wathiqa-hash:`
-    if (stream.peek() === "%") {
-      const rest = stream.string.slice(stream.pos);
-      stream.skipToEnd();
-      if (rest.includes("!TEX") || rest.includes("wathiqa-hash:")) {
-        return "meta";
-      }
-      return "comment";
-    }
-
-    // 2. Modes mathématiques en cours
-    if (state.inMath !== "none") {
-      if (state.inMath === "display" && stream.match("$$")) {
-        state.inMath = "none";
-        return "number";
-      }
-      if (state.inMath === "inline" && stream.match("$")) {
-        state.inMath = "none";
-        return "number";
-      }
-      if (state.inMath === "paren" && stream.match("\\)")) {
-        state.inMath = "none";
-        return "number";
-      }
-      if (state.inMath === "bracket" && stream.match("\\]")) {
-        state.inMath = "none";
-        return "number";
-      }
-      if (stream.match(/^\\[A-Za-z@]+/)) {
-        return "atom";
-      }
-      if (stream.match(/^\\./)) {
-        return "atom";
-      }
-      stream.next();
-      return "number";
-    }
-
-    // 3. Entrée en mode mathématique
-    if (stream.match("$$")) {
-      state.inMath = "display";
-      return "number";
-    }
-    if (stream.match("$")) {
-      state.inMath = "inline";
-      return "number";
-    }
-    if (stream.match("\\(")) {
-      state.inMath = "paren";
-      return "number";
-    }
-    if (stream.match("\\[")) {
-      state.inMath = "bracket";
-      return "number";
-    }
-
-    // 4. Commandes LaTeX `\commande`
-    if (stream.peek() === "\\") {
-      stream.next();
-      if (stream.match(/^[A-Za-z@]+\*?/)) {
-        const raw = stream.current().slice(1).replace(/\*$/, "");
-        if (SECTION_COMMANDS.has(raw)) {
-          return "heading";
-        }
-        if (KEYWORD_COMMANDS.has(raw)) {
-          return "keyword";
-        }
-        return "def";
-      }
-      // Caractère échappé (`\%`, `\{`, `\,`, `\\`)
-      stream.next();
-      return "operator";
-    }
-
-    // 5. Paramètres de macros `#1`..`#9`
-    if (stream.match(/^#[1-9]/)) {
-      return "variableName";
-    }
-
-    // 6. Délimiteurs `{}` `[]` et alignement `&`
-    if (stream.match(/^[{}[\]]/)) {
-      return "bracket";
-    }
-    if (stream.peek() === "&" || stream.peek() === "~") {
-      stream.next();
-      return "operator";
-    }
-
-    // 7. Texte courant : avancer jusqu'au prochain caractère spécial LaTeX
-    stream.eatWhile(/[^\\$%{}[\]&#~]/);
-    return null;
-  },
-  languageData: {
-    commentTokens: { line: "%" },
-  },
-});
+/**
+ * Langage LaTeX officiel de Wathiqa (`T2.1`), adossé au parseur incrémental Lezer
+ * sans perte (`WathiqaLatexParser`). Fournit un arbre syntaxique complet à la fois
+ * au Mode Code (coloration, pliage) et au futur Mode Visuel (`T2.2`).
+ */
+export const wathiqaLatexLanguage = new Language(
+  latexLanguageData,
+  wathiqaLatexParser,
+  [],
+  "latex",
+);
 
 export const wathiqaHighlightStyle = HighlightStyle.define([
   { tag: tags.meta, color: "#0b6e4f", fontWeight: "600" },
@@ -176,8 +40,10 @@ export const wathiqaHighlightStyle = HighlightStyle.define([
   { tag: tags.variableName, color: "#7c3aed", fontWeight: "600" },
   { tag: tags.atom, color: "#0369a1" },
   { tag: tags.number, color: "#0f766e" },
+  { tag: tags.monospace, color: "#334155", backgroundColor: "#f1f5f9", borderRadius: "2px" },
   { tag: tags.bracket, color: "#b45309" },
   { tag: tags.operator, color: "#be185d" },
+  { tag: tags.invalid, color: "#b91c1c", textDecoration: "underline wavy #dc2626" },
 ]);
 
 /**
@@ -264,9 +130,8 @@ export const FRENCH_EDITOR_PHRASES: Record<string, string> = {
 
 export function wathiqaLatexExtensions(): Extension[] {
   return [
-    latexStreamLanguage,
+    new LanguageSupport(wathiqaLatexLanguage, [latexFoldExtension]),
     syntaxHighlighting(wathiqaHighlightStyle),
-    latexFoldExtension,
     EditorView.perLineTextDirection.of(true),
     perLineRtlPlugin,
     EditorState.phrases.of(FRENCH_EDITOR_PHRASES),

@@ -16,6 +16,7 @@ export default defineConfig({
             "@codemirror/commands",
             "@codemirror/language",
             "@codemirror/search",
+            "@lezer/common",
             "@lezer/highlight",
           ],
           pdfjs: ["pdfjs-dist"],

@@ -49,7 +49,7 @@
 
 ## Jalon 2 — Wathiqa Studio (`v0.5` · Mois 4 à 8)
 
-- [ ] **T2.1 — Parseur incrémental Lezer LaTeX avec garantie zéro perte**
+- [x] **T2.1 — Parseur incrémental Lezer LaTeX avec garantie zéro perte**
   - *Critère :* Arbre syntaxique tolérant aux macros inconnues ; chaque nœud pointe exactement sur ses offsets `[from, to]` dans le texte original.
 - [ ] **T2.2 — Mode Visuel par décorations CodeMirror 6 + Blocs bruts gris**
   - *Critère :* Rendu visuel des titres, gras/italique, listes, citations et équations KaTeX ; affichage en bloc gris éditable au clic pour tout code inconnu ; test d'aller-retour `ouvrir -> 10 bascules Code/Visuel -> sauvegarder` strictement identique octet par octet sur les **20 fichiers** de `corpus/`.
