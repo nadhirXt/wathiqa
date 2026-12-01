@@ -4,6 +4,7 @@ pub mod compiler;
 pub mod diagnostics;
 pub mod fs;
 pub mod synctex;
+pub mod theme;
 
 use compiler::{CompileRequest, CompileResult, CompilerError, CompilerManager};
 use diagnostics::QuickFix;
@@ -14,6 +15,7 @@ use synctex::{
     BackwardSyncRequest, ForwardSyncRequest, PdfSyncRect, SourceSyncLocation, SyncTexError,
 };
 use tauri::State;
+use theme::{LoadedProjectTheme, SavedProjectTheme, SystemFontsCatalog, ThemeError};
 
 #[tauri::command]
 fn open_tex_document(path: String) -> Result<TexDocument, FsError> {
@@ -91,6 +93,26 @@ fn import_project_image(
     )
 }
 
+#[tauri::command]
+fn list_system_fonts() -> SystemFontsCatalog {
+    theme::list_system_fonts()
+}
+
+#[tauri::command]
+fn load_project_theme(project_tex_path: String) -> Result<LoadedProjectTheme, ThemeError> {
+    theme::load_project_theme(&project_tex_path)
+}
+
+#[tauri::command]
+fn save_project_theme(
+    project_tex_path: String,
+    theme_json: String,
+    theme_tex: String,
+    force_overwrite: bool,
+) -> Result<SavedProjectTheme, ThemeError> {
+    theme::save_project_theme(&project_tex_path, &theme_json, &theme_tex, force_overwrite)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -106,6 +128,9 @@ pub fn run() {
             synctex_backward,
             apply_diagnostic_quick_fix,
             import_project_image,
+            list_system_fonts,
+            load_project_theme,
+            save_project_theme,
         ])
         .run(tauri::generate_context!())
         .expect("erreur lors du lancement de l'application Wathiqa");

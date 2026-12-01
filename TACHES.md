@@ -55,7 +55,7 @@
   - *Critère :* Rendu visuel des titres, gras/italique, listes, citations et équations KaTeX ; affichage en bloc gris éditable au clic pour tout code inconnu ; test d'aller-retour `ouvrir -> 10 bascules Code/Visuel -> sauvegarder` strictement identique octet par octet sur les **20 fichiers** de `corpus/`.
 - [x] **T2.3 — Transpileur `theme.json` -> `wathiqa-theme.tex` + protection `wathiqa-hash`**
   - *Critère :* Génération pure et propre (`geometry`, `fontspec`, `xcolor`, `fancyhdr`, `tcolorbox`, `babel` LTR/RTL) validée par Golden Files et compilation sur TeX Live standard.
-- [ ] **T2.4 — Studio de Thèmes UI + Profils en 1 clic (Académique, Corporate, Impression N&B, Beamer)**
+- [x] **T2.4 — Studio de Thèmes UI + Profils en 1 clic (Académique, Corporate, Impression N&B, Beamer)**
   - *Critère :* Sélecteur de polices installées sur le système, sliders de marges, palettes de couleurs et dialogue de protection si `wathiqa-theme.tex` a été modifié à la main.
 - [ ] **T2.5 — Transpileur & Éditeur visuel de Tableaux (`tabular` + `booktabs` + `multirow`)**
   - *Critère :* Grille interactive façon tableur, fusion de cellules, alignements et collage direct depuis Excel / LibreOffice / CSV / Word.

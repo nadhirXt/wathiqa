@@ -42,6 +42,7 @@ import {
   type QuickFix,
 } from "./diagnosticsClient.ts";
 import { ImageToolPanel } from "./panels/ImageToolPanel.tsx";
+import { ThemeStudioPanel } from "./panels/ThemeStudioPanel.tsx";
 
 const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 \\documentclass[12pt,a4paper]{article}
@@ -98,6 +99,7 @@ export function App() {
   const [saveAsPath, setSaveAsPath] = useState<string>("");
   const [showSaveAs, setShowSaveAs] = useState<boolean>(false);
   const [showImageTool, setShowImageTool] = useState<boolean>(false);
+  const [showThemeStudio, setShowThemeStudio] = useState<boolean>(false);
   const [droppedImages, setDroppedImages] = useState<string[]>([]);
   const [isDraggingFiles, setIsDraggingFiles] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>("Prêt.");
@@ -456,6 +458,27 @@ export function App() {
     [doc.content, doc.path, runCompilation],
   );
 
+  const handleAppliedTheme = useCallback(
+    (nextDocContent: string, summaryMsg: string) => {
+      setShowThemeStudio(false);
+      skipNextLiveDebounceRef.current = true;
+      setDoc((prev) => ({
+        ...prev,
+        content: nextDocContent,
+        hasWathiqaDir: true,
+        wathiqaDir: prev.path
+          ? `${parentDirectoryOf(prev.path)}/.wathiqa`
+          : prev.wathiqaDir,
+      }));
+      setStatusMsg(summaryMsg);
+      if (doc.path) {
+        void refreshDir(parentDirectoryOf(doc.path));
+      }
+      void runCompilation("full", { path: doc.path, content: nextDocContent });
+    },
+    [doc.path, refreshDir, runCompilation],
+  );
+
   const handleNewDocument = useCallback(() => {
     setErrorMsg(null);
     skipNextLiveDebounceRef.current = true;
@@ -558,6 +581,15 @@ export function App() {
             title="Insérer une image ou 2 images côte à côte (ou glisser-déposer une image)"
           >
             + Image
+          </button>
+
+          <button
+            type="button"
+            className="wq-btn"
+            onClick={() => setShowThemeStudio(true)}
+            title="Configurer les polices, marges, couleurs et profil Impression N&B (Studio de Thèmes)"
+          >
+            Thème
           </button>
 
           <button
@@ -693,6 +725,20 @@ export function App() {
           initialPaths={droppedImages}
           onInsertFigure={handleInsertFigureFromTool}
           onClose={() => setShowImageTool(false)}
+        />
+      )}
+
+      {showThemeStudio && (
+        <ThemeStudioPanel
+          projectTexPath={doc.path || null}
+          isReadonlyCorpus={doc.isReadonlyCorpus}
+          docContent={doc.content}
+          onAppliedTheme={handleAppliedTheme}
+          onOpenRawThemeFile={(themeTexPath) => {
+            setShowThemeStudio(false);
+            void handleOpenFile(themeTexPath);
+          }}
+          onClose={() => setShowThemeStudio(false)}
         />
       )}
 
