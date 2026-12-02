@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   ensureLatexPackages,
   parseFiguresInSource,
+  parseThemeConfig,
   updateIncludegraphicsWidthAtLine,
+  type WathiqaThemeConfig,
 } from "../packages/transpilers/index.ts";
 import {
   type DirEntryItem,
@@ -43,7 +45,15 @@ import {
 } from "./diagnosticsClient.ts";
 import { ImageToolPanel } from "./panels/ImageToolPanel.tsx";
 import { TableEditorPanel } from "./panels/TableEditorPanel.tsx";
-import { ThemeStudioPanel } from "./panels/ThemeStudioPanel.tsx";
+import {
+  type AppliedThemePayload,
+  ThemeStudioPanel,
+} from "./panels/ThemeStudioPanel.tsx";
+import {
+  buildVisualThemeCssVars,
+  loadProjectTheme,
+  saveProjectTheme,
+} from "./themeClient.ts";
 import {
   formatUiMessage,
   getUiDirection,
@@ -57,7 +67,7 @@ const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 \\documentclass[12pt,a4paper]{article}
 
 \\usepackage{amsmath}
-\\usepackage[margin=2.5cm]{geometry}
+% Marges, polices et charte pilotables directement depuis l'onglet Thème
 
 \\title{Nouveau document Wathiqa}
 \\author{}
@@ -79,6 +89,7 @@ export function App() {
   const cursorLineRef = useRef<number>(1);
   const cursorColRef = useRef<number>(1);
   const skipNextLiveDebounceRef = useRef<boolean>(true);
+  const activeDocPathRef = useRef<string>("");
 
   const [docSessionId, setDocSessionId] = useState<number>(1);
   const [doc, setDoc] = useState<TexDocument>({
@@ -110,7 +121,14 @@ export function App() {
   const [showSaveAs, setShowSaveAs] = useState<boolean>(false);
   const [showImageTool, setShowImageTool] = useState<boolean>(false);
   const [showTableEditor, setShowTableEditor] = useState<boolean>(false);
-  const [showThemeStudio, setShowThemeStudio] = useState<boolean>(false);
+  const [sidebarTab, setSidebarTab] = useState<"files" | "theme">("files");
+  const [activeThemeConfig, setActiveThemeConfig] =
+    useState<WathiqaThemeConfig | null>(null);
+  const [ephemeralTheme, setEphemeralTheme] = useState<{
+    config: WathiqaThemeConfig;
+    themeJson: string;
+    themeTex: string;
+  } | null>(null);
   const [droppedImages, setDroppedImages] = useState<string[]>([]);
   const [isDraggingFiles, setIsDraggingFiles] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>(
@@ -131,6 +149,12 @@ export function App() {
 
   cursorLineRef.current = cursor.line;
   cursorColRef.current = cursor.column;
+  activeDocPathRef.current = doc.path;
+
+  const visualThemeStyle = useMemo(
+    () => buildVisualThemeCssVars(activeThemeConfig) as CSSProperties,
+    [activeThemeConfig],
+  );
 
   const isDirty = useMemo(
     () => doc.path === "" || doc.content !== savedContent,
@@ -177,7 +201,11 @@ export function App() {
   const runCompilation = useCallback(
     async (
       mode: CompileMode,
-      overrideDoc?: { path: string; content: string },
+      overrideDoc?: {
+        path: string;
+        content: string;
+        ephemeralThemeTex?: string | null;
+      },
     ) => {
       if (!isTauriRuntime()) {
         if (mode === "full") {
@@ -188,6 +216,10 @@ export function App() {
       const reqSeq = ++compileReqSeqRef.current;
       const targetPath = overrideDoc ? overrideDoc.path : doc.path;
       const targetContent = overrideDoc ? overrideDoc.content : doc.content;
+      const effectiveEphemeralThemeTex =
+        overrideDoc && "ephemeralThemeTex" in overrideDoc
+          ? (overrideDoc.ephemeralThemeTex ?? null)
+          : (ephemeralTheme?.themeTex ?? null);
       const effectiveEngine =
         engineChoice === "auto"
           ? previewDetectedEngine(targetContent)
@@ -208,6 +240,7 @@ export function App() {
           engineChoice,
           mode,
           cursorLine: cursorLineRef.current,
+          ephemeralThemeTex: effectiveEphemeralThemeTex,
         });
 
         if (reqSeq !== compileReqSeqRef.current || res.status === "cancelled") {
@@ -235,7 +268,7 @@ export function App() {
         }
       }
     },
-    [doc.content, doc.path, engineChoice],
+    [doc.content, doc.path, engineChoice, ephemeralTheme?.themeTex],
   );
 
   useEffect(() => {
@@ -258,6 +291,9 @@ export function App() {
     try {
       const loaded = await openTexDocument(filePath);
       skipNextLiveDebounceRef.current = true;
+      activeDocPathRef.current = loaded.path;
+      setEphemeralTheme(null);
+      setActiveThemeConfig(null);
       setDoc(loaded);
       setSavedContent(loaded.content);
       setDocSessionId((n) => n + 1);
@@ -268,6 +304,25 @@ export function App() {
           ? `Ouvert en lecture seule (corpus protégé) : ${loaded.fileName}`
           : `Ouvert : ${loaded.fileName} (${loaded.lineEnding})`,
       );
+      if (isTauriRuntime() && loaded.path) {
+        void loadProjectTheme(loaded.path)
+          .then((projTheme) => {
+            if (
+              activeDocPathRef.current === loaded.path &&
+              projTheme?.themeJson &&
+              projTheme.themeJson.trim().length > 0
+            ) {
+              try {
+                setActiveThemeConfig(parseThemeConfig(projTheme.themeJson));
+              } catch {
+                // Thème JSON invalide ignoré pour l'aperçu CSS initial
+              }
+            }
+          })
+          .catch(() => {
+            // Aucun thème projet enregistré
+          });
+      }
     } catch (err) {
       setErrorMsg(String(err));
     }
@@ -328,25 +383,65 @@ export function App() {
         });
         const fileName =
           res.path.replace(/\\/g, "/").split("/").pop() ?? doc.fileName;
+        let persistedEphemeral = false;
+        let themeNotice: string | null = null;
+        if (ephemeralTheme && isTauriRuntime()) {
+          try {
+            await saveProjectTheme({
+              projectTexPath: res.path,
+              themeJson: ephemeralTheme.themeJson,
+              themeTex: ephemeralTheme.themeTex,
+              forceOverwrite: false,
+            });
+            persistedEphemeral = true;
+            setEphemeralTheme(null);
+          } catch (themeErr) {
+            themeNotice = String(themeErr);
+          }
+        }
         setDoc((prev) => ({
           ...prev,
           path: res.path,
           fileName,
           sha256: res.sha256,
           isReadonlyCorpus: false,
+          ...(persistedEphemeral
+            ? {
+                hasWathiqaDir: true,
+                wathiqaDir: `${parentDirectoryOf(res.path)}/.wathiqa`,
+              }
+            : {}),
         }));
         setSavedContent(doc.content);
         setShowSaveAs(false);
         setStatusMsg(
-          `Enregistré (${res.bytesWritten} octets · ${res.lineEnding}) — compilation complète…`,
+          themeNotice
+            ? `Enregistré (${res.bytesWritten} octets) — thème non écrit : ${themeNotice}`
+            : persistedEphemeral
+              ? `Enregistré avec wathiqa-theme.tex (${res.bytesWritten} octets · ${res.lineEnding}) — compilation complète…`
+              : `Enregistré (${res.bytesWritten} octets · ${res.lineEnding}) — compilation complète…`,
         );
         await refreshDir(parentDirectoryOf(res.path));
-        await runCompilation("full", { path: res.path, content: doc.content });
+        await runCompilation("full", {
+          path: res.path,
+          content: doc.content,
+          ephemeralThemeTex: persistedEphemeral
+            ? null
+            : (ephemeralTheme?.themeTex ?? null),
+        });
       } catch (err) {
         setErrorMsg(String(err));
       }
     },
-    [doc.content, doc.fileName, doc.hasBom, doc.lineEnding, refreshDir, runCompilation],
+    [
+      doc.content,
+      doc.fileName,
+      doc.hasBom,
+      doc.lineEnding,
+      ephemeralTheme,
+      refreshDir,
+      runCompilation,
+    ],
   );
 
   const handleSave = useCallback(async () => {
@@ -498,29 +593,54 @@ export function App() {
   );
 
   const handleAppliedTheme = useCallback(
-    (nextDocContent: string, summaryMsg: string) => {
-      setShowThemeStudio(false);
-      skipNextLiveDebounceRef.current = true;
+    (payload: AppliedThemePayload) => {
+      const nextEph = payload.persistedToDisk ? null : payload.themeTex;
+      const prevEph = ephemeralTheme?.themeTex ?? null;
+      if (payload.nextDocContent !== doc.content || nextEph !== prevEph) {
+        skipNextLiveDebounceRef.current = true;
+      }
+      setActiveThemeConfig(payload.config);
+      if (payload.persistedToDisk) {
+        setEphemeralTheme(null);
+      } else {
+        setEphemeralTheme({
+          config: payload.config,
+          themeJson: payload.themeJson,
+          themeTex: payload.themeTex,
+        });
+      }
       setDoc((prev) => ({
         ...prev,
-        content: nextDocContent,
-        hasWathiqaDir: true,
-        wathiqaDir: prev.path
-          ? `${parentDirectoryOf(prev.path)}/.wathiqa`
-          : prev.wathiqaDir,
+        content: payload.nextDocContent,
+        ...(payload.persistedToDisk
+          ? {
+              hasWathiqaDir: true,
+              wathiqaDir: prev.path
+                ? `${parentDirectoryOf(prev.path)}/.wathiqa`
+                : prev.wathiqaDir,
+            }
+          : {}),
       }));
-      setStatusMsg(summaryMsg);
-      if (doc.path) {
+      setStatusMsg(payload.summaryMsg);
+      if (payload.persistedToDisk && doc.path) {
         void refreshDir(parentDirectoryOf(doc.path));
       }
-      void runCompilation("full", { path: doc.path, content: nextDocContent });
+      void runCompilation("full", {
+        path: doc.path,
+        content: payload.nextDocContent,
+        ephemeralThemeTex: nextEph,
+      });
     },
-    [doc.path, refreshDir, runCompilation],
+    [doc.content, doc.path, ephemeralTheme?.themeTex, refreshDir, runCompilation],
   );
 
   const handleNewDocument = useCallback(() => {
     setErrorMsg(null);
-    skipNextLiveDebounceRef.current = true;
+    if (doc.content !== DEFAULT_TEMPLATE || ephemeralTheme !== null) {
+      skipNextLiveDebounceRef.current = true;
+    }
+    setEphemeralTheme(null);
+    setActiveThemeConfig(null);
     setDoc({
       path: "",
       fileName: "nouveau.tex",
@@ -668,8 +788,11 @@ export function App() {
 
           <button
             type="button"
-            className="wq-btn"
-            onClick={() => setShowThemeStudio(true)}
+            className={`wq-btn ${sidebarTab === "theme" ? "active" : ""}`}
+            aria-pressed={sidebarTab === "theme"}
+            onClick={() =>
+              setSidebarTab((prev) => (prev === "theme" ? "files" : "theme"))
+            }
             title={t.btnTheme}
           >
             {t.btnTheme}
@@ -811,68 +934,107 @@ export function App() {
         />
       )}
 
-      {showThemeStudio && (
-        <ThemeStudioPanel
-          projectTexPath={doc.path || null}
-          isReadonlyCorpus={doc.isReadonlyCorpus}
-          docContent={doc.content}
-          uiLang={uiLang}
-          onAppliedTheme={handleAppliedTheme}
-          onOpenRawThemeFile={(themeTexPath) => {
-            setShowThemeStudio(false);
-            void handleOpenFile(themeTexPath);
-          }}
-          onClose={() => setShowThemeStudio(false)}
-        />
-      )}
-
-      <main className="wq-workspace">
+      <main
+        className={`wq-workspace ${sidebarTab === "theme" ? "is-theme-open" : ""}`}
+      >
         <aside className="wq-sidebar" aria-label={t.sidebarTitle}>
-          <div className="wq-sidebar-header">
-            <span className="wq-sidebar-title">{t.sidebarTitle}</span>
-            {currentDir && (
-              <button
-                type="button"
-                className="wq-btn-inline"
-                onClick={() => void refreshDir(parentDirectoryOf(currentDir))}
-              >
-                {t.parentDir}
-              </button>
-            )}
+          <div className="wq-sidebar-tabs" role="tablist" aria-label={t.sidebarTitle}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sidebarTab === "files"}
+              className={`wq-sidebar-tab ${sidebarTab === "files" ? "active" : ""}`}
+              onClick={() => setSidebarTab("files")}
+            >
+              {t.sidebarTabFiles}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sidebarTab === "theme"}
+              className={`wq-sidebar-tab ${sidebarTab === "theme" ? "active" : ""}`}
+              onClick={() => setSidebarTab("theme")}
+            >
+              <span>{t.sidebarTabTheme}</span>
+              {activeThemeConfig && (
+                <span className="wq-theme-dot" aria-hidden="true" />
+              )}
+            </button>
           </div>
-          <div className="wq-current-dir" dir="ltr" title={currentDir}>
-            {currentDir || t.browserFallbackDir}
-          </div>
-          <ul className="wq-file-list">
-            {entries.map((item) => (
-              <li key={item.path}>
-                <button
-                  type="button"
-                  className={`wq-file-item ${doc.path === item.path ? "active" : ""}`}
-                  onClick={() => {
-                    if (item.isDir) {
-                      void refreshDir(item.path);
-                    } else if (item.isImage) {
-                      setDroppedImages([item.path]);
-                      setShowImageTool(true);
-                    } else {
-                      void handleOpenFile(item.path);
-                    }
-                  }}
-                >
-                  <span className="wq-item-kind">
-                    {item.isDir ? t.dirTag : item.isImage ? t.imgTag : ".tex"}
-                  </span>
-                  <span className="wq-item-name" dir="ltr">
-                    {item.name}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+
+          {sidebarTab === "files" ? (
+            <>
+              <div className="wq-sidebar-header">
+                <span className="wq-sidebar-title">{t.sidebarTitle}</span>
+                {currentDir && (
+                  <button
+                    type="button"
+                    className="wq-btn-inline"
+                    onClick={() => void refreshDir(parentDirectoryOf(currentDir))}
+                  >
+                    {t.parentDir}
+                  </button>
+                )}
+              </div>
+              <div className="wq-current-dir" dir="ltr" title={currentDir}>
+                {currentDir || t.browserFallbackDir}
+              </div>
+              <ul className="wq-file-list">
+                {entries.map((item) => (
+                  <li key={item.path}>
+                    <button
+                      type="button"
+                      className={`wq-file-item ${doc.path === item.path ? "active" : ""}`}
+                      onClick={() => {
+                        if (item.isDir) {
+                          void refreshDir(item.path);
+                        } else if (item.isImage) {
+                          setDroppedImages([item.path]);
+                          setShowImageTool(true);
+                        } else {
+                          void handleOpenFile(item.path);
+                        }
+                      }}
+                    >
+                      <span className="wq-item-kind">
+                        {item.isDir ? t.dirTag : item.isImage ? t.imgTag : ".tex"}
+                      </span>
+                      <span className="wq-item-name" dir="ltr">
+                        {item.name}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <ThemeStudioPanel
+              layout="docked"
+              projectTexPath={doc.path || null}
+              docSessionId={docSessionId}
+              isReadonlyCorpus={doc.isReadonlyCorpus}
+              docContent={doc.content}
+              uiLang={uiLang}
+              initialConfig={activeThemeConfig}
+              onPreviewConfigChange={setActiveThemeConfig}
+              onAppliedTheme={handleAppliedTheme}
+              onResetThemePreview={(restoredConfig) => {
+                setEphemeralTheme(null);
+                setActiveThemeConfig(restoredConfig);
+              }}
+              onOpenRawThemeFile={(themeTexPath) => {
+                setSidebarTab("files");
+                void handleOpenFile(themeTexPath);
+              }}
+            />
+          )}
         </aside>
 
-        <section className="wq-editor-pane" aria-label="CodeMirror 6">
+        <section
+          className="wq-editor-pane"
+          aria-label="CodeMirror 6"
+          style={visualThemeStyle}
+        >
           <CodeMirrorPane
             ref={editorRef}
             docSessionId={docSessionId}

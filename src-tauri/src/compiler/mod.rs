@@ -120,6 +120,10 @@ pub struct CompileRequest {
     /// Ligne courante du curseur (1-indexée), utilisée en mode `Live` sous LuaLaTeX/XeLaTeX.
     #[serde(default)]
     pub cursor_line: Option<usize>,
+    /// Contenu `wathiqa-theme.tex` éphémère pour brouillon non enregistré ou aperçu isolé `corpus/`.
+    /// Écrit uniquement dans le dossier temporaire de build (jamais dans `corpus/`).
+    #[serde(default)]
+    pub ephemeral_theme_tex: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -209,7 +213,9 @@ pub fn detect_tex_engine(source: &str) -> (TexEngine, EngineSource) {
         if conditional_depth == 0
             && (code.contains("\\usepackage{fontspec}")
                 || code.contains("\\usepackage{polyglossia}")
-                || code.contains("\\babelprovide"))
+                || code.contains("\\babelprovide")
+                || code.contains("\\input{wathiqa-theme")
+                || code.contains("\\input{./wathiqa-theme"))
         {
             return (TexEngine::LuaLatex, EngineSource::AutoFontspec);
         }
@@ -540,7 +546,12 @@ impl CompilerManager {
         engine_source: EngineSource,
         req: &CompileRequest,
     ) -> Result<CompileResult, CompilerError> {
-        let prep = prepare_workspace(req.path.as_deref(), &req.content, false)?;
+        let prep = prepare_workspace(
+            req.path.as_deref(),
+            &req.content,
+            false,
+            req.ephemeral_theme_tex.as_deref(),
+        )?;
         let cmd = build_latexmk_command(engine, &prep);
 
         let Some(out) = self.run_tracked_command(job_id, cancelled, cmd)? else {
@@ -578,10 +589,28 @@ impl CompilerManager {
         engine_source: EngineSource,
         req: &CompileRequest,
     ) -> Result<CompileResult, CompilerError> {
-        let prep = prepare_workspace(req.path.as_deref(), &req.content, false)?;
+        let prep = prepare_workspace(
+            req.path.as_deref(),
+            &req.content,
+            false,
+            req.ephemeral_theme_tex.as_deref(),
+        )?;
 
         if let Some(preamble) = extract_preamble(&req.content) {
-            let fmt_hash = &sha256_bytes(preamble.as_bytes())[..16];
+            let mut fmt_input = preamble.as_bytes().to_vec();
+            if preamble.contains("wathiqa-theme") {
+                if let Some(ref eph) = req.ephemeral_theme_tex {
+                    fmt_input.extend_from_slice(b"\n%WATHIQA-THEME\n");
+                    fmt_input.extend_from_slice(eph.as_bytes());
+                } else {
+                    let theme_disk = prep.cwd.join("wathiqa-theme.tex");
+                    if let Ok(bytes) = fs::read(&theme_disk) {
+                        fmt_input.extend_from_slice(b"\n%WATHIQA-THEME\n");
+                        fmt_input.extend_from_slice(&bytes);
+                    }
+                }
+            }
+            let fmt_hash = &sha256_bytes(&fmt_input)[..16];
             let fmt_jobname = format!("preamble_{fmt_hash}");
             let fmt_file = prep.cache_dir.join(format!("{fmt_jobname}.fmt"));
             let fmt_base = prep.cache_dir.join(&fmt_jobname);
@@ -674,7 +703,12 @@ impl CompilerManager {
             ),
         };
 
-        let prep = prepare_workspace(req.path.as_deref(), &effective_content, use_live_stem)?;
+        let prep = prepare_workspace(
+            req.path.as_deref(),
+            &effective_content,
+            use_live_stem,
+            req.ephemeral_theme_tex.as_deref(),
+        )?;
         let cmd = build_single_pass_engine_command(engine, &prep);
 
         let Some(out) = self.run_tracked_command(job_id, cancelled, cmd)? else {
@@ -797,6 +831,25 @@ struct PreparedWorkspace {
     staged_tex_path: PathBuf,
     stem: String,
     mirror_pdf_to: Option<PathBuf>,
+    extra_texinputs_dir: Option<PathBuf>,
+}
+
+fn sync_ephemeral_theme_in_dir(
+    target_dir: &Path,
+    ephemeral_theme_tex: Option<&str>,
+) -> Result<bool, CompilerError> {
+    let target = target_dir.join("wathiqa-theme.tex");
+    if let Some(theme_tex) = ephemeral_theme_tex.filter(|s| !s.trim().is_empty()) {
+        fs::write(&target, theme_tex.as_bytes()).map_err(|source| CompilerError::Io {
+            path: target.display().to_string(),
+            source,
+        })?;
+        return Ok(true);
+    }
+    if target.is_file() {
+        let _ = fs::remove_file(&target);
+    }
+    Ok(false)
 }
 
 fn sanitize_job_stem(raw_stem: &str) -> String {
@@ -822,6 +875,7 @@ fn prepare_workspace(
     source_path: Option<&str>,
     content: &str,
     live_suffix: bool,
+    ephemeral_theme_tex: Option<&str>,
 ) -> Result<PreparedWorkspace, CompilerError> {
     let cleaned_opt = source_path.map(str::trim).filter(|p| !p.is_empty());
 
@@ -860,6 +914,7 @@ fn prepare_workspace(
                 path: staged_tex_path.display().to_string(),
                 source,
             })?;
+            sync_ephemeral_theme_in_dir(&out_dir, ephemeral_theme_tex)?;
             return Ok(PreparedWorkspace {
                 cwd: out_dir.clone(),
                 cache_dir,
@@ -867,6 +922,7 @@ fn prepare_workspace(
                 staged_tex_path,
                 stem: safe_stem,
                 mirror_pdf_to: None,
+                extra_texinputs_dir: None,
             });
         }
 
@@ -882,6 +938,14 @@ fn prepare_workspace(
             path: staged_tex_path.display().to_string(),
             source,
         })?;
+        let extra_texinputs_dir = if !parent.join("wathiqa-theme.tex").is_file()
+            && sync_ephemeral_theme_in_dir(&out_dir, ephemeral_theme_tex)?
+        {
+            Some(out_dir.clone())
+        } else {
+            sync_ephemeral_theme_in_dir(&out_dir, None)?;
+            None
+        };
         let mirror_pdf_to = Some(parent.join(format!("{orig_stem}.pdf")));
         return Ok(PreparedWorkspace {
             cwd: parent,
@@ -890,6 +954,7 @@ fn prepare_workspace(
             staged_tex_path,
             stem: safe_stem,
             mirror_pdf_to,
+            extra_texinputs_dir,
         });
     }
 
@@ -911,6 +976,7 @@ fn prepare_workspace(
         path: staged_tex_path.display().to_string(),
         source,
     })?;
+    sync_ephemeral_theme_in_dir(&out_dir, ephemeral_theme_tex)?;
     Ok(PreparedWorkspace {
         cwd: out_dir.clone(),
         cache_dir,
@@ -918,13 +984,29 @@ fn prepare_workspace(
         staged_tex_path,
         stem,
         mirror_pdf_to: None,
+        extra_texinputs_dir: None,
     })
 }
 
-fn configure_tex_environment(cmd: &mut Command) {
+fn configure_tex_environment(cmd: &mut Command, extra_texinputs_dir: Option<&Path>) {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+
+    if let Some(dir) = extra_texinputs_dir {
+        let sep = if cfg!(windows) { ";" } else { ":" };
+        let new_texinputs = match std::env::var("TEXINPUTS") {
+            Ok(existing) if !existing.is_empty() => {
+                if existing.ends_with(sep) {
+                    format!(".{sep}{}{sep}{existing}", dir.display())
+                } else {
+                    format!(".{sep}{}{sep}{existing}{sep}", dir.display())
+                }
+            }
+            _ => format!(".{sep}{}{sep}", dir.display()),
+        };
+        cmd.env("TEXINPUTS", new_texinputs);
+    }
 
     if let Ok(home) = std::env::var("HOME") {
         let local_bin = Path::new(&home).join(".local/bin");
@@ -958,7 +1040,7 @@ fn build_latexmk_command(engine: TexEngine, prep: &PreparedWorkspace) -> Command
         .arg("-file-line-error")
         .arg(format!("-outdir={}", prep.out_dir.display()))
         .arg(&prep.staged_tex_path);
-    configure_tex_environment(&mut cmd);
+    configure_tex_environment(&mut cmd, prep.extra_texinputs_dir.as_deref());
     cmd
 }
 
@@ -973,7 +1055,7 @@ fn build_mylatexformat_ini_command(prep: &PreparedWorkspace, fmt_jobname: &str) 
         .arg("&pdflatex")
         .arg("mylatexformat.ltx")
         .arg(&prep.staged_tex_path);
-    configure_tex_environment(&mut cmd);
+    configure_tex_environment(&mut cmd, prep.extra_texinputs_dir.as_deref());
     cmd
 }
 
@@ -987,7 +1069,7 @@ fn build_pdflatex_fmt_command(prep: &PreparedWorkspace, fmt_base: &Path) -> Comm
         .arg("-file-line-error")
         .arg(format!("-output-directory={}", prep.out_dir.display()))
         .arg(&prep.staged_tex_path);
-    configure_tex_environment(&mut cmd);
+    configure_tex_environment(&mut cmd, prep.extra_texinputs_dir.as_deref());
     cmd
 }
 
@@ -1000,7 +1082,7 @@ fn build_single_pass_engine_command(engine: TexEngine, prep: &PreparedWorkspace)
         .arg("-file-line-error")
         .arg(format!("-output-directory={}", prep.out_dir.display()))
         .arg(&prep.staged_tex_path);
-    configure_tex_environment(&mut cmd);
+    configure_tex_environment(&mut cmd, prep.extra_texinputs_dir.as_deref());
     cmd
 }
 
@@ -1209,6 +1291,7 @@ mod tests {
                 engine_choice: EngineChoice::Auto,
                 mode: CompileMode::Live,
                 cursor_line: Some(30),
+                ephemeral_theme_tex: None,
             })
             .unwrap();
         assert_eq!(warm.status, CompileStatus::Success);
@@ -1233,6 +1316,7 @@ mod tests {
                 engine_choice: EngineChoice::Auto,
                 mode: CompileMode::Live,
                 cursor_line: Some(30),
+                ephemeral_theme_tex: None,
             })
             .unwrap();
         assert_eq!(fast_pdf.status, CompileStatus::Success);
@@ -1257,6 +1341,7 @@ mod tests {
                 engine_choice: EngineChoice::Auto,
                 mode: CompileMode::Live,
                 cursor_line: Some(38),
+                ephemeral_theme_tex: None,
             })
             .unwrap();
 
@@ -1267,6 +1352,7 @@ mod tests {
                 engine_choice: EngineChoice::Auto,
                 mode: CompileMode::Live,
                 cursor_line: Some(38),
+                ephemeral_theme_tex: None,
             })
             .unwrap();
         assert_eq!(
@@ -1307,6 +1393,7 @@ Lent
                 engine_choice: EngineChoice::PdfLatex,
                 mode: CompileMode::Full,
                 cursor_line: None,
+                ephemeral_theme_tex: None,
             })
             .unwrap()
         });
@@ -1322,6 +1409,7 @@ Lent
                 engine_choice: EngineChoice::PdfLatex,
                 mode: CompileMode::Full,
                 cursor_line: None,
+                ephemeral_theme_tex: None,
             })
             .unwrap();
 
@@ -1375,6 +1463,7 @@ Lent
                             engine_choice: EngineChoice::Auto,
                             mode: CompileMode::Full,
                             cursor_line: None,
+                            ephemeral_theme_tex: None,
                         })
                         .unwrap();
                     assert_eq!(
@@ -1403,6 +1492,7 @@ Lent
                 engine_choice: EngineChoice::XeLatex,
                 mode: CompileMode::Full,
                 cursor_line: None,
+                ephemeral_theme_tex: None,
             })
             .unwrap();
         assert_eq!(
@@ -1412,5 +1502,117 @@ Lent
             xe_res.log_excerpt
         );
         assert_eq!(xe_res.engine, TexEngine::XeLatex);
+    }
+
+    #[test]
+    fn detect_tex_engine_selects_lualatex_when_wathiqa_theme_is_included() {
+        let with_theme =
+            "\\documentclass{article}\n\\input{wathiqa-theme.tex}\n\\begin{document}\nTest\n\\end{document}\n";
+        assert_eq!(
+            detect_tex_engine(with_theme),
+            (TexEngine::LuaLatex, EngineSource::AutoFontspec)
+        );
+
+        let with_dot_slash =
+            "\\documentclass{article}\n\\input{./wathiqa-theme.tex}\n\\begin{document}\nTest\n\\end{document}\n";
+        assert_eq!(
+            detect_tex_engine(with_dot_slash),
+            (TexEngine::LuaLatex, EngineSource::AutoFontspec)
+        );
+
+        let explicit_magic =
+            "% !TEX program = pdflatex\n\\documentclass{article}\n\\input{wathiqa-theme.tex}\n\\begin{document}\nTest\n\\end{document}\n";
+        assert_eq!(
+            detect_tex_engine(explicit_magic),
+            (TexEngine::PdfLatex, EngineSource::MagicComment)
+        );
+
+        let commented_theme =
+            "\\documentclass{article}\n% \\input{wathiqa-theme.tex}\n\\begin{document}\nTest\n\\end{document}\n";
+        assert_eq!(
+            detect_tex_engine(commented_theme),
+            (TexEngine::PdfLatex, EngineSource::Default)
+        );
+    }
+
+    #[test]
+    fn compile_unsaved_draft_with_ephemeral_theme_tex_succeeds() {
+        let draft_tex = [
+            "\\documentclass[12pt,a4paper]{article}",
+            "\\input{wathiqa-theme.tex}",
+            "\\begin{document}",
+            "\\section{Test brouillon}",
+            "Brouillon stylé sans enregistrement.",
+            "\\end{document}",
+            "",
+        ]
+        .join("\n");
+
+        let eph_theme = [
+            "\\usepackage{fontspec}",
+            "\\setmainfont{FreeSerif}",
+            "\\usepackage[a4paper, margin=2.5cm]{geometry}",
+            "\\usepackage{xcolor}",
+            "\\definecolor{WathiqaPrimary}{HTML}{003A70}",
+            "\\AtBeginDocument{\\color{WathiqaPrimary}}",
+            "",
+        ]
+        .join("\n");
+
+        let res = CompilerManager::new()
+            .compile(CompileRequest {
+                path: None,
+                content: draft_tex,
+                engine_choice: EngineChoice::Auto,
+                mode: CompileMode::Full,
+                cursor_line: None,
+                ephemeral_theme_tex: Some(eph_theme),
+            })
+            .unwrap();
+
+        assert_eq!(
+            res.status,
+            CompileStatus::Success,
+            "échec brouillon + thème éphémère: {}",
+            res.log_excerpt
+        );
+        assert_eq!(res.engine, TexEngine::LuaLatex);
+        assert!(res.pdf_size_bytes.unwrap_or(0) > 1024);
+    }
+
+    #[test]
+    fn compile_corpus_with_ephemeral_theme_never_writes_into_corpus() {
+        let corpus_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("corpus");
+        let corpus_file = corpus_dir.join("02-article-scientifique-maths.tex");
+        let content = fs::read_to_string(&corpus_file).unwrap();
+        let eph_theme = "% ephemeral corpus test\n\\usepackage{xcolor}\n";
+
+        let prep = prepare_workspace(
+            Some(&corpus_file.display().to_string()),
+            &content,
+            false,
+            Some(eph_theme),
+        )
+        .unwrap();
+
+        let staged_theme = prep.out_dir.join("wathiqa-theme.tex");
+        assert!(staged_theme.is_file());
+        assert_eq!(fs::read_to_string(&staged_theme).unwrap(), eph_theme);
+        assert!(prep.out_dir.starts_with(std::env::temp_dir().join("wathiqa-live-build")));
+        assert!(!corpus_dir.join("wathiqa-theme.tex").exists());
+        assert!(!corpus_dir.join(".wathiqa").exists());
+
+        // Sans thème éphémère, le fichier temporaire précédent doit être nettoyé
+        let prep_clean = prepare_workspace(
+            Some(&corpus_file.display().to_string()),
+            &content,
+            false,
+            None,
+        )
+        .unwrap();
+        assert!(!prep_clean.out_dir.join("wathiqa-theme.tex").exists());
     }
 }

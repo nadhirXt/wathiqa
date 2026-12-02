@@ -8,8 +8,11 @@ import {
 import {
   QUICK_PALETTES,
   buildFontOptionsList,
+  buildVisualThemeCssVars,
+  canApplyThemeInWorkspace,
   canSaveThemeToDisk,
   detectDocumentKindFromSource,
+  prepareDocumentForTheme,
   resolveThemeStudioInitialState,
   suggestInitialPresetForSource,
   transitionThemeGuardMode,
@@ -103,5 +106,85 @@ describe("Client et machine à états Studio de Thèmes (T2.4 — S07 & S10)", (
     );
     assert.deepEqual(fonts, ["CustomFont", "Amiri", "FreeSerif", "FreeSans"]);
     assert.equal(QUICK_PALETTES.length, 4);
+  });
+
+  it("débloque l'application dans l'espace de travail sur brouillon et corpus tout en respectant S10", () => {
+    assert.equal(canApplyThemeInWorkspace("normal"), true);
+    assert.equal(canApplyThemeInWorkspace("revert_authorized"), true);
+    assert.equal(canApplyThemeInWorkspace("conflict_prompt"), false);
+    assert.equal(canApplyThemeInWorkspace("keep_manual_raw"), false);
+  });
+
+  it("prépare le document pour wathiqa-theme.tex sans Option clash geometry et en respectant CRLF et l'idempotence", () => {
+    const lfWithGeometry = [
+      "\\documentclass[12pt,a4paper]{article}",
+      "\\usepackage{amsmath}",
+      "\\usepackage[margin=2.5cm]{geometry}",
+      "\\begin{document}",
+      "Contenu \\usepackage{geometry} reste intact dans le corps.",
+      "\\end{document}",
+      "",
+    ].join("\n");
+
+    const preparedOnce = prepareDocumentForTheme(lfWithGeometry, {
+      injectInput: true,
+      documentKind: "article",
+    });
+    assert.ok(preparedOnce.includes("% [wathiqa-theme] \\usepackage[margin=2.5cm]{geometry}"));
+    assert.ok(preparedOnce.includes("\\input{wathiqa-theme.tex}\n\n\\begin{document}"));
+    assert.ok(preparedOnce.includes("Contenu \\usepackage{geometry} reste intact dans le corps."));
+    assert.equal(
+      prepareDocumentForTheme(preparedOnce, {
+        injectInput: true,
+        documentKind: "article",
+      }),
+      preparedOnce,
+    );
+
+    const untouched = prepareDocumentForTheme(lfWithGeometry, {
+      injectInput: false,
+      documentKind: "article",
+    });
+    assert.equal(untouched, lfWithGeometry);
+
+    const crlfDoc =
+      "\\documentclass{article}\r\n\\usepackage{geometry}\r\n\\begin{document}\r\nHi\r\n\\end{document}\r\n";
+    const preparedCrlf = prepareDocumentForTheme(crlfDoc, {
+      injectInput: true,
+      documentKind: "article",
+    });
+    assert.ok(preparedCrlf.includes("% [wathiqa-theme] \\usepackage{geometry}\r\n"));
+    assert.ok(preparedCrlf.includes("\\input{wathiqa-theme.tex}\r\n\r\n\\begin{document}"));
+
+    // En mode Beamer, on n'altère pas geometry dans le préambule
+    const beamerSrc = "\\documentclass{beamer}\n\\usepackage{geometry}\n\\begin{document}\nHi\n\\end{document}\n";
+    const preparedBeamer = prepareDocumentForTheme(beamerSrc, {
+      injectInput: true,
+      documentKind: "beamer",
+    });
+    assert.ok(preparedBeamer.includes("\n\\usepackage{geometry}\n"));
+    assert.ok(preparedBeamer.includes("\\input{wathiqa-theme.tex}"));
+  });
+
+  it("génère les variables CSS live pour le Mode Visuel (couleur, N&B, interligne et style des titres)", () => {
+    assert.deepEqual(buildVisualThemeCssVars(null), {});
+
+    const corp = createThemePreset("corporate");
+    const corpVars = buildVisualThemeCssVars(corp);
+    assert.equal(corpVars["--wq-doc-primary"], "#003A70");
+    assert.equal(corpVars["--wq-doc-accent"], "#D49B15");
+    assert.equal(corpVars["--wq-doc-line-height"], "1.95");
+    assert.equal(corpVars["--wq-doc-h1-border"], "2px solid #D49B15");
+
+    const bwVars = buildVisualThemeCssVars({
+      ...corp,
+      printMonochrome: true,
+      headingStyle: "minimal",
+      lineSpacing: "double",
+    });
+    assert.equal(bwVars["--wq-doc-primary"], "#111111");
+    assert.equal(bwVars["--wq-doc-accent"], "#444444");
+    assert.equal(bwVars["--wq-doc-line-height"], "2.25");
+    assert.equal(bwVars["--wq-doc-h1-border"], "none");
   });
 });

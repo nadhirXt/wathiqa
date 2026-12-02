@@ -1046,6 +1046,7 @@ mod tests {
                 engine_choice: EngineChoice::PdfLatex,
                 mode: CompileMode::Full,
                 cursor_line: None,
+                ephemeral_theme_tex: None,
             })
             .unwrap();
         assert_eq!(res1.status, CompileStatus::Error);
@@ -1065,6 +1066,7 @@ mod tests {
                 engine_choice: EngineChoice::PdfLatex,
                 mode: CompileMode::Full,
                 cursor_line: None,
+                ephemeral_theme_tex: None,
             })
             .unwrap();
         assert_eq!(res1_fixed.status, CompileStatus::Success);
@@ -1078,6 +1080,7 @@ mod tests {
                 engine_choice: EngineChoice::PdfLatex,
                 mode: CompileMode::Full,
                 cursor_line: None,
+                ephemeral_theme_tex: None,
             })
             .unwrap();
         let log2 = std::fs::read_to_string(res2.log_path.unwrap()).unwrap();
@@ -1095,6 +1098,7 @@ mod tests {
                 engine_choice: EngineChoice::PdfLatex,
                 mode: CompileMode::Full,
                 cursor_line: None,
+                ephemeral_theme_tex: None,
             })
             .unwrap();
         assert_eq!(res2_fixed.status, CompileStatus::Success);
@@ -1108,6 +1112,7 @@ mod tests {
                 engine_choice: EngineChoice::PdfLatex,
                 mode: CompileMode::Full,
                 cursor_line: None,
+                ephemeral_theme_tex: None,
             })
             .unwrap();
         let log3 = std::fs::read_to_string(res3.log_path.unwrap()).unwrap();
@@ -1124,6 +1129,7 @@ mod tests {
                 engine_choice: EngineChoice::PdfLatex,
                 mode: CompileMode::Full,
                 cursor_line: None,
+                ephemeral_theme_tex: None,
             })
             .unwrap();
         assert_eq!(res3_fixed.status, CompileStatus::Success);

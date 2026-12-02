@@ -69,6 +69,8 @@ export interface UiMessages {
   validate: string;
   saveAsLabel: string;
   sidebarTitle: string;
+  sidebarTabFiles: string;
+  sidebarTabTheme: string;
   parentDir: string;
   browserFallbackDir: string;
   dirTag: string;
@@ -125,6 +127,11 @@ export interface UiMessages {
   themeLockedNotice: string;
   themeOpenRawBtn: string;
   themeUnlockBtn: string;
+  themeDraftNotice: string;
+  themeCorpusPreviewNotice: string;
+  themeApplyPreviewBtn: string;
+  themeLiveBadge: string;
+  themeResetVisualBtn: string;
   tableModalTitle: string;
   tablePasteTitle: string;
   tableImportTextBtn: string;
@@ -167,6 +174,8 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     validate: "Valider",
     saveAsLabel: "Chemin de destination :",
     sidebarTitle: "Projet & Images",
+    sidebarTabFiles: "Fichiers",
+    sidebarTabTheme: "Thème",
     parentDir: "↑ Parent",
     browserFallbackDir: "Mode navigateur hors Tauri",
     dirTag: "[Dossier]",
@@ -227,6 +236,13 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
       "Mode code brut actif : wathiqa-theme.tex reste protégé et ne sera pas modifié par le Studio.",
     themeOpenRawBtn: "Ouvrir wathiqa-theme.tex dans l'éditeur",
     themeUnlockBtn: "Déverrouiller et régénérer",
+    themeDraftNotice:
+      "Brouillon non enregistré : le thème s'applique en direct dans l'éditeur et le PDF temporaire, puis sera enregistré automatiquement lors de « Enregistrer sous… ».",
+    themeCorpusPreviewNotice:
+      "Document protégé corpus/ : aperçu isolé dans /tmp sans aucune modification du dossier corpus/.",
+    themeApplyPreviewBtn: "Appliquer en aperçu live",
+    themeLiveBadge: "Live",
+    themeResetVisualBtn: "Réinitialiser",
     tableModalTitle: "Éditeur visuel de Tableaux",
     tablePasteTitle:
       "Collage rapide depuis Excel / LibreOffice Calc / Word / CSV (Ctrl+V)",
@@ -268,6 +284,8 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     validate: "Confirm",
     saveAsLabel: "Destination path:",
     sidebarTitle: "Project & Images",
+    sidebarTabFiles: "Files",
+    sidebarTabTheme: "Theme",
     parentDir: "↑ Up",
     browserFallbackDir: "Browser mode (outside Tauri)",
     dirTag: "[Dir]",
@@ -327,6 +345,13 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
       "Raw code mode active: wathiqa-theme.tex remains protected and untouched by the Studio.",
     themeOpenRawBtn: "Open wathiqa-theme.tex in editor",
     themeUnlockBtn: "Unlock and regenerate",
+    themeDraftNotice:
+      "Unsaved draft: theme applies live to the editor and temporary PDF preview, then saves automatically on Save As…",
+    themeCorpusPreviewNotice:
+      "Protected corpus/ document: isolated live preview in /tmp with zero writes inside corpus/.",
+    themeApplyPreviewBtn: "Apply live preview",
+    themeLiveBadge: "Live",
+    themeResetVisualBtn: "Reset",
     tableModalTitle: "Visual Table Editor",
     tablePasteTitle:
       "Quick paste from Excel / LibreOffice Calc / Word / CSV (Ctrl+V)",
@@ -368,6 +393,8 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     validate: "تأكيد",
     saveAsLabel: "مسار الحفظ:",
     sidebarTitle: "المشروع والصور",
+    sidebarTabFiles: "الملفات",
+    sidebarTabTheme: "المظهر",
     parentDir: "↑ للأعلى",
     browserFallbackDir: "وضع المتصفّح خارج Tauri",
     dirTag: "[مجلد]",
@@ -427,6 +454,13 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
       "وضع الشيفرة الخام نشط: يبقى الملف wathiqa-theme.tex محمياً دون تعديل.",
     themeOpenRawBtn: "فتح wathiqa-theme.tex في المحرّر",
     themeUnlockBtn: "فك القفل وإعادة التوليد",
+    themeDraftNotice:
+      "مسودّة غير محفوظة: يُطبَّق المظهر مباشرةً في المحرّر ومعاينة PDF المؤقتة، ويُحفظ تلقائياً عند «حفظ باسم…».",
+    themeCorpusPreviewNotice:
+      "مستند corpus/ محمي: معاينة معزولة في /tmp دون أي تعديل على مجلد corpus/.",
+    themeApplyPreviewBtn: "تطبيق المعاينة المباشرة",
+    themeLiveBadge: "مباشر",
+    themeResetVisualBtn: "إعادة تعيين",
     tableModalTitle: "محرّر الجداول المرئي",
     tablePasteTitle:
       "لصق سريع من Excel / LibreOffice Calc / Word / CSV (Ctrl+V)",

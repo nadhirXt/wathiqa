@@ -20,6 +20,22 @@ describe("Détection de moteur et libellés deux vitesses (T1.3 & T1.5)", () => 
       previewDetectedEngine("\\documentclass{report}\n\\ifXeTeX\n\\usepackage{fontspec}\n\\fi\n\\begin{document}"),
       "pdflatex",
     );
+    assert.equal(
+      previewDetectedEngine("\\documentclass{article}\n\\input{wathiqa-theme.tex}\n\\begin{document}"),
+      "lualatex",
+    );
+    assert.equal(
+      previewDetectedEngine("\\documentclass{article}\n\\input{./wathiqa-theme.tex}\n\\begin{document}"),
+      "lualatex",
+    );
+    assert.equal(
+      previewDetectedEngine("% !TEX program = pdflatex\n\\documentclass{article}\n\\input{wathiqa-theme.tex}\n\\begin{document}"),
+      "pdflatex",
+    );
+    assert.equal(
+      previewDetectedEngine("\\documentclass{article}\n% \\input{wathiqa-theme.tex}\n\\begin{document}"),
+      "pdflatex",
+    );
   });
 
   it("formate clairement le mode d'accélération affiché à l'utilisateur", () => {

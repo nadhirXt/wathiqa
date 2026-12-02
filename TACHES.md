@@ -66,6 +66,21 @@
 
 ---
 
+## Jalon 2.5 — Wathiqa Writer Pro (`v0.7` · Thème live, TeX Live/MiKTeX, Autocomplétion & Visuel Word)
+
+- [x] **T2.7 — Thème document live intégré dans l'espace de travail (panneau docké, brouillons & aperçu Visuel + PDF)**
+  - *Critère :* Panneau Thème intégré dans la barre latérale gauche (sans modale bloquante), applicable directement sur document enregistré, brouillon non enregistré (`/tmp`) ou aperçu isolé `corpus/` (zéro écriture dans `corpus/`), variables CSS du thème appliquées en direct au Mode Visuel, auto-détection `lualatex` quand `\input{wathiqa-theme.tex}` est présent, prévention du conflit `Option clash` sur `geometry`, et persistance automatique de `.wathiqa/theme.json` + `wathiqa-theme.tex` lors d'un « Enregistrer sous… ».
+- [ ] **T2.8 — Moteur universel TeX Live & MiKTeX + Indexeur de tous les packages locaux**
+  - *Critère :* Détection multi-OS TeX Live & MiKTeX (Linux/Windows/macOS) + chemin binaire personnalisable, repli natif multi-passes (`pdflatex`/`lualatex`/`xelatex` + `biber`/`bibtex`/`makeindex`) si `latexmk`/Perl est absent (MiKTeX), installation 1 clic des packages manquants (`tlmgr` / MiKTeX), case opt-in `-shell-escape` par projet (off par défaut) pour `minted`/`svg`/`gnuplot`, et indexation locale rapide des `.sty`/`.cls`.
+- [ ] **T2.9 — Autocomplétion & IntelliSense LaTeX (Mode Code `\` + hooks Mode Visuel `/` et `\`)**
+  - *Critère :* Complétion `@codemirror/autocomplete` dès `\` avec snippets et descriptions FR/EN/AR, fermeture auto `{}`/`$`/`\begin{...}...\end{...}`, complétion dynamique de tous les packages/classes locaux dans `\usepackage{}`/`\documentclass{}`, suggestions contextuelles `\ref{}`/`\cite{}` (`.bib`)/`\includegraphics{}`/`\newcommand`, et module partagé pour les menus `/` et `\` du Mode Visuel.
+- [ ] **T2.10 — Mode Visuel Word fluide (TipTap/ProseMirror) + 3 vues + Plan LaTeX auto-numéroté**
+  - *Critère :* Éditeur WYSIWYG TipTap/ProseMirror avec ruban Word fixe, 3 vues au choix (`Visuel pleine page Word` | `Visuel + PDF` | `Code + PDF`), panneau gauche à onglets (`Fichiers` · `Plan LaTeX` auto-numéroté `1.`/`1.1`/`Figures`/`Tableaux` · `Thème live`), édition directe dans la page (tableaux, images, maths KaTeX, menus `/` et `\`), et synchronisation bidirectionnelle préservant octet par octet les blocs non modifiés (`corpus/` 10x vert) avec cartes protégées pour macros/blocs complexes.
+
+**🎯 Critère de sortie Jalon 2.5 :** Thème live applicable immédiatement sur tout espace de travail, compilation TeX Live & MiKTeX + packages manquants vérifiés, autocomplétion active sur 100 % des packages locaux, et rédaction fluide façon Word sans perte sur les 20 fichiers de `corpus/`.
+
+---
+
 ## Jalon 3 — Wathiqa Diagrams (`v1.0` · Mois 9 à 14)
 
 - [ ] **T3.1 — Schéma `.wfig.json` & Transpileur TikZ pur + Dependency Resolver**

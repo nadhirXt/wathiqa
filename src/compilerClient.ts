@@ -22,6 +22,7 @@ export interface CompileRequest {
   engineChoice: EngineChoice;
   mode?: CompileMode;
   cursorLine?: number;
+  ephemeralThemeTex?: string | null;
 }
 
 export interface CompileResult {
@@ -101,7 +102,9 @@ export function previewDetectedEngine(source: string): TexEngine {
       conditionalDepth === 0 &&
       (clean.includes("\\usepackage{fontspec}") ||
         clean.includes("\\usepackage{polyglossia}") ||
-        clean.includes("\\babelprovide"))
+        clean.includes("\\babelprovide") ||
+        clean.includes("\\input{wathiqa-theme") ||
+        clean.includes("\\input{./wathiqa-theme"))
     ) {
       return "lualatex";
     }

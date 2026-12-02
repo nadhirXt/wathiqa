@@ -350,6 +350,7 @@ mod tests {
                 engine_choice: EngineChoice::PdfLatex,
                 mode: CompileMode::Full,
                 cursor_line: None,
+                ephemeral_theme_tex: None,
             })
             .unwrap();
         let synctex_path = compiled.synctex_path.expect("synctex.gz généré");
