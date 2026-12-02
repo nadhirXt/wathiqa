@@ -22,6 +22,11 @@ import type { QuickFix } from "../diagnosticsClient.ts";
 import { DiagnosticsPanel } from "../panels/DiagnosticsPanel.tsx";
 import { readCompiledPdfBytes } from "../fsClient.ts";
 import {
+  formatUiMessage,
+  UI_TRANSLATIONS,
+  type UiLang,
+} from "../i18n/translations.ts";
+import {
   clientClickToPdfPoint,
   computeCenteredPageScrollTop,
   pdfRectToCssBox,
@@ -150,6 +155,7 @@ function PdfPageCanvas({
   return (
     <div
       className="wq-pdf-page-slot"
+      dir="ltr"
       data-page-number={pageNumber}
       style={{ width: `${cssWidth}px`, height: `${cssHeight}px` }}
       title="Double-cliquez sur une ligne du PDF pour sauter au code LaTeX correspondant"
@@ -254,6 +260,7 @@ interface PdfPreviewPaneProps {
   isCompiling: boolean;
   compileResult: CompileResult | null;
   figures: DetectedFigureInSource[];
+  uiLang?: UiLang;
   onCompileFull: () => void;
   onBackwardSyncClick?: (page: number, xPt: number, yPt: number) => void;
   onJumpToLine: (line: number) => void;
@@ -267,6 +274,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
       isCompiling,
       compileResult,
       figures,
+      uiLang = "fr",
       onCompileFull,
       onBackwardSyncClick,
       onJumpToLine,
@@ -275,6 +283,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
     },
     ref,
   ) {
+    const t = UI_TRANSLATIONS[uiLang];
     const scrollerRef = useRef<HTMLDivElement | null>(null);
     const activeDocRef = useRef<PDFDocumentProxy | null>(null);
     const highlightTimerRef = useRef<number | null>(null);
@@ -547,11 +556,14 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
           <div className="wq-pdf-toolbar-group">
             <span className="wq-pdf-page-indicator">
               {pages.length > 0
-                ? `Page ${currentPage} / ${pages.length}`
-                : "Aucun PDF"}
+                ? formatUiMessage(t.pageOf, {
+                    current: currentPage,
+                    total: pages.length,
+                  })
+                : t.noPdf}
             </span>
             {isCompiling && (
-              <span className="wq-pdf-live-pill">Recompilation…</span>
+              <span className="wq-pdf-live-pill">{t.recompiling}</span>
             )}
             {!isCompiling && compileResult && (
               <span
@@ -560,7 +572,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
               >
                 {compileResult.status === "success"
                   ? `${formatAccelerationLabel(compileResult)} · ${(compileResult.durationMs / 1000).toFixed(2)} s`
-                  : "Erreur TeX"}
+                  : t.texError}
               </span>
             )}
             {!isCompiling &&
@@ -571,7 +583,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
                   onClick={onCompileFull}
                   title="Compiler toutes les sections du document (Ctrl+Entrée)"
                 >
-                  Document entier
+                  {t.fullDocument}
                 </button>
               )}
           </div>
@@ -611,7 +623,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
               disabled={pages.length === 0}
               title="Ajuster à la largeur du panneau"
             >
-              Largeur
+              {t.fitWidth}
             </button>
             {compileResult && (
               <button
@@ -620,8 +632,10 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
                 onClick={() => setShowLogDrawer((v) => !v)}
               >
                 {compileResult.diagnostics.length > 0
-                  ? `Diagnostics (${compileResult.diagnostics.length})`
-                  : "Journal"}
+                  ? formatUiMessage(t.diagnosticsBtn, {
+                      count: compileResult.diagnostics.length,
+                    })
+                  : t.logBtn}
               </button>
             )}
           </div>
@@ -629,13 +643,16 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
 
         {loadError && (
           <div className="wq-banner-error" role="alert">
-            <span>Erreur de lecture PDF : {loadError}</span>
+            <span>
+              {t.pdfReadErrorPrefix}
+              {loadError}
+            </span>
           </div>
         )}
 
         {figures.length > 0 && pages.length > 0 && (
-          <div className="wq-pdf-figbar" aria-label="Calibrage visuel des figures">
-            <span className="wq-figbar-label">Figures :</span>
+          <div className="wq-pdf-figbar" aria-label={t.figuresLabel}>
+            <span className="wq-figbar-label">{t.figuresLabel}</span>
             {figures.slice(0, 6).map((fig) => {
               const isSelected = selectedFigIdx === fig.index;
               const shownPct =
@@ -707,6 +724,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
 
         <div
           ref={scrollerRef}
+          dir="ltr"
           className="wq-pdf-scroller"
           onScroll={handleScroll}
           onWheel={(e) => {
@@ -754,12 +772,10 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
             })}
             </div>
           ) : (
-            <div className="wq-preview-placeholder">
-              <h2>{isCompiling ? "Compilation en cours…" : "Aperçu PDF"}</h2>
+            <div className="wq-preview-placeholder" dir={uiLang === "ar" ? "rtl" : "ltr"}>
+              <h2>{isCompiling ? t.compilingHeading : t.previewHeading}</h2>
               <p>
-                {isCompiling
-                  ? "Génération du document par TeX Live…"
-                  : "Appuyez sur Compiler tout (Ctrl+Entrée) ou tapez pour afficher votre PDF."}
+                {isCompiling ? t.compilingBody : t.previewEmptyBody}
               </p>
             </div>
           )}
@@ -770,6 +786,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
             diagnostics={compileResult.diagnostics}
             rawLogExcerpt={compileResult.logExcerpt}
             engineName={compileResult.engine}
+            uiLang={uiLang}
             onJumpToLine={onJumpToLine}
             onApplyFix={onApplyDiagnosticFix}
             onClose={() => setShowLogDrawer(false)}

@@ -290,7 +290,7 @@ body,
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .wq-figbar-pct code {
@@ -410,7 +410,7 @@ body,
   display: flex;
   flex-direction: column;
   background: var(--bg-panel);
-  border-right: 1px solid var(--border-subtle);
+  border-inline-end: 1px solid var(--border-subtle);
   min-height: 0;
 }
 
@@ -456,7 +456,7 @@ body,
   background: transparent;
   color: var(--text-light);
   font-size: 12.5px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -466,7 +466,7 @@ body,
 
 .wq-file-item.active {
   background: rgba(15, 82, 186, 0.35);
-  border-left: 2px solid var(--brand-gold);
+  border-inline-start: 2px solid var(--brand-gold);
 }
 
 .wq-item-kind {
@@ -487,7 +487,7 @@ body,
   min-width: 0;
   min-height: 0;
   background: var(--bg-editor);
-  border-right: 1px solid var(--border-light);
+  border-inline-end: 1px solid var(--border-light);
   color: var(--text-editor);
 }
 
@@ -767,13 +767,13 @@ body,
 .wq-diag-card {
   background: #1e293b;
   border: 1px solid #334155;
-  border-left: 4px solid #ef4444;
+  border-inline-start: 4px solid #ef4444;
   border-radius: 5px;
   padding: 8px 10px;
 }
 
 .wq-diag-card.is-warn {
-  border-left-color: #f59e0b;
+  border-inline-start-color: #f59e0b;
 }
 
 .wq-diag-card-top {
@@ -1402,7 +1402,7 @@ body,
 .wq-theme-controls {
   padding: 14px 16px;
   overflow-y: auto;
-  border-right: 1px solid var(--border-subtle);
+  border-inline-end: 1px solid var(--border-subtle);
 }
 
 .wq-theme-fieldset {
@@ -1456,7 +1456,7 @@ body,
   border: 1px solid #334155;
   border-radius: 6px;
   color: var(--text-light);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -1923,4 +1923,29 @@ body,
 
 .wq-table-cell input.is-italic {
   font-style: italic;
+}
+
+/* Sélecteur de langue FR / EN / عربي et support UI RTL (T2.6) */
+.wq-ui-lang-switch {
+  display: inline-flex;
+  background: #0b1220;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.wq-shell[dir="rtl"],
+.wq-img-modal-backdrop[dir="rtl"],
+.wq-diag-drawer[dir="rtl"] {
+  font-family: "Noto Sans Arabic", "Amiri", "DejaVu Sans", system-ui, sans-serif;
+}
+
+/* Garder les extraits de code source et journaux bruts lisibles de gauche à droite en mode RTL */
+.wq-shell[dir="rtl"] pre,
+.wq-img-modal-backdrop[dir="rtl"] pre,
+.wq-diag-drawer[dir="rtl"] .wq-diag-raw-log,
+.wq-diag-drawer[dir="rtl"] .wq-diag-install-box code {
+  direction: ltr;
+  text-align: left;
 }

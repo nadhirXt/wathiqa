@@ -1,5 +1,5 @@
 export type DiagnosticSeverity = "error" | "warning";
-export type DiagnosticUiLang = "fr" | "en";
+export type DiagnosticUiLang = "fr" | "en" | "ar";
 
 export type QuickFix =
   | {
@@ -7,6 +7,7 @@ export type QuickFix =
       package: string;
       label_fr: string;
       label_en: string;
+      label_ar: string;
     }
   | {
       kind: "replace_on_line";
@@ -15,6 +16,7 @@ export type QuickFix =
       replace: string;
       label_fr: string;
       label_en: string;
+      label_ar: string;
     }
   | {
       kind: "append_to_line";
@@ -22,6 +24,7 @@ export type QuickFix =
       suffix: string;
       label_fr: string;
       label_en: string;
+      label_ar: string;
     }
   | {
       kind: "insert_line_after";
@@ -29,12 +32,14 @@ export type QuickFix =
       text: string;
       label_fr: string;
       label_en: string;
+      label_ar: string;
     }
   | {
       kind: "set_magic_engine";
       engine: string;
       label_fr: string;
       label_en: string;
+      label_ar: string;
     }
   | {
       kind: "install_package_hint";
@@ -42,6 +47,7 @@ export type QuickFix =
       command: string;
       label_fr: string;
       label_en: string;
+      label_ar: string;
     };
 
 export interface LatexDiagnostic {
@@ -53,11 +59,36 @@ export interface LatexDiagnostic {
   explanationFr: string;
   titleEn: string;
   explanationEn: string;
+  titleAr: string;
+  explanationAr: string;
   fix: QuickFix | null;
 }
 
 export function getQuickFixLabel(fix: QuickFix, lang: DiagnosticUiLang): string {
+  if (lang === "ar") {
+    return fix.label_ar;
+  }
   return lang === "fr" ? fix.label_fr : fix.label_en;
+}
+
+export function getDiagnosticTitle(
+  diag: LatexDiagnostic,
+  lang: DiagnosticUiLang,
+): string {
+  if (lang === "ar") {
+    return diag.titleAr;
+  }
+  return lang === "fr" ? diag.titleFr : diag.titleEn;
+}
+
+export function getDiagnosticExplanation(
+  diag: LatexDiagnostic,
+  lang: DiagnosticUiLang,
+): string {
+  if (lang === "ar") {
+    return diag.explanationAr;
+  }
+  return lang === "fr" ? diag.explanationFr : diag.explanationEn;
 }
 
 /**

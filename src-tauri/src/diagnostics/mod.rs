@@ -1,6 +1,6 @@
-//! Débogueur humain LaTeX (`T1.7`) :
+//! Débogueur humain LaTeX (`T1.7` + traduction arabe `T2.6`) :
 //! - Dépliage des lignes coupées à 79 colonnes des vrais journaux `.log` de TeX Live.
-//! - Détection et traduction claire (FR / EN ; prêt pour AR au Jalon 2) des **22 erreurs et
+//! - Détection et traduction claire (FR / EN / AR) des **22 erreurs et
 //!   avertissements LaTeX les plus fréquents**.
 //! - Génération de correctifs chirurgicaux en 1 clic (`QuickFix`) et moteur d'application `apply_quick_fix`.
 
@@ -21,6 +21,7 @@ pub enum QuickFix {
         package: String,
         label_fr: String,
         label_en: String,
+        label_ar: String,
     },
     /// Remplace la première occurrence de `find` par `replace` sur `line` (1-indexée).
     ReplaceOnLine {
@@ -29,6 +30,7 @@ pub enum QuickFix {
         replace: String,
         label_fr: String,
         label_en: String,
+        label_ar: String,
     },
     /// Ajoute `suffix` à la fin de la ligne `line` (ex. fermer `}` ou `$`).
     AppendToLine {
@@ -36,6 +38,7 @@ pub enum QuickFix {
         suffix: String,
         label_fr: String,
         label_en: String,
+        label_ar: String,
     },
     /// Insère une nouvelle ligne après `line` (1-indexée ; `0` = tout début du fichier).
     InsertLineAfter {
@@ -43,12 +46,14 @@ pub enum QuickFix {
         text: String,
         label_fr: String,
         label_en: String,
+        label_ar: String,
     },
     /// Ajoute `% !TEX program = lualatex` en tête de document pour gérer Unicode / Arabe / fontspec.
     SetMagicEngine {
         engine: String,
         label_fr: String,
         label_en: String,
+        label_ar: String,
     },
     /// Commande système à copier pour installer un paquet TeX Live manquant.
     InstallPackageHint {
@@ -56,6 +61,7 @@ pub enum QuickFix {
         command: String,
         label_fr: String,
         label_en: String,
+        label_ar: String,
     },
 }
 
@@ -70,6 +76,8 @@ pub struct LatexDiagnostic {
     pub explanation_fr: String,
     pub title_en: String,
     pub explanation_en: String,
+    pub title_ar: String,
+    pub explanation_ar: String,
     pub fix: Option<QuickFix>,
 }
 
@@ -315,6 +323,8 @@ pub fn parse_latex_log(raw_log: &str, tex_source: &str) -> Vec<LatexDiagnostic> 
                     explanation_fr: "Un élément (formule longue, tableau ou image) dépasse la largeur du texte. Réduisez sa largeur (ex. width=0.9\\textwidth) ou coupez la formule.".to_string(),
                     title_en: "Content overflows right margin (Overfull \\hbox)".to_string(),
                     explanation_en: "An element (wide formula, table, or image) exceeds the text width. Reduce its width or break the expression across lines.".to_string(),
+                    title_ar: "تجاوز العرض المسموح في الهامش (Overfull \\hbox)".to_string(),
+                    explanation_ar: "يتجاوز عنصر (معادلة طويلة أو جدول أو صورة) عرض النص. قلّل عرضه مثل `width=0.9\\textwidth` أو قسّم المعادلة.".to_string(),
                     fix: None,
                 });
             }
@@ -364,6 +374,7 @@ fn classify_error(
                     package: pkg.to_string(),
                     label_fr: format!("Ajouter \\usepackage{{{pkg}}}"),
                     label_en: format!("Add \\usepackage{{{pkg}}}"),
+                    label_ar: format!("إضافة \\usepackage{{{pkg}}}"),
                 })
             }
             (Some(cmd), Some(ln)) if suggest_command_typo(cmd).is_some() => {
@@ -374,6 +385,7 @@ fn classify_error(
                     replace: format!("\\{suggested}"),
                     label_fr: format!("Corriger en \\{suggested}"),
                     label_en: format!("Replace with \\{suggested}"),
+                    label_ar: format!("تصحيح إلى \\{suggested}"),
                 })
             }
             _ => None,
@@ -382,6 +394,10 @@ fn classify_error(
             .as_deref()
             .map(|c| format!("`\\{c}`"))
             .unwrap_or_else(|| "cette commande".to_string());
+        let cmd_display_ar = bad_cmd
+            .as_deref()
+            .map(|c| format!("`\\{c}`"))
+            .unwrap_or_else(|| "هذا الأمر".to_string());
 
         return Some(LatexDiagnostic {
             code: "UNDEFINED_CONTROL_SEQUENCE".to_string(),
@@ -392,6 +408,8 @@ fn classify_error(
             explanation_fr: "Vérifiez l'orthographe de la commande ou chargez le paquet qui la définit dans le préambule.".to_string(),
             title_en: format!("Unknown LaTeX command: {cmd_display}"),
             explanation_en: "Check the spelling of the command or load the package that defines it in the preamble.".to_string(),
+            title_ar: format!("أمر LaTeX غير معروف: {cmd_display_ar}"),
+            explanation_ar: "تحقّق من تهجئة الأمر أو أضف الحزمة التي تعرّفه في ديباجة المستند.".to_string(),
             fix,
         });
     }
@@ -411,11 +429,14 @@ fn classify_error(
             explanation_fr: format!("Le fichier `{file_name}` n'est pas installé dans votre distribution TeX Live."),
             title_en: format!("Missing LaTeX package on system: {file_name}"),
             explanation_en: format!("The package file `{file_name}` is not installed in your TeX Live distribution."),
+            title_ar: format!("حزمة LaTeX مفقودة على النظام: {file_name}"),
+            explanation_ar: format!("الملف `{file_name}` غير مثبّت في توزيعة TeX Live على جهازك."),
             fix: Some(QuickFix::InstallPackageHint {
                 sty_name: file_name.to_string(),
                 command: cmd,
                 label_fr: "Copier la commande d'installation".to_string(),
                 label_en: "Copy install command".to_string(),
+                label_ar: "نسخ أمر التثبيت".to_string(),
             }),
         });
     }
@@ -437,6 +458,8 @@ fn classify_error(
             explanation_fr: "Vérifiez le chemin et l'extension du fichier image par rapport au dossier de votre document `.tex`.".to_string(),
             title_en: format!("Image file not found: {img}"),
             explanation_en: "Verify that the image file exists at this relative path from your `.tex` document.".to_string(),
+            title_ar: format!("ملف الصورة غير موجود: {img}"),
+            explanation_ar: "تحقّق من مسار ملف الصورة وامتداده بالنسبة لمجلد مستند `.tex`.".to_string(),
             fix: None,
         });
     }
@@ -451,6 +474,7 @@ fn classify_error(
             text: format!("\\end{{{opened}}}"),
             label_fr: format!("Insérer \\end{{{opened}}} avant cette ligne"),
             label_en: format!("Insert \\end{{{opened}}} before this line"),
+            label_ar: format!("إدراج \\end{{{opened}}} قبل هذا السطر"),
         });
         return Some(LatexDiagnostic {
             code: "MISMATCHED_ENVIRONMENT".to_string(),
@@ -461,6 +485,8 @@ fn classify_error(
             explanation_fr: format!("Vous avez ouvert `\\begin{{{opened}}}` sans son `\\end{{{opened}}}` correspondant."),
             title_en: format!("Unclosed environment `\\begin{{{opened}}}`"),
             explanation_en: format!("`\\begin{{{opened}}}` was opened without a matching `\\end{{{opened}}}`."),
+            title_ar: format!("بيئة `\\begin{{{opened}}}` غير مغلقة"),
+            explanation_ar: format!("تم فتح `\\begin{{{opened}}}` دون إغلاقها بالأمر المطابق `\\end{{{opened}}}`."),
             fix,
         });
     }
@@ -472,6 +498,7 @@ fn classify_error(
             package: pkg.to_string(),
             label_fr: format!("Ajouter \\usepackage{{{pkg}}}"),
             label_en: format!("Add \\usepackage{{{pkg}}}"),
+            label_ar: format!("إضافة \\usepackage{{{pkg}}}"),
         });
         return Some(LatexDiagnostic {
             code: "UNDEFINED_ENVIRONMENT".to_string(),
@@ -482,6 +509,8 @@ fn classify_error(
             explanation_fr: "Cet environnement nécessite un paquet dans le préambule ou contient une faute de frappe.".to_string(),
             title_en: format!("Undefined environment: `{env_name}`"),
             explanation_en: "This environment requires a package in your preamble or has a typo in its name.".to_string(),
+            title_ar: format!("بيئة غير معرّفة: `{env_name}`"),
+            explanation_ar: "تتطلّب هذه البيئة تحميل حزمة في الديباجة أو تحتوي على خطأ إملائي في اسمها.".to_string(),
             fix,
         });
     }
@@ -496,6 +525,7 @@ fn classify_error(
             suffix: "}".to_string(),
             label_fr: "Ajouter l'accolade fermante `}`".to_string(),
             label_en: "Append missing `}`".to_string(),
+            label_ar: "إضافة القوس المغلق `}`".to_string(),
         });
         return Some(LatexDiagnostic {
             code: "MISSING_CLOSE_BRACE".to_string(),
@@ -506,6 +536,8 @@ fn classify_error(
             explanation_fr: "Une commande ou un groupe ouvert par `{` n'a pas été refermé par `}`.".to_string(),
             title_en: "Missing closing brace `}`".to_string(),
             explanation_en: "A command argument or group opened with `{` was never closed with `}`.".to_string(),
+            title_ar: "قوس حاصرة مغلق `}` مفقود".to_string(),
+            explanation_ar: "تم فتح مجموعة أو معامل أمر بالقوس `{` دون إغلاقه بالقوس `}`.".to_string(),
             fix,
         });
     }
@@ -521,6 +553,8 @@ fn classify_error(
             explanation_fr: "Une commande attend un argument entouré d'accolades `{...}`.".to_string(),
             title_en: "Missing opening brace `{`".to_string(),
             explanation_en: "A command expects its argument wrapped in `{...}`.".to_string(),
+            title_ar: "قوس حاصرة مفتوح `{` مفقود".to_string(),
+            explanation_ar: "ينتظر هذا الأمر معاملاً محاطاً بأقواس `{...}`.".to_string(),
             fix: None,
         });
     }
@@ -537,6 +571,7 @@ fn classify_error(
                     replace: "".to_string(),
                     label_fr: "Supprimer une accolade `}` en trop".to_string(),
                     label_en: "Remove extra `}`".to_string(),
+                    label_ar: "حذف القوس `}` الزائد".to_string(),
                 })
             } else if text.chars().filter(|&c| c == '$').count() % 2 == 1 {
                 Some(QuickFix::AppendToLine {
@@ -544,6 +579,7 @@ fn classify_error(
                     suffix: "$".to_string(),
                     label_fr: "Fermer la formule avec `$`".to_string(),
                     label_en: "Close math mode with `$`".to_string(),
+                    label_ar: "إغلاق المعادلة برمز `$`".to_string(),
                 })
             } else {
                 None
@@ -558,6 +594,8 @@ fn classify_error(
             explanation_fr: "Il y a une accolade fermante `}` sans `{` correspondant, ou un `$` mathématique non refermé.".to_string(),
             title_en: "Extra closing brace `}` or forgotten `$`".to_string(),
             explanation_en: "There is an unmatched `}` or an unclosed inline math `$`.".to_string(),
+            title_ar: "قوس `}` زائد أو نسيان إغلاق `$`".to_string(),
+            explanation_ar: "يوجد قوس إغلاق `}` دون قوس فتح `{` مقابل، أو علامة رياضيات `$` غير مغلقة.".to_string(),
             fix,
         });
     }
@@ -572,6 +610,7 @@ fn classify_error(
                     suffix: "$".to_string(),
                     label_fr: "Fermer la formule avec `$` en fin de ligne".to_string(),
                     label_en: "Append closing `$` at end of line".to_string(),
+                    label_ar: "إغلاق الصيغة برمز `$` في نهاية السطر".to_string(),
                 })
             } else if dollar_count == 0 && text.contains('_') && !text.contains("\\_") {
                 Some(QuickFix::ReplaceOnLine {
@@ -580,6 +619,7 @@ fn classify_error(
                     replace: "\\_".to_string(),
                     label_fr: "Échapper `_` en `\\_` (texte hors maths)".to_string(),
                     label_en: "Escape `_` as `\\_` in text".to_string(),
+                    label_ar: "تهريب `_` إلى `\\_` في النص العادي".to_string(),
                 })
             } else {
                 None
@@ -594,6 +634,8 @@ fn classify_error(
             explanation_fr: "Les caractères `_`, `^` et commandes comme `\\alpha` ou `\\int` doivent être entre `$...$`, ou `_` doit être écrit `\\_` dans du texte.".to_string(),
             title_en: "Math symbol outside `$...$` (or unclosed `$`)".to_string(),
             explanation_en: "Characters like `_`, `^`, or math commands must be inside `$...$`, or escaped as `\\_` in normal text.".to_string(),
+            title_ar: "رمز رياضي خارج صيغة `$...$` (أو `$` غير مغلقة)".to_string(),
+            explanation_ar: "يجب وضع المحارف `_` و`^` والأوامر مثل `\\alpha` أو `\\int` داخل `$...$`، أو كتابة `\\_` في النص العادي.".to_string(),
             fix,
         });
     }
@@ -607,6 +649,7 @@ fn classify_error(
                 replace: "\\&".to_string(),
                 label_fr: "Échapper `&` en `\\&`".to_string(),
                 label_en: "Escape `&` as `\\&`".to_string(),
+                label_ar: "تهريب `&` إلى `\\&`".to_string(),
             })
         });
         return Some(LatexDiagnostic {
@@ -618,6 +661,8 @@ fn classify_error(
             explanation_fr: "En LaTeX, `&` sert à séparer les colonnes d'un tableau. Pour afficher l'esperluette, écrivez `\\&`.".to_string(),
             title_en: "Unescaped `&` in normal text".to_string(),
             explanation_en: "In LaTeX, `&` separates table columns. Write `\\&` to print an ampersand.".to_string(),
+            title_ar: "استخدام الرمز `&` في نص عادي".to_string(),
+            explanation_ar: "يُستخدم `&` في LaTeX للفصل بين أعمدة الجداول. لطباعة الرمز حرفياً اكتب `\\&`.".to_string(),
             fix,
         });
     }
@@ -633,6 +678,7 @@ fn classify_error(
                 replace: "\\#".to_string(),
                 label_fr: "Échapper `#` en `\\#`".to_string(),
                 label_en: "Escape `#` as `\\#`".to_string(),
+                label_ar: "تهريب `#` إلى `\\#`".to_string(),
             })
         });
         return Some(LatexDiagnostic {
@@ -644,6 +690,8 @@ fn classify_error(
             explanation_fr: "Pour afficher le symbole dièse `#` dans le document, écrivez `\\#`.".to_string(),
             title_en: "Unescaped `#` character".to_string(),
             explanation_en: "Write `\\#` to print a literal hash symbol in text.".to_string(),
+            title_ar: "رمز `#` غير مسبوق بشرطة مائلة".to_string(),
+            explanation_ar: "لطباعة علامة المربع `#` في المستند، اكتب `\\#`.".to_string(),
             fix,
         });
     }
@@ -659,6 +707,8 @@ fn classify_error(
             explanation_fr: "Cette ligne contient plus de séparateurs `&` que le nombre de colonnes déclaré dans `\\begin{tabular}{...}` (ou il manque `\\\\` à la ligne précédente).".to_string(),
             title_en: "Too many `&` columns in table row".to_string(),
             explanation_en: "This row has more `&` separators than declared in `\\begin{tabular}{...}`, or the previous row is missing `\\\\`.".to_string(),
+            title_ar: "عدد أعمدة `&` يتجاوز تعريف الجدول".to_string(),
+            explanation_ar: "يحتوي هذا الصف على فواصل `&` أكثر مما صُرّح به في `\\begin{tabular}{...}`، أو ينقص `\\\\` في نهاية الصف السابق.".to_string(),
             fix: None,
         });
     }
@@ -672,6 +722,7 @@ fn classify_error(
                 replace: "".to_string(),
                 label_fr: "Supprimer le `\\\\` superflu".to_string(),
                 label_en: "Remove invalid `\\\\`".to_string(),
+                label_ar: "حذف `\\\\` الزائد".to_string(),
             })
         });
         return Some(LatexDiagnostic {
@@ -683,6 +734,8 @@ fn classify_error(
             explanation_fr: "`\\\\` ne peut pas être utilisé hors d'un paragraphe. Utilisez `\\vspace{1em}` ou `\\medskip` pour espacer verticalement.".to_string(),
             title_en: "Invalid `\\\\` with no text line to break".to_string(),
             explanation_en: "`\\\\` cannot break an empty paragraph. Use `\\medskip` or `\\vspace{1em}` for vertical spacing.".to_string(),
+            title_ar: "فاصل السطر `\\\\` موضوع على سطر فارغ".to_string(),
+            explanation_ar: "لا يمكن استخدام `\\\\` خارج الفقرة. استخدم `\\medskip` أو `\\vspace{1em}` لإضافة مسافة عمودية.".to_string(),
             fix,
         });
     }
@@ -694,6 +747,7 @@ fn classify_error(
             text: "\\begin{document}".to_string(),
             label_fr: "Insérer \\begin{document}".to_string(),
             label_en: "Insert \\begin{document}".to_string(),
+            label_ar: "إدراج \\begin{document}".to_string(),
         });
         return Some(LatexDiagnostic {
             code: "MISSING_BEGIN_DOCUMENT".to_string(),
@@ -704,6 +758,8 @@ fn classify_error(
             explanation_fr: "Aucun texte imprimable ne peut apparaître dans le préambule avant `\\begin{document}`.".to_string(),
             title_en: "Text placed before `\\begin{document}`".to_string(),
             explanation_en: "Printable text cannot appear in the preamble before `\\begin{document}`.".to_string(),
+            title_ar: "نص مكتوب قبل `\\begin{document}`".to_string(),
+            explanation_ar: "لا يجوز وضع أي نص للطباعة في الديباجة قبل الأمر `\\begin{document}`.".to_string(),
             fix,
         });
     }
@@ -721,6 +777,8 @@ fn classify_error(
             explanation_fr: "Vérifiez que chaque `\\[` est bien fermé par `\\]` et chaque `\\(` par `\\)`.".to_string(),
             title_en: "Mismatched math delimiters (`\\[` / `\\]` or `$$`)".to_string(),
             explanation_en: "Ensure every `\\[` closes with `\\]` and every `\\(` closes with `\\)`.".to_string(),
+            title_ar: "محدّدات المعادلة غير متطابقة (`\\[` / `\\]` أو `$$`)".to_string(),
+            explanation_ar: "تأكّد من إغلاق كل `\\[` بـ `\\]` وكل `\\(` بـ `\\)`.".to_string(),
             fix: None,
         });
     }
@@ -735,7 +793,9 @@ fn classify_error(
             title_fr: "Double exposant ou double indice ambigu (ex. `x^2^3`)".to_string(),
             explanation_fr: "Entourez le groupe d'accolades pour lever l'ambiguïté : écrivez `x^{2^3}` ou `{x^2}^3`.".to_string(),
             title_en: "Ambiguous double superscript or subscript".to_string(),
-            explanation_en: "Use braces to disambiguate, e.g. `x^{2^3}` or `{x^2}^3`.".to_string(),
+            explanation_en: "Use braces to disambuate, e.g. `x^{2^3}` or `{x^2}^3`.".to_string(),
+            title_ar: "أسّ أو دليل مزدوج غامض (مثل `x^2^3`)".to_string(),
+            explanation_ar: "أحِط المجموعة بأقواس لرفع اللبس: اكتب مثلاً `x^{2^3}` أو `{x^2}^3`.".to_string(),
             fix: None,
         });
     }
@@ -751,6 +811,8 @@ fn classify_error(
             explanation_fr: "Les dimensions LaTeX exigent une unité explicite : `cm`, `mm`, `pt`, `em` ou `\\textwidth` (ex. `width=6cm`).".to_string(),
             title_en: "Missing or invalid length unit".to_string(),
             explanation_en: "LaTeX lengths require a unit such as `cm`, `mm`, `pt`, `em`, or `\\textwidth` (e.g. `width=6cm`).".to_string(),
+            title_ar: "وحدة قياس مفقودة أو غير صالحة".to_string(),
+            explanation_ar: "تتطلّب الأبعاد في LaTeX وحدة صريحة مثل `cm` أو `mm` أو `pt` أو `\\textwidth` (مثال: `width=6cm`).".to_string(),
             fix: None,
         });
     }
@@ -766,6 +828,8 @@ fn classify_error(
             explanation_fr: "Placez vos `\\item` à l'intérieur d'un environnement `\\begin{itemize}...\\end{itemize}` ou `\\begin{enumerate}...\\end{enumerate}`.".to_string(),
             title_en: "`\\item` used outside a list environment".to_string(),
             explanation_en: "Wrap `\\item` entries inside `\\begin{itemize}...\\end{itemize}` or `\\begin{enumerate}...\\end{enumerate}`.".to_string(),
+            title_ar: "استخدام `\\item` خارج بيئة قائمة".to_string(),
+            explanation_ar: "ضع عناصر `\\item` داخل `\\begin{itemize}...\\end{itemize}` أو `\\begin{enumerate}...\\end{enumerate}`.".to_string(),
             fix: None,
         });
     }
@@ -784,10 +848,13 @@ fn classify_error(
             explanation_fr: "Passez au moteur moderne `LuaLaTeX` pour prendre en charge nativement l'arabe et tous les caractères Unicode.".to_string(),
             title_en: "Unicode / Arabic character requires `LuaLaTeX`".to_string(),
             explanation_en: "Switch to `LuaLaTeX` for native UTF-8, OpenType fonts, and Arabic support.".to_string(),
+            title_ar: "محرف عربي أو يونيكود غير متوافق مع `pdflatex`".to_string(),
+            explanation_ar: "انتقل إلى المحرّك الحديث `LuaLaTeX` لدعم اللغة العربية وخطوط OpenType ويونيكود بشكل أصلي.".to_string(),
             fix: Some(QuickFix::SetMagicEngine {
                 engine: "lualatex".to_string(),
                 label_fr: "Passer le document sous LuaLaTeX".to_string(),
                 label_en: "Switch document to LuaLaTeX".to_string(),
+                label_ar: "تحويل المستند إلى LuaLaTeX".to_string(),
             }),
         });
     }
@@ -805,10 +872,13 @@ fn classify_error(
             explanation_fr: "`pdflatex` ne gère pas les polices système `fontspec`. Basculez le moteur sur `LuaLaTeX`.".to_string(),
             title_en: "`fontspec` requires `LuaLaTeX` or `XeLaTeX`".to_string(),
             explanation_en: "`pdflatex` cannot load system OpenType fonts with `fontspec`. Switch to `LuaLaTeX`.".to_string(),
+            title_ar: "حزمة `fontspec` تتطلّب `LuaLaTeX` أو `XeLaTeX`".to_string(),
+            explanation_ar: "لا يدعم `pdflatex` خطوط النظام عبر `fontspec`. بدّل المحرّك إلى `LuaLaTeX`.".to_string(),
             fix: Some(QuickFix::SetMagicEngine {
                 engine: "lualatex".to_string(),
                 label_fr: "Configurer `% !TEX program = lualatex`".to_string(),
                 label_en: "Set `% !TEX program = lualatex`".to_string(),
+                label_ar: "ضبط `% !TEX program = lualatex`".to_string(),
             }),
         });
     }
@@ -826,6 +896,8 @@ fn classify_error(
             explanation_fr: "Le nom de police demandé dans `\\setmainfont` ou `\\babelfont` n'est pas installé sur votre machine.".to_string(),
             title_en: "System font not found".to_string(),
             explanation_en: "The font family requested in `\\setmainfont` or `\\babelfont` is not installed on this computer.".to_string(),
+            title_ar: "تعذّر العثور على الخط المطلوب في النظام".to_string(),
+            explanation_ar: "عائلة الخط المحدّدة في `\\setmainfont` أو `\\babelfont` غير مثبّتة على جهازك.".to_string(),
             fix: None,
         });
     }
@@ -841,6 +913,8 @@ fn classify_error(
             explanation_fr: "Ce paquet est chargé deux fois avec des options différentes. Fusionnez les options dans un seul `\\usepackage[...]{...}` plus haut dans le préambule.".to_string(),
             title_en: "Package loaded twice with conflicting options".to_string(),
             explanation_en: "This package was already loaded earlier with different options. Merge options into the first `\\usepackage` call.".to_string(),
+            title_ar: "تعارض خيارات لحزمة مُحمّلة مسبقاً".to_string(),
+            explanation_ar: "تم تحميل هذه الحزمة مرتين بخيارات مختلفة. ادمج جميع الخيارات في أوّل استدعاء لـ `\\usepackage[...]{...}`.".to_string(),
             fix: None,
         });
     }
@@ -855,6 +929,8 @@ fn classify_error(
         explanation_fr: "Consultez la ligne indiquée pour vérifier la syntaxe de la commande ou de ses accolades.".to_string(),
         title_en: format!("LaTeX error: {err_msg}"),
         explanation_en: "Inspect the highlighted line to verify command syntax and braces.".to_string(),
+        title_ar: format!("خطأ LaTeX: {err_msg}"),
+        explanation_ar: "راجع السطر المشار إليه للتحقّق من صيغة الأمر وتوازن الأقواس.".to_string(),
         fix: None,
     })
 }
@@ -1085,5 +1161,169 @@ mod tests {
         let d_img = parse_latex_log(img_log, "");
         assert_eq!(d_img[0].code, "MISSING_IMAGE");
         assert_eq!(d_img[0].line, Some(8));
+    }
+
+    fn has_arabic_letters(s: &str) -> bool {
+        s.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
+    }
+
+    #[test]
+    fn all_22_diagnostic_rules_have_arabic_translations() {
+        let samples: Vec<(&str, &str, &str)> = vec![
+            (
+                "UNDEFINED_CONTROL_SEQUENCE",
+                "./job.tex:2: Undefined control sequence.\nl.2 \\toprule\n",
+                "\\documentclass{article}\n\\toprule\n",
+            ),
+            (
+                "MISSING_PACKAGE_FILE",
+                "! LaTeX Error: File `foo.sty' not found.\n",
+                "\\usepackage{foo}\n",
+            ),
+            (
+                "MISSING_IMAGE",
+                "! pdftex.def Error: File `photo.png' not found.\n",
+                "",
+            ),
+            (
+                "MISMATCHED_ENVIRONMENT",
+                "! LaTeX Error: \\begin{itemize} on input line 3 ended by \\end{document}.\n",
+                "",
+            ),
+            (
+                "UNDEFINED_ENVIRONMENT",
+                "! LaTeX Error: Environment tikzpicture undefined.\n",
+                "",
+            ),
+            (
+                "MISSING_CLOSE_BRACE",
+                "./job.tex:4: Missing } inserted.\n",
+                "",
+            ),
+            (
+                "MISSING_OPEN_BRACE",
+                "./job.tex:4: Missing { inserted.\n",
+                "",
+            ),
+            (
+                "EXTRA_CLOSE_BRACE",
+                "./job.tex:1: Too many }'s.\n",
+                "Bonjour}\n",
+            ),
+            (
+                "MISSING_MATH_DOLLAR",
+                "./job.tex:1: Missing $ inserted.\n",
+                "rapport_final\n",
+            ),
+            (
+                "MISPLACED_AMPERSAND",
+                "./job.tex:1: Misplaced alignment tab character &.\n",
+                "A & B\n",
+            ),
+            (
+                "UNESCAPED_HASH",
+                "./job.tex:1: You can't use 'macro parameter character #' in horizontal mode.\n",
+                "Code #1\n",
+            ),
+            (
+                "EXTRA_TABLE_COLUMN",
+                "./job.tex:5: Extra alignment tab has been changed to \\cr.\n",
+                "",
+            ),
+            (
+                "NO_LINE_TO_END",
+                "! LaTeX Error: There's no line here to end.\nl.1 \\\\\n",
+                "\\\\\n",
+            ),
+            (
+                "MISSING_BEGIN_DOCUMENT",
+                "! LaTeX Error: Missing \\begin{document}.\n",
+                "",
+            ),
+            (
+                "BAD_MATH_DELIMITER",
+                "! LaTeX Error: Bad math environment delimiter.\n",
+                "",
+            ),
+            (
+                "DOUBLE_SCRIPT",
+                "! Double superscript.\nl.2 $x^2^3$\n",
+                "",
+            ),
+            (
+                "ILLEGAL_UNIT",
+                "! Illegal unit of measure (pt inserted).\n",
+                "",
+            ),
+            (
+                "LONELY_ITEM",
+                "! LaTeX Error: Lonely \\item--perhaps a missing list environment.\n",
+                "",
+            ),
+            (
+                "UNICODE_NEEDS_LUALATEX",
+                "! Package inputenc Error: Unicode character م (U+0645)\n(inputenc) not set up for use with LaTeX.\n",
+                "",
+            ),
+            (
+                "FONTSPEC_NEEDS_LUALATEX",
+                "! Fatal fontspec error: \"cannot-use-pdftex\"\n",
+                "",
+            ),
+            (
+                "FONT_NOT_FOUND",
+                "! Font TU/Foo/m/n/10=Foo at 10pt not loadable: Metric (TFM) file not found.\n",
+                "",
+            ),
+            (
+                "OPTION_CLASH",
+                "! LaTeX Error: Option clash for package xcolor.\n",
+                "",
+            ),
+            (
+                "OVERFULL_HBOX",
+                "Overfull \\hbox (12.3pt too wide) in paragraph at lines 10--11\n",
+                "",
+            ),
+            (
+                "GENERIC_TEX_ERROR",
+                "! Unknown internal breakdown.\n",
+                "",
+            ),
+        ];
+
+        for (expected_code, log, src) in samples {
+            let diags = parse_latex_log(log, src);
+            assert!(
+                !diags.is_empty(),
+                "Diagnostic manquant pour règle {expected_code}"
+            );
+            let d = &diags[0];
+            assert_eq!(d.code, expected_code);
+            assert!(
+                !d.title_ar.trim().is_empty() && has_arabic_letters(&d.title_ar),
+                "title_ar invalide pour {expected_code}: {}",
+                d.title_ar
+            );
+            assert!(
+                !d.explanation_ar.trim().is_empty() && has_arabic_letters(&d.explanation_ar),
+                "explanation_ar invalide pour {expected_code}: {}",
+                d.explanation_ar
+            );
+            if let Some(ref fix) = d.fix {
+                let lbl_ar = match fix {
+                    QuickFix::AddPackage { label_ar, .. }
+                    | QuickFix::ReplaceOnLine { label_ar, .. }
+                    | QuickFix::AppendToLine { label_ar, .. }
+                    | QuickFix::InsertLineAfter { label_ar, .. }
+                    | QuickFix::SetMagicEngine { label_ar, .. }
+                    | QuickFix::InstallPackageHint { label_ar, .. } => label_ar,
+                };
+                assert!(
+                    !lbl_ar.trim().is_empty() && has_arabic_letters(lbl_ar),
+                    "label_ar invalide pour {expected_code}: {lbl_ar}"
+                );
+            }
+        }
     }
 }

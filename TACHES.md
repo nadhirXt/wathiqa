@@ -59,7 +59,7 @@
   - *Critère :* Sélecteur de polices installées sur le système, sliders de marges, palettes de couleurs et dialogue de protection si `wathiqa-theme.tex` a été modifié à la main.
 - [x] **T2.5 — Transpileur & Éditeur visuel de Tableaux (`tabular` + `booktabs` + `multirow`)**
   - *Critère :* Grille interactive façon tableur, fusion de cellules, alignements et collage direct depuis Excel / LibreOffice / CSV / Word.
-- [ ] **T2.6 — Interface complète et débogueur traduits en Arabe (UI RTL)**
+- [x] **T2.6 — Interface complète et débogueur traduits en Arabe (UI RTL)**
   - *Critère :* Bascule de langue de l'application `FR / EN / AR`, inversion propre des panneaux en mode RTL et traduction arabe des 20 diagnostics LaTeX.
 
 **🎯 Critère de sortie Jalon 2 :** Test d'aller-retour 10x octet par octet vert sur les 20 fichiers de `corpus/` ; validation des scénarios S06, S07, S08 et S10.

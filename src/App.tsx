@@ -44,6 +44,14 @@ import {
 import { ImageToolPanel } from "./panels/ImageToolPanel.tsx";
 import { TableEditorPanel } from "./panels/TableEditorPanel.tsx";
 import { ThemeStudioPanel } from "./panels/ThemeStudioPanel.tsx";
+import {
+  formatUiMessage,
+  getUiDirection,
+  loadSavedUiLang,
+  saveUiLang,
+  UI_TRANSLATIONS,
+  type UiLang,
+} from "./i18n/translations.ts";
 
 const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 \\documentclass[12pt,a4paper]{article}
@@ -92,6 +100,7 @@ export function App() {
   });
   const [engineChoice, setEngineChoice] = useState<EngineChoice>("auto");
   const [editorMode, setEditorMode] = useState<EditorMode>("code");
+  const [uiLang, setUiLang] = useState<UiLang>(() => loadSavedUiLang());
   const [livePreviewEnabled, setLivePreviewEnabled] = useState<boolean>(true);
   const [isCompiling, setIsCompiling] = useState<boolean>(false);
   const [lastCompile, setLastCompile] = useState<CompileResult | null>(null);
@@ -104,8 +113,21 @@ export function App() {
   const [showThemeStudio, setShowThemeStudio] = useState<boolean>(false);
   const [droppedImages, setDroppedImages] = useState<string[]>([]);
   const [isDraggingFiles, setIsDraggingFiles] = useState<boolean>(false);
-  const [statusMsg, setStatusMsg] = useState<string>("Prêt.");
+  const [statusMsg, setStatusMsg] = useState<string>(
+    () => UI_TRANSLATIONS[loadSavedUiLang()].readyStatus,
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const t = UI_TRANSLATIONS[uiLang];
+  const uiDir = getUiDirection(uiLang);
+
+  useEffect(() => {
+    saveUiLang(uiLang);
+    if (typeof document !== "undefined") {
+      document.documentElement.dir = uiDir;
+      document.documentElement.lang = uiLang;
+    }
+  }, [uiDir, uiLang]);
 
   cursorLineRef.current = cursor.line;
   cursorColRef.current = cursor.column;
@@ -544,31 +566,66 @@ export function App() {
   };
 
   return (
-    <div className={`wq-shell ${isDraggingFiles ? "is-dragging" : ""}`}>
+    <div
+      className={`wq-shell ${isDraggingFiles ? "is-dragging" : ""}`}
+      dir={uiDir}
+      lang={uiLang}
+    >
       <header className="wq-topbar">
         <div className="wq-brand">
           <span className="wq-brand-mark" aria-hidden="true" />
-          <strong>Wathiqa</strong>
-          <span className="wq-file-pill">
+          <strong>{t.brandName}</strong>
+          <span className="wq-file-pill" dir="ltr">
             {doc.fileName}
             {isDirty ? " *" : ""}
           </span>
           {doc.isReadonlyCorpus && (
             <span className="wq-badge wq-badge-warn">
-              LECTURE SEULE (corpus/)
+              {t.readonlyCorpusBadge}
             </span>
           )}
           {doc.hasWathiqaDir && (
-            <span className="wq-badge wq-badge-info">.wathiqa actif</span>
+            <span className="wq-badge wq-badge-info">{t.wathiqaActiveBadge}</span>
           )}
         </div>
 
         <div className="wq-actions">
           <div
+            className="wq-ui-lang-switch"
+            role="group"
+            aria-label="Langue interface FR / EN / AR"
+          >
+            <button
+              type="button"
+              className={`wq-mode-btn ${uiLang === "fr" ? "active" : ""}`}
+              aria-pressed={uiLang === "fr"}
+              onClick={() => setUiLang("fr")}
+            >
+              FR
+            </button>
+            <button
+              type="button"
+              className={`wq-mode-btn ${uiLang === "en" ? "active" : ""}`}
+              aria-pressed={uiLang === "en"}
+              onClick={() => setUiLang("en")}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={`wq-mode-btn ${uiLang === "ar" ? "active" : ""}`}
+              aria-pressed={uiLang === "ar"}
+              onClick={() => setUiLang("ar")}
+            >
+              عربي
+            </button>
+          </div>
+
+          <div
             className="wq-mode-switch"
             role="group"
-            aria-label="Mode d'édition Code ou Visuel"
-            title="Basculer entre Mode Code et Mode Visuel (Ctrl+Maj+M)"
+            aria-label={t.modeGroupTitle}
+            title={t.modeGroupTitle}
           >
             <button
               type="button"
@@ -576,7 +633,7 @@ export function App() {
               aria-pressed={editorMode === "code"}
               onClick={() => setEditorMode("code")}
             >
-              Code
+              {t.modeCode}
             </button>
             <button
               type="button"
@@ -584,7 +641,7 @@ export function App() {
               aria-pressed={editorMode === "visual"}
               onClick={() => setEditorMode("visual")}
             >
-              Visuel
+              {t.modeVisual}
             </button>
           </div>
 
@@ -595,36 +652,35 @@ export function App() {
               setDroppedImages([]);
               setShowImageTool(true);
             }}
-            title="Insérer une image ou 2 images côte à côte (ou glisser-déposer une image)"
+            title={t.btnImage}
           >
-            + Image
+            {t.btnImage}
           </button>
 
           <button
             type="button"
             className="wq-btn"
             onClick={() => setShowTableEditor(true)}
-            title="Créer un tableau booktabs / multirow ou coller depuis Excel / LibreOffice / CSV"
+            title={t.btnTable}
           >
-            + Tableau
+            {t.btnTable}
           </button>
 
           <button
             type="button"
             className="wq-btn"
             onClick={() => setShowThemeStudio(true)}
-            title="Configurer les polices, marges, couleurs et profil Impression N&B (Studio de Thèmes)"
+            title={t.btnTheme}
           >
-            Thème
+            {t.btnTheme}
           </button>
 
           <button
             type="button"
             className={`wq-btn ${livePreviewEnabled ? "wq-btn-live-on" : ""}`}
             onClick={() => setLivePreviewEnabled((v) => !v)}
-            title="Activer ou couper la recompilation automatique pendant la frappe"
           >
-            {livePreviewEnabled ? "Direct : ON" : "Direct : OFF"}
+            {livePreviewEnabled ? t.liveOn : t.liveOff}
           </button>
 
           <select
@@ -633,7 +689,9 @@ export function App() {
             value={engineChoice}
             onChange={(e) => setEngineChoice(e.target.value as EngineChoice)}
           >
-            <option value="auto">Auto ({autoEngine})</option>
+            <option value="auto">
+              {formatUiMessage(t.engineAuto, { engine: autoEngine })}
+            </option>
             <option value="pdflatex">pdfLaTeX</option>
             <option value="lualatex">LuaLaTeX</option>
             <option value="xelatex">XeLaTeX</option>
@@ -643,9 +701,8 @@ export function App() {
             type="button"
             className="wq-btn wq-btn-compile"
             onClick={() => void runCompilation("full")}
-            title="Compiler le document complet avec latexmk (Ctrl+Entrée)"
           >
-            Compiler tout
+            {t.btnCompileAll}
           </button>
 
           <button
@@ -653,9 +710,8 @@ export function App() {
             className="wq-btn"
             onClick={() => void handleForwardSyncLine()}
             disabled={!lastCompile?.synctexPath}
-            title="Centrer et surligner dans le PDF la ligne actuelle du curseur (F7 ou Ctrl+Maj+J)"
           >
-            Sync PDF (F7)
+            {t.btnSyncPdf}
           </button>
 
           {isCompiling && (
@@ -663,9 +719,8 @@ export function App() {
               type="button"
               className="wq-btn wq-btn-danger"
               onClick={() => void handleCancelCompile()}
-              title="Arrêter immédiatement le processus TeX en cours"
             >
-              Arrêter
+              {t.btnStop}
             </button>
           )}
 
@@ -673,31 +728,23 @@ export function App() {
             type="button"
             className="wq-btn"
             onClick={() => editorRef.current?.openSearch()}
-            title="Rechercher et remplacer dans le document (Ctrl+F)"
           >
-            Rechercher
+            {t.btnSearch}
           </button>
           <button type="button" className="wq-btn" onClick={handleNewDocument}>
-            Nouveau
+            {t.btnNew}
           </button>
           <button
             type="button"
             className="wq-btn wq-btn-primary"
             onClick={() => void handleSave()}
           >
-            {doc.isReadonlyCorpus || !doc.path
-              ? "Enregistrer sous…"
-              : "Enregistrer"}
+            {doc.isReadonlyCorpus || !doc.path ? t.btnSaveAs : t.btnSave}
           </button>
         </div>
       </header>
 
-      {isDraggingFiles && (
-        <div className="wq-drop-banner">
-          Déposez 1 image (figure simple), 2 images (côte à côte{" "}
-          <code>subcaption</code>) ou un fichier <code>.tex</code>
-        </div>
-      )}
+      {isDraggingFiles && <div className="wq-drop-banner">{t.dropBanner}</div>}
 
       {errorMsg && (
         <div className="wq-banner-error" role="alert">
@@ -707,7 +754,7 @@ export function App() {
             className="wq-btn-inline"
             onClick={() => setErrorMsg(null)}
           >
-            Fermer
+            {t.close}
           </button>
         </div>
       )}
@@ -722,23 +769,24 @@ export function App() {
             }
           }}
         >
-          <label htmlFor="saveas-input">Chemin de destination :</label>
+          <label htmlFor="saveas-input">{t.saveAsLabel}</label>
           <input
             id="saveas-input"
             type="text"
+            dir="ltr"
             value={saveAsPath}
             onChange={(e) => setSaveAsPath(e.target.value)}
             placeholder="/chemin/vers/mon-document.tex"
           />
           <button type="submit" className="wq-btn wq-btn-primary">
-            Valider
+            {t.validate}
           </button>
           <button
             type="button"
             className="wq-btn"
             onClick={() => setShowSaveAs(false)}
           >
-            Annuler
+            {t.cancel}
           </button>
         </form>
       )}
@@ -749,6 +797,7 @@ export function App() {
           isReadonlyCorpus={doc.isReadonlyCorpus}
           folderImages={folderImages}
           initialPaths={droppedImages}
+          uiLang={uiLang}
           onInsertFigure={handleInsertFigureFromTool}
           onClose={() => setShowImageTool(false)}
         />
@@ -756,6 +805,7 @@ export function App() {
 
       {showTableEditor && (
         <TableEditorPanel
+          uiLang={uiLang}
           onInsertTable={handleInsertTableFromEditor}
           onClose={() => setShowTableEditor(false)}
         />
@@ -766,6 +816,7 @@ export function App() {
           projectTexPath={doc.path || null}
           isReadonlyCorpus={doc.isReadonlyCorpus}
           docContent={doc.content}
+          uiLang={uiLang}
           onAppliedTheme={handleAppliedTheme}
           onOpenRawThemeFile={(themeTexPath) => {
             setShowThemeStudio(false);
@@ -776,22 +827,21 @@ export function App() {
       )}
 
       <main className="wq-workspace">
-        <aside className="wq-sidebar" aria-label="Explorateur de fichiers">
+        <aside className="wq-sidebar" aria-label={t.sidebarTitle}>
           <div className="wq-sidebar-header">
-            <span className="wq-sidebar-title">Projet &amp; Images</span>
+            <span className="wq-sidebar-title">{t.sidebarTitle}</span>
             {currentDir && (
               <button
                 type="button"
                 className="wq-btn-inline"
-                title="Dossier parent"
                 onClick={() => void refreshDir(parentDirectoryOf(currentDir))}
               >
-                ↑ Parent
+                {t.parentDir}
               </button>
             )}
           </div>
-          <div className="wq-current-dir" title={currentDir}>
-            {currentDir || "Mode navigateur hors Tauri"}
+          <div className="wq-current-dir" dir="ltr" title={currentDir}>
+            {currentDir || t.browserFallbackDir}
           </div>
           <ul className="wq-file-list">
             {entries.map((item) => (
@@ -811,21 +861,24 @@ export function App() {
                   }}
                 >
                   <span className="wq-item-kind">
-                    {item.isDir ? "[Dossier]" : item.isImage ? "[Img]" : ".tex"}
+                    {item.isDir ? t.dirTag : item.isImage ? t.imgTag : ".tex"}
                   </span>
-                  <span className="wq-item-name">{item.name}</span>
+                  <span className="wq-item-name" dir="ltr">
+                    {item.name}
+                  </span>
                 </button>
               </li>
             ))}
           </ul>
         </aside>
 
-        <section className="wq-editor-pane" aria-label="Éditeur LaTeX CodeMirror 6">
+        <section className="wq-editor-pane" aria-label="CodeMirror 6">
           <CodeMirrorPane
             ref={editorRef}
             docSessionId={docSessionId}
             value={doc.content}
             mode={editorMode}
+            uiLang={uiLang}
             onChange={(nextContent) =>
               setDoc((prev) => ({ ...prev, content: nextContent }))
             }
@@ -834,12 +887,13 @@ export function App() {
           />
         </section>
 
-        <section className="wq-preview-pane" aria-label="Compilation et Aperçu PDF">
+        <section className="wq-preview-pane" aria-label={t.previewHeading}>
           <PdfPreviewPane
             ref={pdfPreviewRef}
             isCompiling={isCompiling}
             compileResult={lastCompile}
             figures={detectedFigures}
+            uiLang={uiLang}
             onCompileFull={() => void runCompilation("full")}
             onBackwardSyncClick={(page, xPt, yPt) =>
               void handleBackwardSync(page, xPt, yPt)
@@ -858,13 +912,15 @@ export function App() {
         <span>{statusMsg}</span>
         <div className="wq-status-meta">
           <span className="wq-status-mode">
-            {editorMode === "visual" ? "Mode Visuel" : "Mode Code"}
+            {editorMode === "visual" ? t.statusVisualActive : t.statusVisualCode}
           </span>
-          <span>
+          <span dir="ltr">
             L{cursor.line}, Col {cursor.column} ({cursor.direction.toUpperCase()})
           </span>
-          <span>{lineCount} lignes</span>
-          <span>{doc.hasBom ? "UTF-8 avec BOM" : "UTF-8"}</span>
+          <span>
+            {lineCount} {t.linesUnit}
+          </span>
+          <span>{doc.hasBom ? t.utf8Bom : "UTF-8"}</span>
           <button
             type="button"
             className="wq-btn-inline"

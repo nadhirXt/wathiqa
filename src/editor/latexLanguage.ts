@@ -1,4 +1,4 @@
-import { EditorState, type Extension, RangeSetBuilder } from "@codemirror/state";
+import { type Extension, RangeSetBuilder } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -134,6 +134,5 @@ export function wathiqaLatexExtensions(): Extension[] {
     syntaxHighlighting(wathiqaHighlightStyle),
     EditorView.perLineTextDirection.of(true),
     perLineRtlPlugin,
-    EditorState.phrases.of(FRENCH_EDITOR_PHRASES),
   ];
 }

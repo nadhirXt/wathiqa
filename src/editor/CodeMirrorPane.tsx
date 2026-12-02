@@ -41,6 +41,7 @@ import {
 } from "@codemirror/search";
 import { wathiqaLatexExtensions } from "./latexLanguage.ts";
 import { detectLatexLineDirection, type TextDirection } from "./rtlLineDirection.ts";
+import { getEditorPhrases, type UiLang } from "../i18n/translations.ts";
 import {
   type EditorMode,
   wathiqaVisualModeExtension,
@@ -64,6 +65,7 @@ interface CodeMirrorPaneProps {
   docSessionId: number;
   value: string;
   mode: EditorMode;
+  uiLang?: UiLang;
   onChange: (nextContent: string) => void;
   onCursorChange: (cursor: CursorStatus) => void;
   onForwardSync?: () => void;
@@ -98,24 +100,27 @@ const synctexFlashField = StateField.define<DecorationSet>({
 
 export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
   function CodeMirrorPane(
-    { docSessionId, value, mode, onChange, onCursorChange, onForwardSync },
+    { docSessionId, value, mode, uiLang = "fr", onChange, onCursorChange, onForwardSync },
     ref,
   ) {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
     const visualCompartmentRef = useRef<Compartment>(new Compartment());
+    const phrasesCompartmentRef = useRef<Compartment>(new Compartment());
     const flashTimerRef = useRef<number | null>(null);
     const onChangeRef = useRef(onChange);
     const onCursorRef = useRef(onCursorChange);
     const onForwardSyncRef = useRef(onForwardSync);
     const initialValueRef = useRef(value);
     const initialModeRef = useRef<EditorMode>(mode);
+    const initialLangRef = useRef<UiLang>(uiLang);
 
     onChangeRef.current = onChange;
     onCursorRef.current = onCursorChange;
     onForwardSyncRef.current = onForwardSync;
     initialValueRef.current = value;
     initialModeRef.current = mode;
+    initialLangRef.current = uiLang;
 
     useImperativeHandle(ref, () => ({
       openSearch() {
@@ -211,6 +216,9 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
           EditorView.lineWrapping,
           synctexFlashField,
           ...wathiqaLatexExtensions(),
+          phrasesCompartmentRef.current.of(
+            EditorState.phrases.of(getEditorPhrases(initialLangRef.current)),
+          ),
           visualCompartmentRef.current.of(
             initialModeRef.current === "visual" ? wathiqaVisualModeExtension() : [],
           ),
@@ -280,6 +288,18 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
       if (!view) {
         return;
       }
+      view.dispatch({
+        effects: phrasesCompartmentRef.current.reconfigure(
+          EditorState.phrases.of(getEditorPhrases(uiLang)),
+        ),
+      });
+    }, [uiLang]);
+
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view) {
+        return;
+      }
       // Bascule purement visuelle via Compartment : aucune modification du texte source
       view.dispatch({
         effects: visualCompartmentRef.current.reconfigure(
@@ -301,6 +321,6 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
       }
     }, [value]);
 
-    return <div ref={hostRef} className="wq-cm-host" />;
+    return <div ref={hostRef} dir="ltr" className="wq-cm-host" />;
   },
 );

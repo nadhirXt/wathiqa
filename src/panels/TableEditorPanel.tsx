@@ -16,8 +16,14 @@ import {
   transpileTableLatex,
   unmergeCellAt,
 } from "../../packages/transpilers/index.ts";
+import {
+  getUiDirection,
+  UI_TRANSLATIONS,
+  type UiLang,
+} from "../i18n/translations.ts";
 
 interface TableEditorPanelProps {
+  uiLang?: UiLang;
   onInsertTable: (latexBlock: string, requiredPackages: string[]) => void;
   onClose: () => void;
 }
@@ -33,9 +39,12 @@ const FORMAT_LABELS: Record<ParsedPasteFormat, string> = {
 const PLACEMENT_CHOICES = ["htbp", "h!", "t", "b", "H"];
 
 export function TableEditorPanel({
+  uiLang = "fr",
   onInsertTable,
   onClose,
 }: TableEditorPanelProps) {
+  const t = UI_TRANSLATIONS[uiLang];
+  const dir = getUiDirection(uiLang);
   const [spec, setSpec] = useState<TableSpec>(() => createDefaultTableSpec());
   const [anchor, setAnchor] = useState<{ row: number; col: number }>({
     row: 0,
@@ -169,23 +178,25 @@ export function TableEditorPanel({
     <div
       className="wq-img-modal-backdrop"
       role="dialog"
-      aria-label="Éditeur visuel de Tableaux"
+      aria-label={t.tableModalTitle}
+      dir={dir}
+      lang={uiLang}
     >
       <div className="wq-table-modal">
         <header className="wq-img-modal-header">
           <div className="wq-theme-title-row">
-            <strong>Éditeur visuel de Tableaux</strong>
-            <span className="wq-badge wq-badge-info">
-              {transpiled.rowCount} lignes × {transpiled.colCount} colonnes
+            <strong>{t.tableModalTitle}</strong>
+            <span className="wq-badge wq-badge-info" dir="ltr">
+              {transpiled.rowCount}×{transpiled.colCount}
             </span>
             {transpiled.requiredPackages.length > 0 && (
-              <span className="wq-badge wq-badge-warn">
+              <span className="wq-badge wq-badge-warn" dir="ltr">
                 +{transpiled.requiredPackages.join(", ")}
               </span>
             )}
           </div>
           <button type="button" className="wq-btn-inline" onClick={onClose}>
-            Fermer
+            {t.close}
           </button>
         </header>
 
@@ -193,10 +204,7 @@ export function TableEditorPanel({
           {/* Zone de collage rapide Excel / LibreOffice / CSV / Word */}
           <div className="wq-table-paste-box">
             <div className="wq-table-paste-head">
-              <span>
-                Collage rapide depuis <strong>Excel / LibreOffice Calc / Word / CSV</strong>{" "}
-                (Ctrl+V ici ou directement dans la grille)
-              </span>
+              <span>{t.tablePasteTitle}</span>
               {pasteStatus && (
                 <span className="wq-table-paste-badge">{pasteStatus}</span>
               )}
@@ -207,7 +215,7 @@ export function TableEditorPanel({
                 value={pasteDraft}
                 onPaste={handleZonePaste}
                 onChange={(e) => setPasteDraft(e.target.value)}
-                placeholder="Collez vos cellules ici (Ctrl+V)… les colonnes numériques s'alignent à droite automatiquement."
+                placeholder="Ctrl+V…"
               />
               <button
                 type="button"
@@ -215,7 +223,7 @@ export function TableEditorPanel({
                 disabled={!pasteDraft.trim()}
                 onClick={() => applyPasteImport(pasteDraft, "")}
               >
-                Importer le texte
+                {t.tableImportTextBtn}
               </button>
             </div>
           </div>
@@ -229,9 +237,8 @@ export function TableEditorPanel({
                 onClick={() =>
                   setSpec((prev) => insertTableRow(prev, anchor.row + 1))
                 }
-                title="Insérer une ligne sous la sélection"
               >
-                + Ligne
+                {t.tableAddRow}
               </button>
               <button
                 type="button"
@@ -243,7 +250,7 @@ export function TableEditorPanel({
                   clampSelectionTo(next);
                 }}
               >
-                - Ligne
+                {t.tableDelRow}
               </button>
               <button
                 type="button"
@@ -251,9 +258,8 @@ export function TableEditorPanel({
                 onClick={() =>
                   setSpec((prev) => insertTableColumn(prev, anchor.col + 1, "l"))
                 }
-                title="Insérer une colonne à droite de la sélection"
               >
-                + Colonne
+                {t.tableAddCol}
               </button>
               <button
                 type="button"
@@ -265,7 +271,7 @@ export function TableEditorPanel({
                   clampSelectionTo(next);
                 }}
               >
-                - Colonne
+                {t.tableDelCol}
               </button>
             </div>
 
@@ -286,9 +292,8 @@ export function TableEditorPanel({
                   setAnchor({ row: minR, col: minC });
                   setFocus({ row: minR, col: minC });
                 }}
-                title="Fusionner la plage sélectionnée (Shift+Clic pour sélectionner plusieurs cellules)"
               >
-                Fusionner
+                {t.tableMerge}
               </button>
               <button
                 type="button"
@@ -298,7 +303,7 @@ export function TableEditorPanel({
                   setSpec((prev) => unmergeCellAt(prev, anchor.row, anchor.col))
                 }
               >
-                Scinder
+                {t.tableUnmerge}
               </button>
               <button
                 type="button"
@@ -320,7 +325,7 @@ export function TableEditorPanel({
 
             <div className="wq-table-toolgroup">
               <label className="wq-table-inline-select">
-                En-têtes :
+                {t.tableHeadersLabel}
                 <select
                   value={spec.headerRowCount}
                   onChange={(e) =>
@@ -339,7 +344,7 @@ export function TableEditorPanel({
               </label>
 
               <label className="wq-table-inline-select">
-                Style :
+                {t.tableStyleLabel}
                 <select
                   value={spec.style}
                   onChange={(e) =>
@@ -556,16 +561,14 @@ export function TableEditorPanel({
           </div>
 
           <div className="wq-img-code-preview">
-            <span className="wq-figbar-label">
-              Code LaTeX généré :
-            </span>
-            <pre>{transpiled.latex}</pre>
+            <span className="wq-figbar-label">LaTeX :</span>
+            <pre dir="ltr">{transpiled.latex}</pre>
           </div>
         </div>
 
         <footer className="wq-img-modal-footer">
           <button type="button" className="wq-btn" onClick={onClose}>
-            Annuler
+            {t.cancel}
           </button>
           <button
             type="button"
@@ -574,7 +577,7 @@ export function TableEditorPanel({
               onInsertTable(transpiled.latex, transpiled.requiredPackages)
             }
           >
-            Insérer le tableau
+            {t.tableInsertBtn}
           </button>
         </footer>
       </div>

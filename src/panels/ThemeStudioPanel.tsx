@@ -14,6 +14,11 @@ import {
 } from "../../packages/transpilers/index.ts";
 import { isTauriRuntime, parentDirectoryOf } from "../fsClient.ts";
 import {
+  getUiDirection,
+  UI_TRANSLATIONS,
+  type UiLang,
+} from "../i18n/translations.ts";
+import {
   buildFontOptionsList,
   canSaveThemeToDisk,
   listSystemFonts,
@@ -30,6 +35,7 @@ interface ThemeStudioPanelProps {
   projectTexPath: string | null;
   isReadonlyCorpus: boolean;
   docContent: string;
+  uiLang?: UiLang;
   onAppliedTheme: (nextDocContent: string, summaryMsg: string) => void;
   onOpenRawThemeFile: (themeTexPath: string) => void;
   onClose: () => void;
@@ -78,10 +84,13 @@ export function ThemeStudioPanel({
   projectTexPath,
   isReadonlyCorpus,
   docContent,
+  uiLang = "fr",
   onAppliedTheme,
   onOpenRawThemeFile,
   onClose,
 }: ThemeStudioPanelProps) {
+  const t = UI_TRANSLATIONS[uiLang];
+  const dir = getUiDirection(uiLang);
   const initialFallback = useMemo(
     () => resolveThemeStudioInitialState(null, docContent),
     [docContent],
@@ -300,39 +309,40 @@ export function ThemeStudioPanel({
     <div
       className="wq-img-modal-backdrop"
       role="dialog"
-      aria-label="Studio de Thèmes Wathiqa"
+      aria-label={t.themeModalTitle}
+      dir={dir}
+      lang={uiLang}
     >
       <div className="wq-theme-modal">
         <header className="wq-img-modal-header">
           <div className="wq-theme-title-row">
-            <strong>Studio de Thèmes</strong>
+            <strong>{t.themeModalTitle}</strong>
             <span className="wq-badge wq-badge-info">
               {fontsCatalog.source === "fc-list"
-                ? `${fontsCatalog.allFonts.length} polices système`
-                : "Polices standard"}
+                ? `${fontsCatalog.allFonts.length}`
+                : "Standard"}
             </span>
             {config.printMonochrome && (
-              <span className="wq-badge wq-badge-warn">Impression N&amp;B</span>
+              <span className="wq-badge wq-badge-warn">{t.themePrintBwBadge}</span>
             )}
           </div>
           <button type="button" className="wq-btn-inline" onClick={onClose}>
-            Fermer
+            {t.close}
           </button>
         </header>
 
         {guardMode === "conflict_prompt" && (
           <div className="wq-theme-conflict-banner" role="alert">
             <div>
-              <strong>Modification manuelle détectée dans wathiqa-theme.tex</strong>
-              <p>
-                L&apos;empreinte <code>wathiqa-hash</code> ne correspond plus à la version
-                générée par le Studio. Wathiqa n&apos;écrasera jamais vos modifications
-                sans votre accord.
-              </p>
+              <strong>{t.themeConflictTitle}</strong>
+              <p>{t.themeConflictBody}</p>
               {hashInfo.actual && (
-                <p className="wq-theme-hash-diff">
-                  Attendu : <code>{hashInfo.expected ? hashInfo.expected.slice(0, 12) : "aucun"}</code>{" "}
-                  · Disque : <code>{hashInfo.actual.slice(0, 12)}</code>
+                <p className="wq-theme-hash-diff" dir="ltr">
+                  expected:{" "}
+                  <code>
+                    {hashInfo.expected ? hashInfo.expected.slice(0, 12) : "none"}
+                  </code>{" "}
+                  · disk: <code>{hashInfo.actual.slice(0, 12)}</code>
                 </p>
               )}
             </div>
@@ -344,7 +354,7 @@ export function ThemeStudioPanel({
                   setGuardMode((m) => transitionThemeGuardMode(m, "keep_manual"))
                 }
               >
-                Garder ma version
+                {t.themeKeepManual}
               </button>
               <button
                 type="button"
@@ -353,7 +363,7 @@ export function ThemeStudioPanel({
                   setGuardMode((m) => transitionThemeGuardMode(m, "revert_visual"))
                 }
               >
-                Revenir à la version visuelle
+                {t.themeRevertVisual}
               </button>
             </div>
           </div>
@@ -361,10 +371,7 @@ export function ThemeStudioPanel({
 
         {guardMode === "keep_manual_raw" && (
           <div className="wq-theme-locked-banner">
-            <span>
-              Mode code brut actif : <code>wathiqa-theme.tex</code> reste protégé et
-              ne sera pas modifié par le Studio.
-            </span>
+            <span>{t.themeLockedNotice}</span>
             <div className="wq-theme-conflict-actions">
               {rawThemeTexPath && (
                 <button
@@ -372,7 +379,7 @@ export function ThemeStudioPanel({
                   className="wq-btn wq-btn-primary"
                   onClick={() => onOpenRawThemeFile(rawThemeTexPath)}
                 >
-                  Ouvrir wathiqa-theme.tex dans l&apos;éditeur
+                  {t.themeOpenRawBtn}
                 </button>
               )}
               <button
@@ -382,7 +389,7 @@ export function ThemeStudioPanel({
                   setGuardMode((m) => transitionThemeGuardMode(m, "revert_visual"))
                 }
               >
-                Déverrouiller et régénérer
+                {t.themeUnlockBtn}
               </button>
             </div>
           </div>
@@ -422,7 +429,7 @@ export function ThemeStudioPanel({
               {/* 1. Profils en 1 clic + Mode Impression N&B */}
               <div className="wq-theme-section">
                 <div className="wq-theme-section-head">
-                  <span>Profils en 1 clic</span>
+                  <span>{t.themePresetsTitle}</span>
                   <label className="wq-img-checkbox">
                     <input
                       type="checkbox"
@@ -434,7 +441,7 @@ export function ThemeStudioPanel({
                         }))
                       }
                     />
-                    Mode Impression N&amp;B
+                    {t.themePrintBwToggle}
                   </label>
                 </div>
                 <div className="wq-theme-presets-grid">
@@ -875,14 +882,14 @@ export function ThemeStudioPanel({
                   className={`wq-btn-inline ${previewTab === "visual" ? "active" : ""}`}
                   onClick={() => setPreviewTab("visual")}
                 >
-                  Aperçu visuel
+                  {t.themePreviewVisualTab}
                 </button>
                 <button
                   type="button"
                   className={`wq-btn-inline ${previewTab === "code" ? "active" : ""}`}
                   onClick={() => setPreviewTab("code")}
                 >
-                  Code wathiqa-theme.tex
+                  {t.themePreviewCodeTab}
                 </button>
               </div>
               <span className="wq-theme-hash-tag" title="Empreinte SHA-256">
@@ -996,10 +1003,10 @@ export function ThemeStudioPanel({
                     className="wq-btn-inline"
                     onClick={() => void handleCopyCode()}
                   >
-                    {copiedCode ? "Copié ✓" : "Copier"}
+                    {copiedCode ? t.copiedExcl : "Copy"}
                   </button>
                 </div>
-                <pre>{transpiled.texWithHeader}</pre>
+                <pre dir="ltr">{transpiled.texWithHeader}</pre>
               </div>
             )}
           </aside>
@@ -1013,17 +1020,15 @@ export function ThemeStudioPanel({
               onChange={(e) => setInjectInput(e.target.checked)}
               disabled={controlsLocked}
             />
-            Ajouter <code>\input{"{wathiqa-theme.tex}"}</code> si absent du préambule
+            <code dir="ltr">\input{"{wathiqa-theme.tex}"}</code>
           </label>
 
           <div className="wq-theme-footer-right">
             {transpiled.requiresUnicodeEngine && (
-              <span className="wq-badge wq-badge-info">
-                Moteur Unicode requis (LuaLaTeX / XeLaTeX)
-              </span>
+              <span className="wq-badge wq-badge-info">LuaLaTeX / XeLaTeX</span>
             )}
             <button type="button" className="wq-btn" onClick={onClose}>
-              Annuler
+              {t.cancel}
             </button>
             <button
               type="button"
@@ -1032,10 +1037,10 @@ export function ThemeStudioPanel({
               onClick={() => void handleApplyTheme()}
             >
               {isSaving
-                ? "Application…"
+                ? t.recompiling
                 : guardMode === "revert_authorized"
-                  ? "Régénérer et appliquer"
-                  : "Appliquer le thème"}
+                  ? t.themeRegenerateBtn
+                  : t.themeApplyBtn}
             </button>
           </div>
         </footer>

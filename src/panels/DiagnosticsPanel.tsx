@@ -1,15 +1,24 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   type DiagnosticUiLang,
+  getDiagnosticExplanation,
+  getDiagnosticTitle,
   getQuickFixLabel,
   type LatexDiagnostic,
   type QuickFix,
 } from "../diagnosticsClient.ts";
+import {
+  formatUiMessage,
+  getUiDirection,
+  UI_TRANSLATIONS,
+  type UiLang,
+} from "../i18n/translations.ts";
 
 interface DiagnosticsPanelProps {
   diagnostics: LatexDiagnostic[];
   rawLogExcerpt: string;
   engineName: string;
+  uiLang?: UiLang;
   onJumpToLine: (line: number) => void;
   onApplyFix: (fix: QuickFix, targetLine: number | null) => void;
   onClose: () => void;
@@ -19,14 +28,21 @@ export function DiagnosticsPanel({
   diagnostics,
   rawLogExcerpt,
   engineName,
+  uiLang = "fr",
   onJumpToLine,
   onApplyFix,
   onClose,
 }: DiagnosticsPanelProps) {
-  const [lang, setLang] = useState<DiagnosticUiLang>("fr");
+  const [lang, setLang] = useState<DiagnosticUiLang>(uiLang);
   const [showRawLog, setShowRawLog] = useState<boolean>(false);
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
 
+  useEffect(() => {
+    setLang(uiLang);
+  }, [uiLang]);
+
+  const t = UI_TRANSLATIONS[lang];
+  const dir = getUiDirection(lang);
   const errorCount = diagnostics.filter((d) => d.severity === "error").length;
   const warnCount = diagnostics.filter((d) => d.severity === "warning").length;
 
@@ -41,23 +57,23 @@ export function DiagnosticsPanel({
   };
 
   return (
-    <div className="wq-diag-drawer" role="region" aria-label="Débogueur LaTeX">
+    <div
+      className="wq-diag-drawer"
+      role="region"
+      aria-label={t.debuggerTitle}
+      dir={dir}
+      lang={lang}
+    >
       <div className="wq-diag-header">
         <div className="wq-diag-header-left">
-          <strong>{lang === "fr" ? "Débogueur" : "Debugger"}</strong>
+          <strong>{t.debuggerTitle}</strong>
           <span className="wq-diag-summary">
             {errorCount > 0 &&
-              (lang === "fr"
-                ? `${errorCount} erreur${errorCount > 1 ? "s" : ""}`
-                : `${errorCount} error${errorCount > 1 ? "s" : ""}`)}
+              `${errorCount} ${errorCount > 1 ? t.errorPlural : t.errorSingular}`}
             {errorCount > 0 && warnCount > 0 ? " · " : ""}
             {warnCount > 0 &&
-              (lang === "fr"
-                ? `${warnCount} avertissement${warnCount > 1 ? "s" : ""}`
-                : `${warnCount} warning${warnCount > 1 ? "s" : ""}`)}
-            {errorCount === 0 &&
-              warnCount === 0 &&
-              (lang === "fr" ? "Aucune erreur détectée" : "No errors detected")}
+              `${warnCount} ${warnCount > 1 ? t.warningPlural : t.warningSingular}`}
+            {errorCount === 0 && warnCount === 0 && t.noErrorsDetected}
           </span>
         </div>
 
@@ -77,33 +93,38 @@ export function DiagnosticsPanel({
             >
               EN
             </button>
+            <button
+              type="button"
+              className={`wq-btn-inline ${lang === "ar" ? "active" : ""}`}
+              onClick={() => setLang("ar")}
+            >
+              عربي
+            </button>
           </div>
           <button
             type="button"
             className={`wq-btn-inline ${showRawLog ? "active" : ""}`}
             onClick={() => setShowRawLog((v) => !v)}
           >
-            {showRawLog ? "Erreurs traduites" : `Log (${engineName})`}
+            {showRawLog ? t.translatedErrorsBtn : `${t.logBtn} (${engineName})`}
           </button>
           <button type="button" className="wq-btn-inline" onClick={onClose}>
-            {lang === "fr" ? "Fermer" : "Close"}
+            {t.close}
           </button>
         </div>
       </div>
 
       {showRawLog ? (
-        <pre className="wq-diag-raw-log">{rawLogExcerpt || "Aucune sortie."}</pre>
+        <pre className="wq-diag-raw-log" dir="ltr">
+          {rawLogExcerpt || t.noLogOutput}
+        </pre>
       ) : diagnostics.length === 0 ? (
-        <div className="wq-diag-empty">
-          {lang === "fr"
-            ? "Compilation propre. Cliquez sur « Log » pour inspecter la sortie brute."
-            : "Clean build. Click 'Log' to view raw compiler output."}
-        </div>
+        <div className="wq-diag-empty">{t.cleanBuildHint}</div>
       ) : (
         <ul className="wq-diag-list">
           {diagnostics.map((d, idx) => {
-            const title = lang === "fr" ? d.titleFr : d.titleEn;
-            const explanation = lang === "fr" ? d.explanationFr : d.explanationEn;
+            const title = getDiagnosticTitle(d, lang);
+            const explanation = getDiagnosticExplanation(d, lang);
             const fix = d.fix;
 
             return (
@@ -118,13 +139,9 @@ export function DiagnosticsPanel({
                       type="button"
                       className="wq-diag-line-btn"
                       onClick={() => onJumpToLine(d.line!)}
-                      title={
-                        lang === "fr"
-                          ? "Aller à cette ligne dans l'éditeur"
-                          : "Jump to this line in editor"
-                      }
+                      title={t.jumpLineTitle}
                     >
-                      {lang === "fr" ? `Ligne ${d.line}` : `Line ${d.line}`}
+                      {formatUiMessage(t.lineBadge, { line: d.line })}
                     </button>
                   )}
                 </div>
@@ -133,16 +150,14 @@ export function DiagnosticsPanel({
 
                 {fix && fix.kind === "install_package_hint" && (
                   <div className="wq-diag-install-box">
-                    <code>{fix.command}</code>
+                    <code dir="ltr">{fix.command}</code>
                     <button
                       type="button"
                       className="wq-btn wq-btn-fix"
                       onClick={() => void handleCopyCommand(fix.command)}
                     >
                       {copiedCmd === fix.command
-                        ? lang === "fr"
-                          ? "Copié !"
-                          : "Copied!"
+                        ? t.copiedExcl
                         : getQuickFixLabel(fix, lang)}
                     </button>
                   </div>
@@ -155,7 +170,7 @@ export function DiagnosticsPanel({
                       className="wq-btn wq-btn-fix"
                       onClick={() => onApplyFix(fix, d.line)}
                     >
-                      {lang === "fr" ? "Corriger : " : "Fix: "}
+                      {t.fixPrefix}
                       {getQuickFixLabel(fix, lang)}
                     </button>
                   </div>

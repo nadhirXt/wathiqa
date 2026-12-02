@@ -10,12 +10,18 @@ import {
   importProjectImage,
   isTauriRuntime,
 } from "../fsClient.ts";
+import {
+  getUiDirection,
+  UI_TRANSLATIONS,
+  type UiLang,
+} from "../i18n/translations.ts";
 
 interface ImageToolPanelProps {
   projectTexPath: string | null;
   isReadonlyCorpus: boolean;
   folderImages: DirEntryItem[];
   initialPaths: string[];
+  uiLang?: UiLang;
   onInsertFigure: (latexBlock: string, requiredPackages: string[]) => void;
   onClose: () => void;
 }
@@ -34,9 +40,12 @@ export function ImageToolPanel({
   isReadonlyCorpus,
   folderImages,
   initialPaths,
+  uiLang = "fr",
   onInsertFigure,
   onClose,
 }: ImageToolPanelProps) {
+  const t = UI_TRANSLATIONS[uiLang];
+  const dir = getUiDirection(uiLang);
   const [mode, setMode] = useState<"single" | "side_by_side">(
     initialPaths.length >= 2 ? "side_by_side" : "single",
   );
@@ -201,7 +210,13 @@ export function ImageToolPanel({
   };
 
   return (
-    <div className="wq-img-modal-backdrop" role="dialog" aria-label="Outil Images">
+    <div
+      className="wq-img-modal-backdrop"
+      role="dialog"
+      aria-label={t.imageModalTitle}
+      dir={dir}
+      lang={uiLang}
+    >
       <div className="wq-img-modal">
         <div className="wq-img-modal-header">
           <div className="wq-img-tabs">
@@ -210,18 +225,18 @@ export function ImageToolPanel({
               className={`wq-btn ${mode === "single" ? "wq-btn-primary" : ""}`}
               onClick={() => setMode("single")}
             >
-              1 Image (figure)
+              {t.imageTabSingle}
             </button>
             <button
               type="button"
               className={`wq-btn ${mode === "side_by_side" ? "wq-btn-primary" : ""}`}
               onClick={() => setMode("side_by_side")}
             >
-              2 Images côte à côte (subcaption)
+              {t.imageTabSideBySide}
             </button>
           </div>
           <button type="button" className="wq-btn-inline" onClick={onClose}>
-            Fermer
+            {t.close}
           </button>
         </div>
 
@@ -378,32 +393,28 @@ export function ImageToolPanel({
                 checked={copyToImagesDir}
                 onChange={(e) => setCopyToImagesDir(e.target.checked)}
               />
-              <span>
-                Copier automatiquement l'image dans le sous-dossier{" "}
-                <code>images/</code> du projet
-              </span>
+              <span>{t.imageCopyOpt}</span>
             </label>
           )}
 
           <div className="wq-img-code-preview">
             <div className="wq-log-title">
-              Code LaTeX généré (paquets :{" "}
-              <code>{transpiled.requiredPackages.join(", ")}</code>)
+              LaTeX (<code dir="ltr">{transpiled.requiredPackages.join(", ")}</code>)
             </div>
-            <pre>{transpiled.latex}</pre>
+            <pre dir="ltr">{transpiled.latex}</pre>
           </div>
         </div>
 
         <div className="wq-img-modal-footer">
           <button type="button" className="wq-btn" onClick={onClose}>
-            Annuler
+            {t.cancel}
           </button>
           <button
             type="button"
             className="wq-btn wq-btn-compile"
             onClick={() => void handleInsert()}
           >
-            Insérer au curseur
+            {t.imageInsertBtn}
           </button>
         </div>
       </div>
