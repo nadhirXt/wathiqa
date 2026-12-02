@@ -350,7 +350,71 @@ const INLINE_FORMAT_MAP: Record<string, string> = {
   underline: "underline",
   texttt: "code",
   sout: "strike",
+  textsuperscript: "superscript",
+  textsubscript: "subscript",
 };
+
+const FONT_FAMILY_CMD_MAP: Record<string, "serif" | "sans" | "smallcaps"> = {
+  textrm: "serif",
+  textsf: "sans",
+  textsc: "smallcaps",
+};
+
+const LATEX_FONT_SIZE_CMDS = new Set([
+  "tiny",
+  "scriptsize",
+  "footnotesize",
+  "small",
+  "normalsize",
+  "large",
+  "Large",
+  "LARGE",
+  "huge",
+  "Huge",
+]);
+
+const NAMED_LATEX_COLOR_HEX: Record<string, string> = {
+  black: "#0F172A",
+  white: "#FFFFFF",
+  red: "#DC2626",
+  blue: "#2563EB",
+  green: "#16A34A",
+  orange: "#EA580C",
+  yellow: "#FACC15",
+  purple: "#9333EA",
+  violet: "#7C3AED",
+  teal: "#0D9488",
+  cyan: "#0891B2",
+  magenta: "#DB2777",
+  gray: "#64748B",
+  darkgray: "#334155",
+  lightgray: "#CBD5E1",
+};
+
+function parseLatexColorSpec(modelOpt: string | null, rawColor: string): string | null {
+  const clean = rawColor.trim();
+  if (!clean) return null;
+  if (modelOpt?.trim().toUpperCase() === "HTML" || /^[0-9A-Fa-f]{6}$/.test(clean)) {
+    return `#${clean.replace(/^#/, "").toUpperCase()}`;
+  }
+  const named = NAMED_LATEX_COLOR_HEX[clean.toLowerCase()];
+  return named ?? null;
+}
+
+function mergeLatexStyleMarks(
+  activeMarks: readonly TiptapMarkJson[],
+  patch: Record<string, string>,
+): TiptapMarkJson[] {
+  const existing = activeMarks.find((m) => m.type === "latexTextStyle");
+  const mergedAttrs = {
+    ...(existing?.attrs ?? {}),
+    ...patch,
+  };
+  return [
+    ...activeMarks.filter((m) => m.type !== "latexTextStyle"),
+    { type: "latexTextStyle", attrs: mergedAttrs },
+  ];
+}
 
 function mergeAdjacentTextNodes(nodes: TiptapJsonNode[]): TiptapJsonNode[] {
   const out: TiptapJsonNode[] = [];
@@ -531,6 +595,51 @@ export function parseInlineLatexToTiptap(
           }
         }
 
+        // Famille locale `\textrm{...}`, `\textsf{...}`, `\textsc{...}`
+        const familyTag = FONT_FAMILY_CMD_MAP[cmdName];
+        if (familyTag) {
+          let ws = cursor;
+          while (ws < raw.length && (raw[ws] === " " || raw[ws] === "\t")) ws++;
+          if (raw[ws] === "{") {
+            const grp = readBalancedBraces(raw, ws);
+            if (grp) {
+              flushPlain();
+              const nextMarks = mergeLatexStyleMarks(activeMarks, { fontFamily: familyTag });
+              out.push(...parseInlineLatexToTiptap(grp.content, nextMarks));
+              i = grp.endIdx;
+              continue;
+            }
+          }
+        }
+
+        // Couleur texte `\textcolor[HTML]{RRGGBB}{...}` ou `\textcolor{red}{...}`
+        if (cmdName === "textcolor" || cmdName === "colorbox") {
+          let ws = cursor;
+          while (ws < raw.length && (raw[ws] === " " || raw[ws] === "\t")) ws++;
+          const modelOpt = raw[ws] === "[" ? readOptionalBracketArg(raw, ws) : null;
+          if (modelOpt) ws = modelOpt.nextIdx;
+          while (ws < raw.length && (raw[ws] === " " || raw[ws] === "\t")) ws++;
+          const clrGrp = raw[ws] === "{" ? readBalancedBraces(raw, ws) : null;
+          if (clrGrp) {
+            let ws2 = clrGrp.endIdx;
+            while (ws2 < raw.length && (raw[ws2] === " " || raw[ws2] === "\t")) ws2++;
+            const txtGrp = raw[ws2] === "{" ? readBalancedBraces(raw, ws2) : null;
+            const resolvedHex = parseLatexColorSpec(modelOpt?.content ?? null, clrGrp.content);
+            if (txtGrp && resolvedHex) {
+              flushPlain();
+              const nextMarks = mergeLatexStyleMarks(
+                activeMarks,
+                cmdName === "textcolor"
+                  ? { color: resolvedHex }
+                  : { highlight: resolvedHex },
+              );
+              out.push(...parseInlineLatexToTiptap(txtGrp.content, nextMarks));
+              i = txtGrp.endIdx;
+              continue;
+            }
+          }
+        }
+
         // Lien `\href{url}{texte}`
         if (cmdName === "href") {
           let ws1 = cursor;
@@ -583,10 +692,20 @@ export function parseInlineLatexToTiptap(
       }
     }
 
-    // Groupe `{...}` inconnu en dehors d'une macro -> préserver en `inlineLatexRaw`
+    // Groupe `{...}` : vérifier d'abord une taille locale `{\large Texte}`, sinon `inlineLatexRaw`
     if (ch === "{") {
       const grp = readBalancedBraces(raw, i);
       if (grp) {
+        const sizeM = /^\\(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)\s+([\s\S]+)$/.exec(
+          grp.content,
+        );
+        if (sizeM && LATEX_FONT_SIZE_CMDS.has(sizeM[1]!)) {
+          flushPlain();
+          const nextMarks = mergeLatexStyleMarks(activeMarks, { fontSize: sizeM[1]! });
+          out.push(...parseInlineLatexToTiptap(sizeM[2]!, nextMarks));
+          i = grp.endIdx;
+          continue;
+        }
         flushPlain();
         out.push({
           type: "inlineLatexRaw",
@@ -988,10 +1107,49 @@ const MATH_ENV_NAMES = new Set([
   "multline*",
 ]);
 
+function resolveHeadingTiptapLevel(
+  command: string,
+  supportsChapters: boolean,
+): 1 | 2 | 3 | 4 {
+  if (supportsChapters) {
+    if (command === "part" || command === "chapter") return 1;
+    if (command === "section") return 2;
+    if (command === "subsection") return 3;
+    return 4;
+  }
+  return HEADING_LEVEL_BY_CMD[command] ?? 1;
+}
+
+export type SmartBlockKind =
+  | "maketitle"
+  | "toc"
+  | "lof"
+  | "lot"
+  | "pagebreak"
+  | "appendix"
+  | "bibliography";
+
+function classifySmartDirectiveKind(raw: string): SmartBlockKind | null {
+  const trimmed = raw.trim();
+  if (/^\\maketitle\b/.test(trimmed)) return "maketitle";
+  if (/^\\tableofcontents\b/.test(trimmed)) return "toc";
+  if (/^\\listoffigures\b/.test(trimmed)) return "lof";
+  if (/^\\listoftables\b/.test(trimmed)) return "lot";
+  if (/^\\(?:newpage|clearpage|cleardoublepage|pagebreak)\b/.test(trimmed)) {
+    return "pagebreak";
+  }
+  if (/^\\appendix\b/.test(trimmed)) return "appendix";
+  if (/^\\(?:bibliography\s*\{|printbibliography\b)/.test(trimmed)) {
+    return "bibliography";
+  }
+  return null;
+}
+
 function classifyRawBlock(
   raw: string,
   leadingSep: string,
   sourceLine: number,
+  supportsChapters = false,
 ): TiptapJsonNode {
   // 1. Commentaire autonome `%...`
   if (raw.startsWith("%")) {
@@ -1103,7 +1261,7 @@ function classifyRawBlock(
           {
             type: "heading",
             attrs: {
-              level: HEADING_LEVEL_BY_CMD[command] ?? 1,
+              level: resolveHeadingTiptapLevel(command, supportsChapters),
               command,
               starred,
               shortTitle: shortArg?.content ?? "",
@@ -1119,8 +1277,20 @@ function classifyRawBlock(
     }
   }
 
-  // 5. Directives structurelles autonomes (`\maketitle`, `\tableofcontents`, `\input{...}`...)
+  // 5. Blocs intelligents (`\maketitle`, `\tableofcontents`, `\newpage`, etc.) et directives autonomes
   if (isDirectiveLine(raw) && !raw.includes("\n")) {
+    const smartKind = classifySmartDirectiveKind(raw);
+    if (smartKind) {
+      return attachPreserveAttrs(
+        {
+          type: "smartBlock",
+          attrs: { kind: smartKind, rawLatex: raw },
+        },
+        raw,
+        leadingSep,
+        sourceLine,
+      );
+    }
     return attachPreserveAttrs(
       {
         type: "rawLatexBlock",
@@ -1150,6 +1320,7 @@ function classifyRawBlock(
 function splitBodyIntoBlocks(
   body: string,
   baseLineOffset: number,
+  supportsChapters = false,
 ): { blocks: TiptapJsonNode[]; trailingSep: string } {
   const blocks: TiptapJsonNode[] = [];
   let pos = 0;
@@ -1199,7 +1370,7 @@ function splitBodyIntoBlocks(
         break;
       }
       const raw = body.slice(blockStart, end);
-      blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+      blocks.push(classifyRawBlock(raw, leadingSep, sourceLine, supportsChapters));
       pos = end;
       continue;
     }
@@ -1212,7 +1383,7 @@ function splitBodyIntoBlocks(
         const endPos = findMatchingEndEnv(body, envName, pos + envMatch[0].length);
         if (endPos !== -1) {
           const raw = body.slice(blockStart, endPos);
-          blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+          blocks.push(classifyRawBlock(raw, leadingSep, sourceLine, supportsChapters));
           pos = endPos;
           continue;
         }
@@ -1224,7 +1395,7 @@ function splitBodyIntoBlocks(
       const endPos = findClosingDollarMath(body, pos + 2, true);
       if (endPos !== -1) {
         const raw = body.slice(blockStart, endPos);
-        blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+        blocks.push(classifyRawBlock(raw, leadingSep, sourceLine, supportsChapters));
         pos = endPos;
         continue;
       }
@@ -1235,7 +1406,7 @@ function splitBodyIntoBlocks(
       const endPos = findClosingBracketMath(body, pos + 2, "\\]");
       if (endPos !== -1) {
         const raw = body.slice(blockStart, endPos);
-        blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+        blocks.push(classifyRawBlock(raw, leadingSep, sourceLine, supportsChapters));
         pos = endPos;
         continue;
       }
@@ -1263,7 +1434,7 @@ function splitBodyIntoBlocks(
         if (lblOnly) {
           afterGrp += afterOnLine.trimEnd().length;
           const raw = body.slice(blockStart, afterGrp);
-          blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+          blocks.push(classifyRawBlock(raw, leadingSep, sourceLine, supportsChapters));
           pos = afterGrp;
           continue;
         }
@@ -1274,7 +1445,7 @@ function splitBodyIntoBlocks(
       const lineEndPos =
         currentLineEnd === -1 ? body.length : blockStart + lineSlice.trimEnd().length;
       const raw = body.slice(blockStart, lineEndPos);
-      blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+      blocks.push(classifyRawBlock(raw, leadingSep, sourceLine, supportsChapters));
       pos = lineEndPos;
       continue;
     }
@@ -1321,7 +1492,7 @@ function splitBodyIntoBlocks(
     }
 
     const raw = body.slice(blockStart, end);
-    blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+    blocks.push(classifyRawBlock(raw, leadingSep, sourceLine, supportsChapters));
     pos = end;
   }
 
@@ -1390,8 +1561,16 @@ export function latexToTiptapDoc(source: string): ParsedLatexTiptapDoc {
   const baseLineOffset = preamblePrefix
     ? preamblePrefix.split("\n").length
     : 1;
+  const supportsChapters =
+    /\\documentclass(?:\s*\[[^\]]*\])?\s*\{\s*(report|book|memoir|scrreprt|scrbook|thesis|extreport|extbook)\s*\}/.test(
+      preamblePrefix,
+    ) || /\\chapter\*?(?=\s*(?:\[|\{))/.test(body);
 
-  const { blocks, trailingSep } = splitBodyIntoBlocks(body, baseLineOffset);
+  const { blocks, trailingSep } = splitBodyIntoBlocks(
+    body,
+    baseLineOffset,
+    supportsChapters,
+  );
   const wasEmptyBody = blocks.length === 0;
 
   return {
@@ -1443,7 +1622,33 @@ function serializeInlineNodesToLatex(nodes: readonly TiptapJsonNode[] | undefine
         else if (mark.type === "underline") chunk = `\\underline{${chunk}}`;
         else if (mark.type === "code") chunk = `\\texttt{${chunk}}`;
         else if (mark.type === "strike") chunk = `\\sout{${chunk}}`;
-        else if (mark.type === "link" && typeof mark.attrs?.href === "string") {
+        else if (mark.type === "superscript") chunk = `\\textsuperscript{${chunk}}`;
+        else if (mark.type === "subscript") chunk = `\\textsubscript{${chunk}}`;
+        else if (mark.type === "latexTextStyle" && mark.attrs) {
+          const ff = mark.attrs.fontFamily;
+          if (ff === "serif") chunk = `\\textrm{${chunk}}`;
+          else if (ff === "sans") chunk = `\\textsf{${chunk}}`;
+          else if (ff === "mono") chunk = `\\texttt{${chunk}}`;
+          else if (ff === "smallcaps") chunk = `\\textsc{${chunk}}`;
+          const hexColor =
+            typeof mark.attrs.color === "string"
+              ? mark.attrs.color.trim().replace(/^#/, "").toUpperCase()
+              : "";
+          if (/^[0-9A-F]{6}$/.test(hexColor)) {
+            chunk = `\\textcolor[HTML]{${hexColor}}{${chunk}}`;
+          }
+          const hexHi =
+            typeof mark.attrs.highlight === "string"
+              ? mark.attrs.highlight.trim().replace(/^#/, "").toUpperCase()
+              : "";
+          if (/^[0-9A-F]{6}$/.test(hexHi)) {
+            chunk = `\\colorbox[HTML]{${hexHi}}{${chunk}}`;
+          }
+          const fsSize = mark.attrs.fontSize;
+          if (typeof fsSize === "string" && LATEX_FONT_SIZE_CMDS.has(fsSize)) {
+            chunk = `{\\${fsSize} ${chunk}}`;
+          }
+        } else if (mark.type === "link" && typeof mark.attrs?.href === "string") {
           chunk = `\\href{${mark.attrs.href}}{${chunk}}`;
         }
       }
@@ -1471,7 +1676,7 @@ function serializeHeadingNode(node: TiptapJsonNode): string {
   const origCmd = typeof node.attrs?.command === "string" ? node.attrs.command : "";
   const starred = node.attrs?.starred === true;
   const cmd =
-    origCmd && HEADING_LEVEL_BY_CMD[origCmd] === level
+    origCmd && origCmd in HEADING_LEVEL_BY_CMD
       ? origCmd
       : level === 1
         ? "section"
@@ -1616,6 +1821,19 @@ function serializeChangedBlock(node: TiptapJsonNode): string {
       return serializeFigureNode(node);
     case "mathBlock":
       return typeof node.attrs?.rawLatex === "string" ? node.attrs.rawLatex : "$$\n$$";
+    case "smartBlock": {
+      if (typeof node.attrs?.rawLatex === "string" && node.attrs.rawLatex.trim()) {
+        return node.attrs.rawLatex;
+      }
+      const kind = node.attrs?.kind;
+      if (kind === "maketitle") return "\\maketitle";
+      if (kind === "toc") return "\\tableofcontents";
+      if (kind === "lof") return "\\listoffigures";
+      if (kind === "lot") return "\\listoftables";
+      if (kind === "pagebreak") return "\\newpage";
+      if (kind === "appendix") return "\\appendix";
+      return "\\printbibliography";
+    }
     case "rawLatexBlock":
       return typeof node.attrs?.rawLatex === "string" ? node.attrs.rawLatex : "";
     default:

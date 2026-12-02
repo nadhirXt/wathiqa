@@ -211,6 +211,46 @@ export interface UiMessages {
   ribbonTableDelCol: string;
   ribbonTableDelete: string;
   ribbonTableAdvanced: string;
+  viewPdfFull: string;
+  ribbonTabHome: string;
+  ribbonTabInsert: string;
+  ribbonTabLayout: string;
+  ribbonTabReferences: string;
+  ribbonStylePart: string;
+  ribbonStyleChapter: string;
+  ribbonHeadingStarred: string;
+  ribbonDocFontLabel: string;
+  ribbonInlineFamilyLabel: string;
+  ribbonInlineSizeLabel: string;
+  ribbonSizeNormal: string;
+  ribbonSuperscript: string;
+  ribbonSubscript: string;
+  ribbonTextColor: string;
+  ribbonHighlightColor: string;
+  ribbonInsertTitlePage: string;
+  ribbonInsertToc: string;
+  ribbonInsertLof: string;
+  ribbonInsertLot: string;
+  ribbonInsertPageBreak: string;
+  ribbonInsertCallout: string;
+  ribbonInsertTheorem: string;
+  ribbonInsertArabic: string;
+  ribbonInsertCode: string;
+  ribbonInsertRaw: string;
+  ribbonLayoutClassLabel: string;
+  ribbonLayoutFontSizeLabel: string;
+  ribbonLayoutPaperLabel: string;
+  ribbonLayoutColumnsLabel: string;
+  ribbonLayoutMarginsLabel: string;
+  ribbonLayoutSpacingLabel: string;
+  ribbonOpenThemeBtn: string;
+  ribbonChapterConvertWarn: string;
+  ribbonChapterConvertBtn: string;
+  ribbonInsertFootnote: string;
+  ribbonInsertRef: string;
+  ribbonInsertCite: string;
+  ribbonInsertBibliography: string;
+  ribbonInsertAppendix: string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
@@ -393,6 +433,47 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     ribbonTableDelCol: "- Colonne",
     ribbonTableDelete: "Suppr. tableau",
     ribbonTableAdvanced: "Éditeur avancé",
+    viewPdfFull: "Aperçu PDF",
+    ribbonTabHome: "Accueil",
+    ribbonTabInsert: "Insertion",
+    ribbonTabLayout: "Mise en page",
+    ribbonTabReferences: "Références",
+    ribbonStylePart: "Partie (\\part)",
+    ribbonStyleChapter: "Chapitre (\\chapter)",
+    ribbonHeadingStarred: "Basculer titre numéroté / sans numéro (*)",
+    ribbonDocFontLabel: "Police globale du document LaTeX",
+    ribbonInlineFamilyLabel: "Famille locale sur la sélection",
+    ribbonInlineSizeLabel: "Taille LaTeX sur la sélection",
+    ribbonSizeNormal: "Taille auto",
+    ribbonSuperscript: "Exposant (\\textsuperscript)",
+    ribbonSubscript: "Indice (\\textsubscript)",
+    ribbonTextColor: "Couleur du texte (\\textcolor)",
+    ribbonHighlightColor: "Surlignage (\\colorbox)",
+    ribbonInsertTitlePage: "Page de titre",
+    ribbonInsertToc: "Table des matières",
+    ribbonInsertLof: "Liste des figures",
+    ribbonInsertLot: "Liste des tableaux",
+    ribbonInsertPageBreak: "Saut de page",
+    ribbonInsertCallout: "Encadré",
+    ribbonInsertTheorem: "Théorème",
+    ribbonInsertArabic: "Bloc Arabe",
+    ribbonInsertCode: "Code source",
+    ribbonInsertRaw: "LaTeX libre",
+    ribbonLayoutClassLabel: "Type :",
+    ribbonLayoutFontSizeLabel: "Corps :",
+    ribbonLayoutPaperLabel: "Papier :",
+    ribbonLayoutColumnsLabel: "Colonnes :",
+    ribbonLayoutMarginsLabel: "Marges :",
+    ribbonLayoutSpacingLabel: "Interligne :",
+    ribbonOpenThemeBtn: "Thème & En-têtes →",
+    ribbonChapterConvertWarn:
+      "Ce document contient {count} \\chapter (inexistant dans « article »). Convertir les chapitres en sections ?",
+    ribbonChapterConvertBtn: "Convertir & passer en article",
+    ribbonInsertFootnote: "+ Note de bas de page",
+    ribbonInsertRef: "+ Renvoi (\\ref)",
+    ribbonInsertCite: "+ Citation (\\cite)",
+    ribbonInsertBibliography: "+ Bibliographie",
+    ribbonInsertAppendix: "+ Annexes",
   },
   en: {
     brandName: "Wathiqa",
@@ -572,6 +653,47 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     ribbonTableDelCol: "- Column",
     ribbonTableDelete: "Delete table",
     ribbonTableAdvanced: "Advanced editor",
+    viewPdfFull: "PDF Preview",
+    ribbonTabHome: "Home",
+    ribbonTabInsert: "Insert",
+    ribbonTabLayout: "Layout",
+    ribbonTabReferences: "References",
+    ribbonStylePart: "Part (\\part)",
+    ribbonStyleChapter: "Chapter (\\chapter)",
+    ribbonHeadingStarred: "Toggle numbered / starred heading (*)",
+    ribbonDocFontLabel: "Document global font",
+    ribbonInlineFamilyLabel: "Selection font family",
+    ribbonInlineSizeLabel: "Selection LaTeX size",
+    ribbonSizeNormal: "Auto size",
+    ribbonSuperscript: "Superscript (\\textsuperscript)",
+    ribbonSubscript: "Subscript (\\textsubscript)",
+    ribbonTextColor: "Text color (\\textcolor)",
+    ribbonHighlightColor: "Highlight (\\colorbox)",
+    ribbonInsertTitlePage: "Title Block",
+    ribbonInsertToc: "Table of Contents",
+    ribbonInsertLof: "List of Figures",
+    ribbonInsertLot: "List of Tables",
+    ribbonInsertPageBreak: "Page Break",
+    ribbonInsertCallout: "Callout",
+    ribbonInsertTheorem: "Theorem",
+    ribbonInsertArabic: "Arabic Block",
+    ribbonInsertCode: "Source Code",
+    ribbonInsertRaw: "Raw LaTeX",
+    ribbonLayoutClassLabel: "Class:",
+    ribbonLayoutFontSizeLabel: "Size:",
+    ribbonLayoutPaperLabel: "Paper:",
+    ribbonLayoutColumnsLabel: "Columns:",
+    ribbonLayoutMarginsLabel: "Margins:",
+    ribbonLayoutSpacingLabel: "Spacing:",
+    ribbonOpenThemeBtn: "Theme & Headers →",
+    ribbonChapterConvertWarn:
+      "This document contains {count} \\chapter command(s) unsupported in article. Downgrade them to sections?",
+    ribbonChapterConvertBtn: "Convert & switch to article",
+    ribbonInsertFootnote: "+ Footnote",
+    ribbonInsertRef: "+ Cross-ref (\\ref)",
+    ribbonInsertCite: "+ Citation (\\cite)",
+    ribbonInsertBibliography: "+ Bibliography",
+    ribbonInsertAppendix: "+ Appendices",
   },
   ar: {
     brandName: "وثيقة",
@@ -751,6 +873,47 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     ribbonTableDelCol: "- عمود",
     ribbonTableDelete: "حذف الجدول",
     ribbonTableAdvanced: "محرّر متقدّم",
+    viewPdfFull: "معاينة PDF",
+    ribbonTabHome: "الشريط الرئيسي",
+    ribbonTabInsert: "إدراج",
+    ribbonTabLayout: "تخطيط الصفحة",
+    ribbonTabReferences: "المراجع",
+    ribbonStylePart: "جزء (\\part)",
+    ribbonStyleChapter: "فصل رئيسي (\\chapter)",
+    ribbonHeadingStarred: "تبديل ترقيم العنوان (*)",
+    ribbonDocFontLabel: "الخط العام للمستند",
+    ribbonInlineFamilyLabel: "نوع خط التحديد",
+    ribbonInlineSizeLabel: "حجم خط LaTeX للتحديد",
+    ribbonSizeNormal: "حجم تلقائي",
+    ribbonSuperscript: "نص مرتفع (\\textsuperscript)",
+    ribbonSubscript: "نص منخفض (\\textsubscript)",
+    ribbonTextColor: "لون النص (\\textcolor)",
+    ribbonHighlightColor: "تمييز النص (\\colorbox)",
+    ribbonInsertTitlePage: "صفحة العنوان",
+    ribbonInsertToc: "فهرس المحتويات",
+    ribbonInsertLof: "قائمة الأشكال",
+    ribbonInsertLot: "قائمة الجداول",
+    ribbonInsertPageBreak: "فاصل صفحة",
+    ribbonInsertCallout: "صندوق ملاحظة",
+    ribbonInsertTheorem: "مبرهنة",
+    ribbonInsertArabic: "كتلة عربية",
+    ribbonInsertCode: "شيفرة برمجية",
+    ribbonInsertRaw: "كود LaTeX خام",
+    ribbonLayoutClassLabel: "الصنف:",
+    ribbonLayoutFontSizeLabel: "الخط:",
+    ribbonLayoutPaperLabel: "الورق:",
+    ribbonLayoutColumnsLabel: "الأعمدة:",
+    ribbonLayoutMarginsLabel: "الهوامش:",
+    ribbonLayoutSpacingLabel: "التباعد:",
+    ribbonOpenThemeBtn: "المظهر والترويسة ←",
+    ribbonChapterConvertWarn:
+      "يحتوي المستند على {count} فصول غير مدعومة في صنف article. تحويل الفصول إلى أقسام؟",
+    ribbonChapterConvertBtn: "تحويل والانتقال إلى article",
+    ribbonInsertFootnote: "+ حاشية سفلية",
+    ribbonInsertRef: "+ إحالة مرجعية",
+    ribbonInsertCite: "+ اقتباس مرجعي",
+    ribbonInsertBibliography: "+ قائمة المراجع",
+    ribbonInsertAppendix: "+ بداية الملاحق",
   },
 };
 

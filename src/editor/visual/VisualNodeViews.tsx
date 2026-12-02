@@ -9,18 +9,32 @@ import {
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { readProjectImageBlobUrl } from "../../fsClient.ts";
 import type { UiLang } from "../../i18n/translations.ts";
+import type { LatexOutline } from "../outline/latexOutline.ts";
+import type { SmartBlockKind } from "./latexTiptapCodec.ts";
 import { safeRenderMathIntoElement } from "./safeKatex.ts";
 
 export interface VisualEditorContextValue {
   projectTexPath: string | null;
   uiLang: UiLang;
   hasChapters: boolean;
+  outline: LatexOutline;
+  titlePreview: {
+    title: string;
+    author: string;
+    date: string;
+  };
+  bibEntriesCount: number;
+  onUpdateTitleMeta?: (meta: { title?: string; author?: string; date?: string }) => void;
+  onJumpToLine?: (line: number) => void;
 }
 
 export const VisualEditorContext = createContext<VisualEditorContextValue>({
   projectTexPath: null,
   uiLang: "fr",
   hasChapters: false,
+  outline: { headings: [], figures: [], tables: [], hasChapters: false },
+  titlePreview: { title: "", author: "", date: "" },
+  bibEntriesCount: 0,
 });
 
 function extractMathInnerAndKind(
@@ -256,11 +270,21 @@ function summarizeInlineMacro(raw: string): { label: string; isRtlText: boolean 
   if (frMatch?.[1]) {
     return { label: frMatch[1], isRtlText: false };
   }
-  const refMatch = /^\\((?:eq|page|auto)?ref|cite[pt]?|autocite)\s*\{([^}]+)\}$/.exec(
+  const refMatch = /^\\((?:eq|page|auto|name)?ref|cite[pt]?|autocite)\s*\{([^}]+)\}$/.exec(
     raw.trim(),
   );
   if (refMatch) {
     return { label: `[${refMatch[2]}]`, isRtlText: false };
+  }
+  const footnoteMatch = /^\\footnote\s*\{([\s\S]*)\}$/.exec(raw.trim());
+  if (footnoteMatch) {
+    const inner = footnoteMatch[1]!.replace(/\s+/g, " ").trim();
+    const preview = inner.length > 26 ? `${inner.slice(0, 23)}…` : inner;
+    return { label: `¹ ${preview || "Note"}`, isRtlText: false };
+  }
+  const labelMatch = /^\\label\s*\{([^}]+)\}$/.exec(raw.trim());
+  if (labelMatch) {
+    return { label: `🏷 ${labelMatch[1]!.trim()}`, isRtlText: false };
   }
   const compact = raw.replace(/\s+/g, " ").trim();
   return {
@@ -572,6 +596,314 @@ export function RawLatexBlockView({ node, updateAttributes, selected }: ReactNod
               Annuler
             </button>
           </div>
+        </div>
+      )}
+    </NodeViewWrapper>
+  );
+}
+
+export function SmartBlockView({
+  node,
+  updateAttributes,
+  deleteNode,
+  selected,
+}: ReactNodeViewProps) {
+  const { uiLang, outline, titlePreview, bibEntriesCount, onUpdateTitleMeta, onJumpToLine } =
+    useContext(VisualEditorContext);
+  const kind = String(node.attrs.kind ?? "toc") as SmartBlockKind;
+  const rawLatex = String(node.attrs.rawLatex ?? "");
+  const [editingRaw, setEditingRaw] = useState(false);
+  const [draftRaw, setDraftRaw] = useState(rawLatex);
+
+  useEffect(() => {
+    setDraftRaw(rawLatex);
+  }, [rawLatex]);
+
+  if (kind === "pagebreak") {
+    return (
+      <NodeViewWrapper
+        className={`wq-vis-node wq-smart-pagebreak ${selected ? "is-selected" : ""}`}
+        contentEditable={false}
+      >
+        <div className="wq-smart-pagebreak-line">
+          <span>
+            {uiLang === "ar"
+              ? "فاصل صفحة (\\newpage)"
+              : uiLang === "en"
+                ? "Page break (\\newpage)"
+                : "Saut de page (\\newpage)"}
+          </span>
+          <button
+            type="button"
+            className="wq-vis-mini-btn"
+            onClick={() => deleteNode()}
+            title="×"
+          >
+            ×
+          </button>
+        </div>
+      </NodeViewWrapper>
+    );
+  }
+
+  if (kind === "appendix") {
+    return (
+      <NodeViewWrapper
+        className={`wq-vis-node wq-smart-appendix ${selected ? "is-selected" : ""}`}
+        contentEditable={false}
+      >
+        <div className="wq-smart-appendix-bar">
+          <span>
+            {uiLang === "ar"
+              ? "بداية الملاحق (\\appendix · A, B, C…)"
+              : uiLang === "en"
+                ? "Appendices start here (\\appendix · A, B, C…)"
+                : "Début des annexes (\\appendix · numérotation A, B, C…)"}
+          </span>
+          <button
+            type="button"
+            className="wq-vis-mini-btn"
+            onClick={() => deleteNode()}
+            title="×"
+          >
+            ×
+          </button>
+        </div>
+      </NodeViewWrapper>
+    );
+  }
+
+  if (kind === "maketitle") {
+    return (
+      <NodeViewWrapper
+        className={`wq-vis-node wq-smart-card wq-smart-titlecard ${selected ? "is-selected" : ""}`}
+        contentEditable={false}
+      >
+        <div className="wq-smart-card-header" dir="ltr">
+          <span className="wq-smart-badge">
+            {uiLang === "ar"
+              ? "صفحة الغلاف \\maketitle"
+              : uiLang === "en"
+                ? "Title Block \\maketitle"
+                : "Bloc Titre / Page de garde · \\maketitle"}
+          </span>
+          <button
+            type="button"
+            className="wq-vis-mini-btn"
+            onClick={() => deleteNode()}
+            title="×"
+          >
+            ×
+          </button>
+        </div>
+        <div className="wq-smart-title-fields">
+          <input
+            type="text"
+            className="wq-smart-title-input"
+            value={titlePreview.title}
+            placeholder={
+              uiLang === "ar"
+                ? "عنوان المستند…"
+                : uiLang === "en"
+                  ? "Document title…"
+                  : "Titre du document…"
+            }
+            onChange={(e) => onUpdateTitleMeta?.({ title: e.target.value })}
+          />
+          <div className="wq-smart-title-subrow">
+            <input
+              type="text"
+              className="wq-smart-meta-input"
+              value={titlePreview.author}
+              placeholder={
+                uiLang === "ar" ? "المؤلف…" : uiLang === "en" ? "Author…" : "Auteur(s)…"
+              }
+              onChange={(e) => onUpdateTitleMeta?.({ author: e.target.value })}
+            />
+            <input
+              type="text"
+              className="wq-smart-meta-input"
+              value={titlePreview.date}
+              placeholder="\\today"
+              onChange={(e) => onUpdateTitleMeta?.({ date: e.target.value })}
+            />
+          </div>
+        </div>
+      </NodeViewWrapper>
+    );
+  }
+
+  if (kind === "toc" || kind === "lof" || kind === "lot") {
+    const title =
+      kind === "toc"
+        ? uiLang === "ar"
+          ? "فهرس المحتويات (\\tableofcontents)"
+          : uiLang === "en"
+            ? "Table of Contents (\\tableofcontents)"
+            : "Table des matières automatique (\\tableofcontents)"
+        : kind === "lof"
+          ? uiLang === "ar"
+            ? "قائمة الأشكال (\\listoffigures)"
+            : uiLang === "en"
+              ? "List of Figures (\\listoffigures)"
+              : "Liste des figures (\\listoffigures)"
+          : uiLang === "ar"
+            ? "قائمة الجداول (\\listoftables)"
+            : uiLang === "en"
+              ? "List of Tables (\\listoftables)"
+              : "Liste des tableaux (\\listoftables)";
+
+    return (
+      <NodeViewWrapper
+        className={`wq-vis-node wq-smart-card ${selected ? "is-selected" : ""}`}
+        contentEditable={false}
+      >
+        <div className="wq-smart-card-header" dir="ltr">
+          <span className="wq-smart-badge">{title}</span>
+          <button
+            type="button"
+            className="wq-vis-mini-btn"
+            onClick={() => deleteNode()}
+            title="×"
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="wq-smart-toc-list">
+          {kind === "toc" &&
+            (outline.headings.length === 0 ? (
+              <div className="wq-smart-empty">
+                {uiLang === "ar"
+                  ? "لا توجد عناوين بعد."
+                  : uiLang === "en"
+                    ? "No headings yet."
+                    : "Ajoutez des chapitres ou sections pour peupler la table des matières."}
+              </div>
+            ) : (
+              outline.headings.slice(0, 14).map((h) => (
+                <button
+                  key={h.id}
+                  type="button"
+                  className="wq-smart-toc-row"
+                  style={{ paddingInlineStart: `${8 + (h.level - 1) * 14}px` }}
+                  onClick={() => onJumpToLine?.(h.line)}
+                >
+                  <span className="wq-smart-toc-num">{h.numberLabel}</span>
+                  <span className="wq-smart-toc-text" dir="auto">
+                    {h.title}
+                  </span>
+                  <span className="wq-smart-toc-line">L{h.line}</span>
+                </button>
+              ))
+            ))}
+
+          {kind === "lof" &&
+            (outline.figures.length === 0 ? (
+              <div className="wq-smart-empty">
+                {uiLang === "ar"
+                  ? "لا توجد أشكال مرقّمة بعد."
+                  : uiLang === "en"
+                    ? "No figures yet."
+                    : "Aucune figure détectée."}
+              </div>
+            ) : (
+              outline.figures.map((fig) => (
+                <button
+                  key={fig.id}
+                  type="button"
+                  className="wq-smart-toc-row"
+                  onClick={() => onJumpToLine?.(fig.line)}
+                >
+                  <span className="wq-smart-toc-num">Fig. {fig.number}</span>
+                  <span className="wq-smart-toc-text" dir="auto">
+                    {fig.title}
+                  </span>
+                  <span className="wq-smart-toc-line">L{fig.line}</span>
+                </button>
+              ))
+            ))}
+
+          {kind === "lot" &&
+            (outline.tables.length === 0 ? (
+              <div className="wq-smart-empty">
+                {uiLang === "ar"
+                  ? "لا توجد جداول مرقّمة بعد."
+                  : uiLang === "en"
+                    ? "No tables yet."
+                    : "Aucun tableau détecté."}
+              </div>
+            ) : (
+              outline.tables.map((tbl) => (
+                <button
+                  key={tbl.id}
+                  type="button"
+                  className="wq-smart-toc-row"
+                  onClick={() => onJumpToLine?.(tbl.line)}
+                >
+                  <span className="wq-smart-toc-num">Tab. {tbl.number}</span>
+                  <span className="wq-smart-toc-text" dir="auto">
+                    {tbl.title}
+                  </span>
+                  <span className="wq-smart-toc-line">L{tbl.line}</span>
+                </button>
+              ))
+            ))}
+        </div>
+      </NodeViewWrapper>
+    );
+  }
+
+  // Bibliographie
+  return (
+    <NodeViewWrapper
+      className={`wq-vis-node wq-smart-card ${selected ? "is-selected" : ""}`}
+      contentEditable={false}
+    >
+      <div className="wq-smart-card-header" dir="ltr">
+        <span className="wq-smart-badge">
+          {uiLang === "ar"
+            ? `المراجع الببليوغرافية (${bibEntriesCount})`
+            : uiLang === "en"
+              ? `Bibliography (${bibEntriesCount} .bib entries)`
+              : `Bibliographie (${bibEntriesCount} entrées .bib)`}
+        </span>
+        <div className="wq-vis-card-editor-actions">
+          <button
+            type="button"
+            className="wq-vis-mini-btn"
+            onClick={() => setEditingRaw((v) => !v)}
+          >
+            {editingRaw ? "OK" : "LaTeX"}
+          </button>
+          <button
+            type="button"
+            className="wq-vis-mini-btn"
+            onClick={() => deleteNode()}
+          >
+            ×
+          </button>
+        </div>
+      </div>
+      {!editingRaw ? (
+        <pre className="wq-vis-raw-card-pre" dir="ltr">
+          {rawLatex || "\\printbibliography"}
+        </pre>
+      ) : (
+        <div className="wq-vis-card-editor" dir="ltr">
+          <input
+            type="text"
+            className="wq-vis-inline-input"
+            value={draftRaw}
+            onChange={(e) => setDraftRaw(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                updateAttributes({ rawLatex: draftRaw });
+                setEditingRaw(false);
+              }
+            }}
+          />
         </div>
       )}
     </NodeViewWrapper>

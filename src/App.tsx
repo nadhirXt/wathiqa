@@ -1,9 +1,13 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
+  createThemePreset,
   ensureLatexPackages,
   parseFiguresInSource,
   parseThemeConfig,
+  serializeThemeConfig,
+  type ThemeDocumentKind,
+  transpileThemeToLatex,
   updateIncludegraphicsWidthAtLine,
   type WathiqaThemeConfig,
 } from "../packages/transpilers/index.ts";
@@ -36,6 +40,15 @@ import {
 import type { LatexCompletionProviderData } from "./editor/intellisense/latexCompletionExtension.ts";
 import { extractLatexOutline } from "./editor/outline/latexOutline.ts";
 import {
+  countChaptersInSource,
+  detectDocumentClassInfo,
+  updateDocumentClassInSource,
+  updatePreambleLineSpacingQuick,
+  updatePreambleMarginsQuick,
+  updatePreambleTitleMetadata,
+} from "./editor/visual/latexDocumentActions.ts";
+import type { DocumentLayoutUpdate } from "./editor/visual/WordRibbon.tsx";
+import {
   WordVisualEditor,
   type WordVisualEditorHandle,
 } from "./editor/visual/WordVisualEditor.tsx";
@@ -60,9 +73,13 @@ import {
   TexEnvPanel,
 } from "./panels/TexEnvPanel.tsx";
 import {
+  buildFontOptionsList,
   buildVisualThemeCssVars,
+  listSystemFonts,
   loadProjectTheme,
+  prepareDocumentForTheme,
   saveProjectTheme,
+  type SystemFontsCatalog,
 } from "./themeClient.ts";
 import {
   detectTexEnvironment,
@@ -107,7 +124,7 @@ const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 \\end{document}
 `;
 
-export type WorkspaceViewMode = "visual-word" | "visual-split" | "code-split";
+export type WorkspaceViewMode = "visual-word" | "pdf-full" | "code-split";
 
 export function App() {
   const editorRef = useRef<CodeMirrorHandle | null>(null);
@@ -139,7 +156,10 @@ export function App() {
   });
   const [engineChoice, setEngineChoice] = useState<EngineChoice>("auto");
   const [workspaceView, setWorkspaceView] =
-    useState<WorkspaceViewMode>("visual-split");
+    useState<WorkspaceViewMode>("visual-word");
+  const [fontsCatalog, setFontsCatalog] = useState<SystemFontsCatalog | null>(
+    null,
+  );
   const [uiLang, setUiLang] = useState<UiLang>(() => loadSavedUiLang());
   const [livePreviewEnabled, setLivePreviewEnabled] = useState<boolean>(true);
   const [isCompiling, setIsCompiling] = useState<boolean>(false);
@@ -232,6 +252,28 @@ export function App() {
     [doc.content],
   );
 
+  const docClassInfo = useMemo(
+    () => detectDocumentClassInfo(doc.content),
+    [doc.content],
+  );
+
+  const chapterCount = useMemo(
+    () => countChaptersInSource(doc.content),
+    [doc.content],
+  );
+
+  const availableFonts = useMemo(
+    () =>
+      buildFontOptionsList(
+        fontsCatalog?.allFonts ?? ["FreeSerif", "FreeSans", "DejaVu Sans", "Liberation Serif", "Amiri"],
+        activeThemeConfig?.fonts.main || "FreeSerif",
+      ),
+    [activeThemeConfig?.fonts.main, fontsCatalog?.allFonts],
+  );
+
+  const activeDocFont =
+    activeThemeConfig?.fonts.main || availableFonts[0] || "FreeSerif";
+
   const folderImages = useMemo(
     () => entries.filter((e) => e.isImage),
     [entries],
@@ -305,6 +347,18 @@ export function App() {
   useEffect(() => {
     void refreshTexEnvironment(customTexBinDir, null, false);
   }, [customTexBinDir, refreshTexEnvironment]);
+
+  useEffect(() => {
+    let active = true;
+    void listSystemFonts().then((catalog) => {
+      if (active) {
+        setFontsCatalog(catalog);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const refreshProjectAssets = useCallback(async (projectPath: string | null) => {
     if (!isTauriRuntime() || !projectPath) {
@@ -641,6 +695,9 @@ export function App() {
     (lineNumber: number, flashHighlight = true) => {
       if (workspaceView === "code-split") {
         editorRef.current?.jumpToLine(lineNumber, flashHighlight);
+      } else if (workspaceView === "pdf-full") {
+        setWorkspaceView("visual-word");
+        window.setTimeout(() => visualEditorRef.current?.jumpToLine(lineNumber), 45);
       } else {
         visualEditorRef.current?.jumpToLine(lineNumber);
       }
@@ -808,6 +865,227 @@ export function App() {
     [doc.content, doc.path, ephemeralTheme?.themeTex, refreshDir, runCompilation],
   );
 
+  const handleChangeDocumentFont = useCallback(
+    async (fontName: string) => {
+      const cleanFont = fontName.trim();
+      if (!cleanFont) return;
+
+      const docKind: ThemeDocumentKind =
+        docClassInfo.docClass === "report" ||
+        docClassInfo.docClass === "book" ||
+        docClassInfo.docClass === "beamer"
+          ? docClassInfo.docClass
+          : "article";
+      const baseConfig =
+        activeThemeConfig ??
+        createThemePreset(
+          docKind === "report" || docKind === "book"
+            ? "corporate"
+            : docKind === "beamer"
+              ? "beamer"
+              : "academic",
+        );
+
+      const nextConfig: WathiqaThemeConfig = {
+        ...baseConfig,
+        documentKind: docKind,
+        fonts: { ...baseConfig.fonts, main: cleanFont },
+      };
+
+      const transpiled = transpileThemeToLatex(nextConfig);
+      const themeJson = serializeThemeConfig(nextConfig);
+      setActiveThemeConfig(nextConfig);
+
+      const canPersistDisk = Boolean(
+        doc.path && !doc.isReadonlyCorpus && isTauriRuntime(),
+      );
+      let persistedOk = false;
+      if (canPersistDisk) {
+        try {
+          await saveProjectTheme({
+            projectTexPath: doc.path,
+            themeJson,
+            themeTex: transpiled.texWithHeader,
+            forceOverwrite: false,
+          });
+          persistedOk = true;
+          setEphemeralTheme(null);
+        } catch {
+          persistedOk = false;
+        }
+      }
+
+      if (!persistedOk) {
+        setEphemeralTheme({
+          config: nextConfig,
+          themeJson,
+          themeTex: transpiled.texWithHeader,
+        });
+      }
+
+      const nextContent = prepareDocumentForTheme(doc.content, {
+        injectInput: true,
+        documentKind: nextConfig.documentKind,
+      });
+      if (nextContent !== doc.content) {
+        skipNextLiveDebounceRef.current = true;
+        setDoc((prev) => ({ ...prev, content: nextContent }));
+      }
+      setStatusMsg(`Police globale appliquée : ${cleanFont}`);
+      void runCompilation("live", {
+        path: doc.path,
+        content: nextContent,
+        ephemeralThemeTex: persistedOk ? null : transpiled.texWithHeader,
+      });
+    },
+    [
+      activeThemeConfig,
+      doc.content,
+      doc.isReadonlyCorpus,
+      doc.path,
+      docClassInfo.docClass,
+      runCompilation,
+    ],
+  );
+
+  const handleChangeDocumentLayout = useCallback(
+    async (patch: DocumentLayoutUpdate) => {
+      let nextContent = doc.content;
+
+      if (
+        patch.docClass !== undefined ||
+        patch.fontSizePt !== undefined ||
+        patch.paperSize !== undefined ||
+        patch.twocolumn !== undefined ||
+        patch.convertChaptersToSections
+      ) {
+        nextContent = updateDocumentClassInSource(nextContent, {
+          docClass: patch.docClass,
+          fontSizePt: patch.fontSizePt,
+          paperSize: patch.paperSize,
+          twocolumn: patch.twocolumn,
+          convertChaptersToSections: patch.convertChaptersToSections,
+        });
+      }
+
+      const usesThemeInput = /\\input\s*\{\s*wathiqa-theme\.tex\s*\}/.test(
+        nextContent,
+      );
+      if (patch.marginsCm !== undefined && !usesThemeInput) {
+        nextContent = updatePreambleMarginsQuick(nextContent, patch.marginsCm);
+      }
+      if (patch.lineSpacing !== undefined && !usesThemeInput) {
+        nextContent = updatePreambleLineSpacingQuick(
+          nextContent,
+          patch.lineSpacing,
+        );
+      }
+
+      let nextEphTex: string | null = ephemeralTheme?.themeTex ?? null;
+      if (activeThemeConfig) {
+        const docKind: ThemeDocumentKind =
+          patch.docClass === "report" ||
+          patch.docClass === "book" ||
+          patch.docClass === "beamer" ||
+          patch.docClass === "article"
+            ? patch.docClass
+            : activeThemeConfig.documentKind;
+        const nextTheme: WathiqaThemeConfig = {
+          ...activeThemeConfig,
+          documentKind: docKind,
+          ...(patch.paperSize ? { paper: patch.paperSize } : {}),
+          ...(patch.lineSpacing ? { lineSpacing: patch.lineSpacing } : {}),
+          ...(patch.marginsCm !== undefined
+            ? {
+                marginsCm: {
+                  ...activeThemeConfig.marginsCm,
+                  top: patch.marginsCm,
+                  bottom: patch.marginsCm,
+                  left: patch.marginsCm,
+                  right: patch.marginsCm,
+                },
+              }
+            : {}),
+        };
+        setActiveThemeConfig(nextTheme);
+        if (
+          patch.docClass ||
+          patch.paperSize ||
+          patch.lineSpacing ||
+          patch.marginsCm !== undefined
+        ) {
+          const tr = transpileThemeToLatex(nextTheme);
+          const jsonStr = serializeThemeConfig(nextTheme);
+          if (doc.path && !doc.isReadonlyCorpus && isTauriRuntime()) {
+            try {
+              await saveProjectTheme({
+                projectTexPath: doc.path,
+                themeJson: jsonStr,
+                themeTex: tr.texWithHeader,
+                forceOverwrite: false,
+              });
+              nextEphTex = null;
+            } catch {
+              setEphemeralTheme({ config: nextTheme, themeJson: jsonStr, themeTex: tr.texWithHeader });
+              nextEphTex = tr.texWithHeader;
+            }
+          } else {
+            setEphemeralTheme({ config: nextTheme, themeJson: jsonStr, themeTex: tr.texWithHeader });
+            nextEphTex = tr.texWithHeader;
+          }
+        }
+      }
+
+      if (nextContent !== doc.content) {
+        skipNextLiveDebounceRef.current = true;
+        setDoc((prev) => ({ ...prev, content: nextContent }));
+      }
+
+      const infoLabel = patch.docClass
+        ? `Classe : \\documentclass{${patch.docClass}}`
+        : "Mise en page mise à jour.";
+      setStatusMsg(infoLabel);
+      void runCompilation("live", {
+        path: doc.path,
+        content: nextContent,
+        ephemeralThemeTex: nextEphTex,
+      });
+    },
+    [
+      activeThemeConfig,
+      doc.content,
+      doc.isReadonlyCorpus,
+      doc.path,
+      ephemeralTheme?.themeTex,
+      runCompilation,
+    ],
+  );
+
+  const handleUpdateTitleMeta = useCallback(
+    (meta: { title?: string; author?: string; date?: string }) => {
+      setDoc((prev) => ({
+        ...prev,
+        content: updatePreambleTitleMetadata(prev.content, meta),
+      }));
+    },
+    [],
+  );
+
+  const switchWorkspaceView = useCallback(
+    (nextView: WorkspaceViewMode) => {
+      setWorkspaceView(nextView);
+      if (
+        nextView === "pdf-full" &&
+        !lastCompile &&
+        !isCompiling &&
+        isTauriRuntime()
+      ) {
+        void runCompilation("full");
+      }
+    },
+    [isCompiling, lastCompile, runCompilation],
+  );
+
   const handleInstallMissingPackage = useCallback(
     async (rawName: string) => {
       const cleanName = normalizePackageInstallName(rawName);
@@ -903,18 +1181,18 @@ export function App() {
         e.key.toLowerCase() === "m"
       ) {
         e.preventDefault();
-        setWorkspaceView((prev) =>
-          prev === "visual-split"
-            ? "visual-word"
-            : prev === "visual-word"
+        const nextView: WorkspaceViewMode =
+          workspaceView === "visual-word"
+            ? "pdf-full"
+            : workspaceView === "pdf-full"
               ? "code-split"
-              : "visual-split",
-        );
+              : "visual-word";
+        switchWorkspaceView(nextView);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSave, runCompilation]);
+  }, [handleSave, runCompilation, switchWorkspaceView, workspaceView]);
 
   const toggleLineEnding = () => {
     const next: LineEnding = doc.lineEnding === "LF" ? "CRLF" : "LF";
@@ -988,23 +1266,23 @@ export function App() {
               type="button"
               className={`wq-mode-btn ${workspaceView === "visual-word" ? "active" : ""}`}
               aria-pressed={workspaceView === "visual-word"}
-              onClick={() => setWorkspaceView("visual-word")}
+              onClick={() => switchWorkspaceView("visual-word")}
             >
               {t.viewWordFull}
             </button>
             <button
               type="button"
-              className={`wq-mode-btn ${workspaceView === "visual-split" ? "active" : ""}`}
-              aria-pressed={workspaceView === "visual-split"}
-              onClick={() => setWorkspaceView("visual-split")}
+              className={`wq-mode-btn ${workspaceView === "pdf-full" ? "active" : ""}`}
+              aria-pressed={workspaceView === "pdf-full"}
+              onClick={() => switchWorkspaceView("pdf-full")}
             >
-              {t.viewVisualPdf}
+              {t.viewPdfFull}
             </button>
             <button
               type="button"
               className={`wq-mode-btn ${workspaceView === "code-split" ? "active" : ""}`}
               aria-pressed={workspaceView === "code-split"}
-              onClick={() => setWorkspaceView("code-split")}
+              onClick={() => switchWorkspaceView("code-split")}
             >
               {t.viewCodePdf}
             </button>
@@ -1226,7 +1504,7 @@ export function App() {
       )}
 
       <main
-        className={`wq-workspace ${workspaceView === "visual-word" ? "is-word-full" : ""} ${sidebarTab === "theme" ? "is-theme-open" : ""}`}
+        className={`wq-workspace ${workspaceView !== "code-split" ? "is-word-full" : ""} ${sidebarTab === "theme" ? "is-theme-open" : ""}`}
       >
         <aside className="wq-sidebar" aria-label={t.sidebarTitle}>
           <div className="wq-sidebar-tabs" role="tablist" aria-label={t.sidebarTitle}>
@@ -1342,50 +1620,65 @@ export function App() {
           )}
         </aside>
 
-        <section
-          className="wq-editor-pane"
-          aria-label={workspaceView === "code-split" ? "CodeMirror 6" : "Word Visuel"}
-          style={visualThemeStyle}
-        >
-          {workspaceView === "code-split" ? (
-            <CodeMirrorPane
-              ref={editorRef}
-              docSessionId={docSessionId}
-              value={doc.content}
-              mode="code"
-              uiLang={uiLang}
-              completionData={completionData}
-              onChange={(nextContent) =>
-                setDoc((prev) => ({ ...prev, content: nextContent }))
-              }
-              onCursorChange={setCursor}
-              onForwardSync={() => void handleForwardSyncLine()}
-            />
-          ) : (
-            <WordVisualEditor
-              ref={visualEditorRef}
-              docSessionId={docSessionId}
-              value={doc.content}
-              projectTexPath={doc.path || null}
-              uiLang={uiLang}
-              hasChapters={latexOutline.hasChapters}
-              fullPageMode={workspaceView === "visual-word"}
-              onChange={(nextContent) =>
-                setDoc((prev) => ({ ...prev, content: nextContent }))
-              }
-              onCursorLineChange={(ln) =>
-                setCursor((prev) => ({ ...prev, line: ln }))
-              }
-              onEnsurePackages={handleEnsurePackages}
-              onSwitchToCodeMode={() => setWorkspaceView("code-split")}
-              onOpenImageTool={() => {
-                setDroppedImages([]);
-                setShowImageTool(true);
-              }}
-              onOpenAdvancedTableTool={() => setShowTableEditor(true)}
-            />
-          )}
-        </section>
+        {workspaceView !== "pdf-full" && (
+          <section
+            className="wq-editor-pane"
+            aria-label={workspaceView === "code-split" ? "CodeMirror 6" : "Word Visuel"}
+            style={visualThemeStyle}
+          >
+            {workspaceView === "code-split" ? (
+              <CodeMirrorPane
+                ref={editorRef}
+                docSessionId={docSessionId}
+                value={doc.content}
+                mode="code"
+                uiLang={uiLang}
+                completionData={completionData}
+                onChange={(nextContent) =>
+                  setDoc((prev) => ({ ...prev, content: nextContent }))
+                }
+                onCursorChange={setCursor}
+                onForwardSync={() => void handleForwardSyncLine()}
+              />
+            ) : (
+              <WordVisualEditor
+                ref={visualEditorRef}
+                docSessionId={docSessionId}
+                value={doc.content}
+                projectTexPath={doc.path || null}
+                uiLang={uiLang}
+                hasChapters={latexOutline.hasChapters}
+                docClassInfo={docClassInfo}
+                chapterCount={chapterCount}
+                outline={latexOutline}
+                availableFonts={availableFonts}
+                activeDocFont={activeDocFont}
+                activeMarginsCm={activeThemeConfig?.marginsCm.top ?? 2.5}
+                activeLineSpacing={activeThemeConfig?.lineSpacing ?? "onehalf"}
+                bibEntries={projectAssets.bibEntries}
+                fullPageMode={workspaceView === "visual-word"}
+                onChange={(nextContent) =>
+                  setDoc((prev) => ({ ...prev, content: nextContent }))
+                }
+                onCursorLineChange={(ln) =>
+                  setCursor((prev) => ({ ...prev, line: ln }))
+                }
+                onEnsurePackages={handleEnsurePackages}
+                onChangeDocumentFont={(font) => void handleChangeDocumentFont(font)}
+                onChangeDocumentLayout={(patch) => void handleChangeDocumentLayout(patch)}
+                onUpdateTitleMeta={handleUpdateTitleMeta}
+                onOpenThemeTab={() => setSidebarTab("theme")}
+                onJumpToLine={(ln) => jumpToSourceLine(ln, true)}
+                onSwitchToCodeMode={() => switchWorkspaceView("code-split")}
+                onOpenImageTool={() => {
+                  setDroppedImages([]);
+                  setShowImageTool(true);
+                }}
+                onOpenAdvancedTableTool={() => setShowTableEditor(true)}
+              />
+            )}
+          </section>
+        )}
 
         {workspaceView !== "visual-word" && (
           <section className="wq-preview-pane" aria-label={t.previewHeading}>
@@ -1400,8 +1693,13 @@ export function App() {
                 void handleBackwardSync(page, xPt, yPt)
               }
               onJumpToLine={(ln) => {
-                jumpToSourceLine(ln, true);
-                void handleForwardSyncLine(ln);
+                if (workspaceView === "pdf-full") {
+                  switchWorkspaceView("visual-word");
+                  window.setTimeout(() => visualEditorRef.current?.jumpToLine(ln), 40);
+                } else {
+                  jumpToSourceLine(ln, true);
+                  void handleForwardSyncLine(ln);
+                }
               }}
               onApplyDiagnosticFix={handleApplyDiagnosticFix}
               onResizeFigureWidth={handleResizeFigureOnPdf}
@@ -1427,9 +1725,9 @@ export function App() {
           <span className="wq-status-mode">
             {workspaceView === "code-split"
               ? t.viewCodePdf
-              : workspaceView === "visual-word"
-                ? t.viewWordFull
-                : t.viewVisualPdf}
+              : workspaceView === "pdf-full"
+                ? t.viewPdfFull
+                : t.viewWordFull}
           </span>
           <span dir="ltr">
             L{cursor.line}, Col {cursor.column} ({cursor.direction.toUpperCase()})

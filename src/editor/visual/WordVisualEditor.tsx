@@ -9,21 +9,25 @@ import {
 } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { UI_TRANSLATIONS, type UiLang } from "../../i18n/translations.ts";
+import type { BibEntrySummary } from "../../texEnvClient.ts";
 import { extractDocumentLatexContext } from "../intellisense/documentContext.ts";
 import {
   getVisualBackslashSuggestions,
   getVisualSlashSuggestions,
   type VisualBackslashSuggestion,
 } from "../intellisense/latexCatalog.ts";
+import type { LatexOutline } from "../outline/latexOutline.ts";
+import type { DocumentClassInfo } from "./latexDocumentActions.ts";
 import {
   latexToTiptapDoc,
   tiptapDocToLatex,
   type LatexDocumentEnvelope,
+  type SmartBlockKind,
   type TiptapJsonNode,
 } from "./latexTiptapCodec.ts";
 import { createWathiqaTiptapExtensions } from "./tiptapExtensions.ts";
 import { VisualEditorContext } from "./VisualNodeViews.tsx";
-import { WordRibbon } from "./WordRibbon.tsx";
+import { type DocumentLayoutUpdate, WordRibbon } from "./WordRibbon.tsx";
 
 export interface WordVisualEditorHandle {
   jumpToLine: (lineNumber: number) => void;
@@ -38,10 +42,23 @@ export interface WordVisualEditorProps {
   projectTexPath: string | null;
   uiLang: UiLang;
   hasChapters: boolean;
+  docClassInfo: DocumentClassInfo;
+  chapterCount: number;
+  outline: LatexOutline;
+  availableFonts: readonly string[];
+  activeDocFont: string;
+  activeMarginsCm?: number;
+  activeLineSpacing?: "single" | "onehalf" | "double";
+  bibEntries: readonly BibEntrySummary[];
   fullPageMode: boolean;
   onChange: (nextLatex: string) => void;
   onCursorLineChange?: (line: number) => void;
   onEnsurePackages?: (packages: readonly string[]) => void;
+  onChangeDocumentFont: (fontName: string) => void;
+  onChangeDocumentLayout: (patch: DocumentLayoutUpdate) => void;
+  onUpdateTitleMeta: (meta: { title?: string; author?: string; date?: string }) => void;
+  onOpenThemeTab?: () => void;
+  onJumpToLine?: (line: number) => void;
   onSwitchToCodeMode?: () => void;
   onOpenImageTool: () => void;
   onOpenAdvancedTableTool: () => void;
@@ -74,6 +91,25 @@ function stripSnippetPlaceholders(snippet: string): string {
   return out;
 }
 
+function defaultRawLatexForSmartBlock(kind: SmartBlockKind): string {
+  switch (kind) {
+    case "maketitle":
+      return "\\maketitle";
+    case "toc":
+      return "\\tableofcontents";
+    case "lof":
+      return "\\listoffigures";
+    case "lot":
+      return "\\listoftables";
+    case "pagebreak":
+      return "\\newpage";
+    case "appendix":
+      return "\\appendix";
+    case "bibliography":
+      return "\\bibliographystyle{plain}\n\\bibliography{references}";
+  }
+}
+
 function resolveLineFromSelection(
   editor: ReturnType<typeof useEditor>,
   fallbackLine: number,
@@ -95,10 +131,23 @@ export const WordVisualEditor = forwardRef<
     projectTexPath,
     uiLang,
     hasChapters,
+    docClassInfo,
+    chapterCount,
+    outline,
+    availableFonts,
+    activeDocFont,
+    activeMarginsCm,
+    activeLineSpacing,
+    bibEntries,
     fullPageMode,
     onChange,
     onCursorLineChange,
     onEnsurePackages,
+    onChangeDocumentFont,
+    onChangeDocumentLayout,
+    onUpdateTitleMeta,
+    onOpenThemeTab,
+    onJumpToLine,
     onSwitchToCodeMode,
     onOpenImageTool,
     onOpenAdvancedTableTool,
@@ -112,6 +161,7 @@ export const WordVisualEditor = forwardRef<
   const onCursorLineChangeRef = useRef(onCursorLineChange);
   onChangeRef.current = onChange;
   onCursorLineChangeRef.current = onCursorLineChange;
+
   const initialParsed = useMemo(() => latexToTiptapDoc(value), [docSessionId]);
   const envelopeRef = useRef<LatexDocumentEnvelope>(initialParsed.envelope);
   const [envelopeMeta, setEnvelopeMeta] = useState<LatexDocumentEnvelope>(
@@ -129,6 +179,10 @@ export const WordVisualEditor = forwardRef<
   const executeMenuItemRef = useRef<(item: TriggerMenuItem) => void>(() => {});
 
   const docLatexCtx = useMemo(() => extractDocumentLatexContext(value), [value]);
+  const hasMaketitleBlock = useMemo(
+    () => /^[^%\n]*\\maketitle\b/m.test(value),
+    [value],
+  );
 
   const menuItems: TriggerMenuItem[] = useMemo(() => {
     if (!triggerMenu) return [];
@@ -182,15 +236,14 @@ export const WordVisualEditor = forwardRef<
           }
           if (event.key === "ArrowDown") {
             event.preventDefault();
-            const next = (selectedMenuIdxRef.current + 1) % items.length;
-            setSelectedMenuIdx(next);
+            setSelectedMenuIdx((selectedMenuIdxRef.current + 1) % items.length);
             return true;
           }
           if (event.key === "ArrowUp") {
             event.preventDefault();
-            const next =
-              (selectedMenuIdxRef.current - 1 + items.length) % items.length;
-            setSelectedMenuIdx(next);
+            setSelectedMenuIdx(
+              (selectedMenuIdxRef.current - 1 + items.length) % items.length,
+            );
             return true;
           }
           if (event.key === "Enter" || event.key === "Tab") {
@@ -252,11 +305,17 @@ export const WordVisualEditor = forwardRef<
         const top = containerRect
           ? Math.max(
               16,
-              coords.bottom - containerRect.top + (scrollContainerRef.current?.scrollTop ?? 0) + 6,
+              coords.bottom -
+                containerRect.top +
+                (scrollContainerRef.current?.scrollTop ?? 0) +
+                6,
             )
           : coords.bottom + 6;
         const left = containerRect
-          ? Math.max(16, Math.min(containerRect.width - 330, coords.left - containerRect.left))
+          ? Math.max(
+              16,
+              Math.min(containerRect.width - 330, coords.left - containerRect.left),
+            )
           : coords.left;
 
         if (bsMatch) {
@@ -285,7 +344,6 @@ export const WordVisualEditor = forwardRef<
     [docSessionId],
   );
 
-  // Synchroniser uniquement quand `value` change depuis l'extérieur (Code Mode, Correctif, Thème, Chargement)
   useEffect(() => {
     if (!editor) return;
     if (value === lastEmittedLatexRef.current) {
@@ -298,6 +356,108 @@ export const WordVisualEditor = forwardRef<
     editor.commands.setContent(parsed.doc, { emitUpdate: false });
   }, [editor, value]);
 
+  const insertSmartBlockNode = useCallback(
+    (kind: SmartBlockKind) => {
+      if (!editor) return;
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "smartBlock",
+          attrs: { kind, rawLatex: defaultRawLatexForSmartBlock(kind) },
+        })
+        .run();
+    },
+    [editor],
+  );
+
+  const insertCalloutBox = useCallback(() => {
+    editor
+      ?.chain()
+      .focus()
+      .insertContent({
+        type: "rawLatexBlock",
+        attrs: {
+          envName: "tcolorbox",
+          rawLatex:
+            "\\begin{tcolorbox}[title=Remarque]\n  Votre texte ici.\n\\end{tcolorbox}",
+        },
+      })
+      .run();
+    onEnsurePackages?.(["tcolorbox"]);
+  }, [editor, onEnsurePackages]);
+
+  const insertTheoremBox = useCallback(() => {
+    editor
+      ?.chain()
+      .focus()
+      .insertContent({
+        type: "rawLatexBlock",
+        attrs: {
+          envName: "theorem",
+          rawLatex:
+            "\\begin{theorem}\n  Énoncé du théorème ici.\n\\end{theorem}",
+        },
+      })
+      .run();
+    onEnsurePackages?.(["amsthm"]);
+  }, [editor, onEnsurePackages]);
+
+  const insertArabicBlock = useCallback(() => {
+    editor
+      ?.chain()
+      .focus()
+      .insertContent({
+        type: "rawLatexBlock",
+        attrs: {
+          envName: "otherlanguage",
+          rawLatex:
+            "\\begin{otherlanguage}{arabic}\n  اكتب فقرة عربية هنا.\n\\end{otherlanguage}",
+        },
+      })
+      .run();
+  }, [editor]);
+
+  const insertCodeBlock = useCallback(() => {
+    editor
+      ?.chain()
+      .focus()
+      .insertContent({
+        type: "rawLatexBlock",
+        attrs: {
+          envName: "lstlisting",
+          rawLatex: "\\begin{lstlisting}\n% Code\n\\end{lstlisting}",
+        },
+      })
+      .run();
+    onEnsurePackages?.(["listings"]);
+  }, [editor, onEnsurePackages]);
+
+  const insertRawBlock = useCallback(() => {
+    editor
+      ?.chain()
+      .focus()
+      .insertContent({
+        type: "rawLatexBlock",
+        attrs: {
+          envName: "",
+          rawLatex: "% Code LaTeX libre\n",
+        },
+      })
+      .run();
+  }, [editor]);
+
+  const insertFootnote = useCallback(() => {
+    editor
+      ?.chain()
+      .focus()
+      .insertContent({
+        type: "inlineLatexRaw",
+        attrs: { rawLatex: "\\footnote{Texte de la note.}" },
+      })
+      .run();
+  }, [editor]);
+
   const executeMenuItem = useCallback(
     (item: TriggerMenuItem) => {
       if (!editor || !triggerMenu) return;
@@ -307,14 +467,49 @@ export const WordVisualEditor = forwardRef<
       if (item.kind === "slash") {
         editor.chain().focus().deleteRange(range).run();
         switch (item.id) {
+          case "chapter":
+            editor
+              .chain()
+              .focus()
+              .setHeading({ level: 1 })
+              .updateAttributes("heading", { level: 1, command: "chapter" })
+              .run();
+            if (!docClassInfo.supportsChapters) {
+              onChangeDocumentLayout({ docClass: "report" });
+            }
+            break;
           case "heading1":
-            editor.chain().focus().setHeading({ level: 1 }).run();
+            editor
+              .chain()
+              .focus()
+              .setHeading({ level: docClassInfo.supportsChapters ? 2 : 1 })
+              .updateAttributes("heading", {
+                level: docClassInfo.supportsChapters ? 2 : 1,
+                command: "section",
+              })
+              .run();
             break;
           case "heading2":
-            editor.chain().focus().setHeading({ level: 2 }).run();
+            editor
+              .chain()
+              .focus()
+              .setHeading({ level: docClassInfo.supportsChapters ? 3 : 2 })
+              .updateAttributes("heading", {
+                level: docClassInfo.supportsChapters ? 3 : 2,
+                command: "subsection",
+              })
+              .run();
             break;
           case "heading3":
-            editor.chain().focus().setHeading({ level: 3 }).run();
+            editor
+              .chain()
+              .focus()
+              .setHeading({ level: docClassInfo.supportsChapters ? 4 : 3 })
+              .updateAttributes("heading", {
+                level: docClassInfo.supportsChapters ? 4 : 3,
+                command: "subsubsection",
+              })
+              .run();
             break;
           case "bulletList":
             editor.chain().focus().toggleBulletList().run();
@@ -349,61 +544,35 @@ export const WordVisualEditor = forwardRef<
           case "quote":
             editor.chain().focus().toggleBlockquote().run();
             break;
+          case "toc":
+            insertSmartBlockNode("toc");
+            break;
+          case "lof":
+            insertSmartBlockNode("lof");
+            break;
+          case "lot":
+            insertSmartBlockNode("lot");
+            break;
+          case "pagebreak":
+            insertSmartBlockNode("pagebreak");
+            break;
+          case "appendix":
+            insertSmartBlockNode("appendix");
+            break;
+          case "footnote":
+            insertFootnote();
+            break;
           case "callout":
-            editor
-              .chain()
-              .focus()
-              .insertContent({
-                type: "rawLatexBlock",
-                attrs: {
-                  envName: "tcolorbox",
-                  rawLatex:
-                    "\\begin{tcolorbox}[title=Remarque]\n  Votre texte ici.\n\\end{tcolorbox}",
-                },
-              })
-              .run();
-            onEnsurePackages?.(["tcolorbox"]);
+            insertCalloutBox();
             break;
           case "arabicBlock":
-            editor
-              .chain()
-              .focus()
-              .insertContent({
-                type: "rawLatexBlock",
-                attrs: {
-                  envName: "otherlanguage",
-                  rawLatex:
-                    "\\begin{otherlanguage}{arabic}\n  اكتب فقرة عربية هنا.\n\\end{otherlanguage}",
-                },
-              })
-              .run();
+            insertArabicBlock();
             break;
           case "codeBlock":
-            editor
-              .chain()
-              .focus()
-              .insertContent({
-                type: "rawLatexBlock",
-                attrs: {
-                  envName: "lstlisting",
-                  rawLatex: "\\begin{lstlisting}\n% Code\n\\end{lstlisting}",
-                },
-              })
-              .run();
-            onEnsurePackages?.(["listings"]);
+            insertCodeBlock();
             break;
           case "rawLatex":
-            editor
-              .chain()
-              .focus()
-              .insertContent({
-                type: "rawLatexBlock",
-                attrs: {
-                  envName: "",
-                  rawLatex: "% Code LaTeX libre\n",
-                },
-              })
-              .run();
+            insertRawBlock();
             break;
           default:
             break;
@@ -420,16 +589,43 @@ export const WordVisualEditor = forwardRef<
         onEnsurePackages?.([sug.pkg]);
       }
 
-      if (sug.name === "section" || sug.name === "chapter") {
-        editor.chain().focus().setHeading({ level: 1 }).run();
+      if (sug.name === "chapter" || sug.name === "part") {
+        editor
+          .chain()
+          .focus()
+          .setHeading({ level: 1 })
+          .updateAttributes("heading", { level: 1, command: sug.name })
+          .run();
+        return;
+      }
+      if (sug.name === "section") {
+        const lvl = docClassInfo.supportsChapters ? 2 : 1;
+        editor
+          .chain()
+          .focus()
+          .setHeading({ level: lvl })
+          .updateAttributes("heading", { level: lvl, command: "section" })
+          .run();
         return;
       }
       if (sug.name === "subsection") {
-        editor.chain().focus().setHeading({ level: 2 }).run();
+        const lvl = docClassInfo.supportsChapters ? 3 : 2;
+        editor
+          .chain()
+          .focus()
+          .setHeading({ level: lvl })
+          .updateAttributes("heading", { level: lvl, command: "subsection" })
+          .run();
         return;
       }
       if (sug.name === "subsubsection") {
-        editor.chain().focus().setHeading({ level: 3 }).run();
+        const lvl = docClassInfo.supportsChapters ? 4 : 3;
+        editor
+          .chain()
+          .focus()
+          .setHeading({ level: lvl })
+          .updateAttributes("heading", { level: lvl, command: "subsubsection" })
+          .run();
         return;
       }
 
@@ -471,7 +667,20 @@ export const WordVisualEditor = forwardRef<
         })
         .run();
     },
-    [editor, onEnsurePackages, onOpenImageTool, triggerMenu],
+    [
+      docClassInfo.supportsChapters,
+      editor,
+      insertArabicBlock,
+      insertCalloutBox,
+      insertCodeBlock,
+      insertFootnote,
+      insertRawBlock,
+      insertSmartBlockNode,
+      onChangeDocumentLayout,
+      onEnsurePackages,
+      onOpenImageTool,
+      triggerMenu,
+    ],
   );
 
   useEffect(() => {
@@ -541,15 +750,32 @@ export const WordVisualEditor = forwardRef<
   const openMenuAtCursor = useCallback(
     (kind: "slash" | "backslash") => {
       if (!editor) return;
-      const char = kind === "slash" ? "/" : "\\";
-      editor.chain().focus().insertContent(char).run();
+      editor.chain().focus().insertContent(kind === "slash" ? "/" : "\\").run();
     },
     [editor],
   );
 
   const visualCtxValue = useMemo(
-    () => ({ projectTexPath, uiLang, hasChapters }),
-    [projectTexPath, uiLang, hasChapters],
+    () => ({
+      projectTexPath,
+      uiLang,
+      hasChapters,
+      outline,
+      titlePreview: envelopeMeta.titlePreview,
+      bibEntriesCount: bibEntries.length,
+      onUpdateTitleMeta,
+      onJumpToLine,
+    }),
+    [
+      bibEntries.length,
+      envelopeMeta.titlePreview,
+      hasChapters,
+      onJumpToLine,
+      onUpdateTitleMeta,
+      outline,
+      projectTexPath,
+      uiLang,
+    ],
   );
 
   return (
@@ -557,10 +783,24 @@ export const WordVisualEditor = forwardRef<
       <WordRibbon
         editor={editor}
         uiLang={uiLang}
+        docClassInfo={docClassInfo}
+        chapterCount={chapterCount}
+        availableFonts={availableFonts}
+        activeDocFont={activeDocFont}
+        activeMarginsCm={activeMarginsCm}
+        activeLineSpacing={activeLineSpacing}
+        labels={docLatexCtx.labels}
+        bibEntries={bibEntries}
+        bibitems={docLatexCtx.bibitems}
+        onChangeDocumentFont={onChangeDocumentFont}
+        onChangeDocumentLayout={onChangeDocumentLayout}
+        onEnsurePackages={onEnsurePackages}
         onOpenImageTool={onOpenImageTool}
         onOpenAdvancedTableTool={onOpenAdvancedTableTool}
+        onOpenThemeTab={onOpenThemeTab}
         onTriggerSlashMenu={() => openMenuAtCursor("slash")}
         onTriggerBackslashMenu={() => openMenuAtCursor("backslash")}
+        onInsertSmartBlock={insertSmartBlockNode}
         onInsertInlineMath={() =>
           editor
             ?.chain()
@@ -581,12 +821,16 @@ export const WordVisualEditor = forwardRef<
             })
             .run()
         }
+        onInsertCalloutBox={insertCalloutBox}
+        onInsertTheoremBox={insertTheoremBox}
+        onInsertArabicBlock={insertArabicBlock}
+        onInsertCodeBlock={insertCodeBlock}
+        onInsertRawBlock={insertRawBlock}
+        onInsertFootnote={insertFootnote}
       />
 
       <div className="wq-word-scroll" ref={scrollContainerRef}>
-        <div
-          className={`wq-word-page ${hasChapters ? "has-chapters" : ""}`}
-        >
+        <div className={`wq-word-page ${hasChapters ? "has-chapters" : ""}`}>
           {envelopeMeta.hasDocumentEnv && (
             <div className="wq-word-preamble-banner" dir="ltr">
               <div className="wq-word-preamble-bar">
@@ -616,27 +860,28 @@ export const WordVisualEditor = forwardRef<
                   {envelopeMeta.preamblePrefix}
                 </pre>
               )}
-              {(envelopeMeta.titlePreview.title ||
-                envelopeMeta.titlePreview.author) && (
-                <div className="wq-word-doc-header" dir="auto">
-                  {envelopeMeta.titlePreview.title && (
-                    <div className="wq-word-doc-title">
-                      {envelopeMeta.titlePreview.title}
-                    </div>
-                  )}
-                  {(envelopeMeta.titlePreview.author ||
-                    envelopeMeta.titlePreview.date) && (
-                    <div className="wq-word-doc-meta">
-                      {[
-                        envelopeMeta.titlePreview.author,
-                        envelopeMeta.titlePreview.date,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </div>
-                  )}
-                </div>
-              )}
+              {!hasMaketitleBlock &&
+                (envelopeMeta.titlePreview.title ||
+                  envelopeMeta.titlePreview.author) && (
+                  <div className="wq-word-doc-header" dir="auto">
+                    {envelopeMeta.titlePreview.title && (
+                      <div className="wq-word-doc-title">
+                        {envelopeMeta.titlePreview.title}
+                      </div>
+                    )}
+                    {(envelopeMeta.titlePreview.author ||
+                      envelopeMeta.titlePreview.date) && (
+                      <div className="wq-word-doc-meta">
+                        {[
+                          envelopeMeta.titlePreview.author,
+                          envelopeMeta.titlePreview.date,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    )}
+                  </div>
+                )}
             </div>
           )}
 

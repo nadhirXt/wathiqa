@@ -13,6 +13,11 @@ import {
 } from "../../packages/transpilers/index.ts";
 import { isTauriRuntime, parentDirectoryOf } from "../fsClient.ts";
 import {
+  countChaptersInSource,
+  detectDocumentClassInfo,
+  updateDocumentClassInSource,
+} from "../editor/visual/latexDocumentActions.ts";
+import {
   getUiDirection,
   UI_TRANSLATIONS,
   type UiLang,
@@ -351,7 +356,18 @@ export function ThemeStudioPanel({
           forceOverwrite: guardMode === "revert_authorized",
         });
       }
-      const nextDoc = prepareDocumentForTheme(docContent, {
+      let sourceToPrepare = docContent;
+      const curClassInfo = detectDocumentClassInfo(docContent);
+      if (
+        injectInput &&
+        curClassInfo.docClass !== config.documentKind &&
+        (config.documentKind !== "article" || countChaptersInSource(docContent) === 0)
+      ) {
+        sourceToPrepare = updateDocumentClassInSource(docContent, {
+          docClass: config.documentKind,
+        });
+      }
+      const nextDoc = prepareDocumentForTheme(sourceToPrepare, {
         injectInput,
         documentKind: config.documentKind,
       });

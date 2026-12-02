@@ -220,4 +220,69 @@ describe("Codec bidirectionnel sans perte LaTeX ↔ TipTap (T2.10)", () => {
     assert.ok(output.includes("\\includegraphics[width=0.8\\textwidth]{images/courbe.png}"));
     assert.ok(output.includes("\\caption{Courbe de convergence}"));
   });
+
+  it("gère \\chapter, \\part, couleurs HTML, surlignage, tailles, exposant/indice et smartBlock", () => {
+    const rich = [
+      "\\documentclass{report}",
+      "\\begin{document}",
+      "\\maketitle",
+      "\\tableofcontents",
+      "\\listoffigures",
+      "\\listoftables",
+      "\\part{Fondations}",
+      "\\chapter{Chapitre Un}",
+      "\\section{Détails}",
+      "Texte avec \\textcolor[HTML]{DC2626}{rouge}, \\colorbox[HTML]{FEF08A}{surligné}, {\\large grand}, \\textsf{sans}, x\\textsuperscript{2} et H\\textsubscript{2}O.",
+      "\\newpage",
+      "\\appendix",
+      "\\end{document}",
+      "",
+    ].join("\n");
+
+    const parsed = latexToTiptapDoc(rich);
+    const types = parsed.doc.content!.map((b) =>
+      b.type === "smartBlock" ? `smart:${b.attrs?.kind}` : `${b.type}:${b.attrs?.command ?? ""}`,
+    );
+    assert.ok(types.includes("smart:maketitle"));
+    assert.ok(types.includes("smart:toc"));
+    assert.ok(types.includes("smart:lof"));
+    assert.ok(types.includes("smart:lot"));
+    assert.ok(types.includes("smart:pagebreak"));
+    assert.ok(types.includes("smart:appendix"));
+    assert.ok(types.includes("heading:part"));
+    assert.ok(types.includes("heading:chapter"));
+    assert.ok(types.includes("heading:section"));
+
+    // Vérifier qu'une édition d'un seul mot dans le paragraphe conserve toutes les marques
+    const paraIdx = parsed.doc.content!.findIndex((b) => b.type === "paragraph");
+    assert.ok(paraIdx !== -1);
+    const modifiedDoc: TiptapJsonNode = {
+      ...parsed.doc,
+      content: parsed.doc.content!.map((b, idx) =>
+        idx === paraIdx
+          ? {
+              ...b,
+              content: [
+                ...(b.content ?? []),
+                {
+                  type: "text",
+                  text: " Ajout bleu.",
+                  marks: [{ type: "latexTextStyle", attrs: { color: "#0f52ba", fontSize: "Large" } }],
+                },
+              ],
+            }
+          : b,
+      ),
+    };
+
+    const reserialized = tiptapDocToLatex(modifiedDoc, parsed.envelope);
+    assert.ok(reserialized.includes("\\textcolor[HTML]{DC2626}{rouge}"));
+    assert.ok(reserialized.includes("\\colorbox[HTML]{FEF08A}{surligné}"));
+    assert.ok(reserialized.includes("{\\large grand}"));
+    assert.ok(reserialized.includes("\\textsf{sans}"));
+    assert.ok(reserialized.includes("\\textsuperscript{2}"));
+    assert.ok(reserialized.includes("\\textsubscript{2}"));
+    assert.ok(reserialized.includes("{\\Large \\textcolor[HTML]{0F52BA}{ Ajout bleu.}}"));
+    assert.ok(reserialized.includes("\\chapter{Chapitre Un}"));
+  });
 });

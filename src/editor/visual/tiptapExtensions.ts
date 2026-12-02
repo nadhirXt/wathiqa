@@ -1,4 +1,4 @@
-import { Extension, Node, ReactNodeViewRenderer, mergeAttributes } from "@tiptap/react";
+import { Extension, Mark, Node, ReactNodeViewRenderer, mergeAttributes } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
@@ -8,6 +8,7 @@ import {
   InlineMathView,
   MathBlockView,
   RawLatexBlockView,
+  SmartBlockView,
 } from "./VisualNodeViews.tsx";
 
 const PRESERVED_BLOCK_TYPES = [
@@ -19,8 +20,86 @@ const PRESERVED_BLOCK_TYPES = [
   "table",
   "mathBlock",
   "figureBlock",
+  "smartBlock",
   "rawLatexBlock",
 ];
+
+const LATEX_SIZE_CSS_MAP: Record<string, string> = {
+  tiny: "0.7em",
+  scriptsize: "0.78em",
+  footnotesize: "0.85em",
+  small: "0.92em",
+  normalsize: "1em",
+  large: "1.15em",
+  Large: "1.32em",
+  LARGE: "1.55em",
+  huge: "1.82em",
+  Huge: "2.1em",
+};
+
+export const SuperscriptMark = Mark.create({
+  name: "superscript",
+  parseHTML() {
+    return [{ tag: "sup" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["sup", mergeAttributes(HTMLAttributes), 0];
+  },
+});
+
+export const SubscriptMark = Mark.create({
+  name: "subscript",
+  parseHTML() {
+    return [{ tag: "sub" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["sub", mergeAttributes(HTMLAttributes), 0];
+  },
+});
+
+export const LatexTextStyleMark = Mark.create({
+  name: "latexTextStyle",
+  addAttributes() {
+    return {
+      fontFamily: { default: null },
+      fontSize: { default: null },
+      color: { default: null },
+      highlight: { default: null },
+    };
+  },
+  parseHTML() {
+    return [{ tag: "span[data-wathiqa-text-style]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const styles: string[] = [];
+    const attrs: Record<string, string> = { "data-wathiqa-text-style": "1" };
+
+    const ff = HTMLAttributes.fontFamily;
+    if (ff === "serif") styles.push("font-family: var(--wq-doc-font-main, Georgia, serif)");
+    else if (ff === "sans") styles.push("font-family: var(--wq-doc-font-sans, system-ui, sans-serif)");
+    else if (ff === "mono") styles.push("font-family: var(--wq-doc-font-mono, ui-monospace, monospace)");
+    else if (ff === "smallcaps") styles.push("font-variant: small-caps");
+
+    const fsKey = String(HTMLAttributes.fontSize ?? "");
+    if (fsKey && LATEX_SIZE_CSS_MAP[fsKey]) {
+      styles.push(`font-size: ${LATEX_SIZE_CSS_MAP[fsKey]}`);
+    }
+
+    if (typeof HTMLAttributes.color === "string" && HTMLAttributes.color.trim()) {
+      styles.push(`color: ${HTMLAttributes.color.trim()}`);
+    }
+    if (typeof HTMLAttributes.highlight === "string" && HTMLAttributes.highlight.trim()) {
+      styles.push(
+        `background-color: ${HTMLAttributes.highlight.trim()}; border-radius: 3px; padding: 0 2px`,
+      );
+    }
+
+    if (styles.length > 0) {
+      attrs.style = styles.join("; ");
+    }
+    return ["span", attrs, 0];
+  },
+});
 
 /**
  * Conserve sur chaque bloc top-level les métadonnées de diff (`origRaw`, `leadingSep`,
@@ -289,6 +368,32 @@ export const RawLatexBlockNode = Node.create({
   },
 });
 
+export const SmartBlockNode = Node.create({
+  name: "smartBlock",
+  group: "block",
+  atom: true,
+  draggable: true,
+
+  addAttributes() {
+    return {
+      kind: { default: "toc" },
+      rawLatex: { default: "" },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: "div[data-wathiqa-smart-block]" }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ["div", mergeAttributes(HTMLAttributes, { "data-wathiqa-smart-block": "1" })];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(SmartBlockView);
+  },
+});
+
 export function createWathiqaTiptapExtensions() {
   return [
     StarterKit.configure({
@@ -306,11 +411,15 @@ export function createWathiqaTiptapExtensions() {
     TableRow,
     TableHeader,
     TableCell,
+    SuperscriptMark,
+    SubscriptMark,
+    LatexTextStyleMark,
     WathiqaBlockPreserveExtension,
     InlineMathNode,
     InlineLatexRawNode,
     MathBlockNode,
     FigureBlockNode,
+    SmartBlockNode,
     RawLatexBlockNode,
   ];
 }

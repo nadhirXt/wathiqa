@@ -1,51 +1,177 @@
+import { useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { UI_TRANSLATIONS, type UiLang } from "../../i18n/translations.ts";
+import type { BibEntrySummary } from "../../texEnvClient.ts";
+import type { BibItemDefinition, LabelDefinition } from "../intellisense/documentContext.ts";
+import type {
+  DocumentClassInfo,
+  LatexFontSizeOption,
+  LatexPaperSizeOption,
+} from "./latexDocumentActions.ts";
+
+export type RibbonTabId = "home" | "insert" | "layout" | "references";
+
+export interface DocumentLayoutUpdate {
+  docClass?: string;
+  fontSizePt?: LatexFontSizeOption;
+  paperSize?: LatexPaperSizeOption;
+  twocolumn?: boolean;
+  convertChaptersToSections?: boolean;
+  marginsCm?: number;
+  lineSpacing?: "single" | "onehalf" | "double";
+}
 
 export interface WordRibbonProps {
   editor: Editor | null;
   uiLang: UiLang;
+  docClassInfo: DocumentClassInfo;
+  chapterCount: number;
+  availableFonts: readonly string[];
+  activeDocFont: string;
+  activeMarginsCm?: number;
+  activeLineSpacing?: "single" | "onehalf" | "double";
+  labels: readonly LabelDefinition[];
+  bibEntries: readonly BibEntrySummary[];
+  bibitems: readonly BibItemDefinition[];
+  onChangeDocumentFont: (fontName: string) => void;
+  onChangeDocumentLayout: (patch: DocumentLayoutUpdate) => void;
+  onEnsurePackages?: (packages: readonly string[]) => void;
   onOpenImageTool: () => void;
   onOpenAdvancedTableTool: () => void;
+  onOpenThemeTab?: () => void;
   onTriggerSlashMenu: () => void;
   onTriggerBackslashMenu: () => void;
+  onInsertSmartBlock: (kind: "maketitle" | "toc" | "lof" | "lot" | "pagebreak" | "appendix" | "bibliography") => void;
   onInsertInlineMath: () => void;
   onInsertDisplayMath: () => void;
+  onInsertCalloutBox: () => void;
+  onInsertTheoremBox: () => void;
+  onInsertArabicBlock: () => void;
+  onInsertCodeBlock: () => void;
+  onInsertRawBlock: () => void;
+  onInsertFootnote: () => void;
 }
 
-function getCurrentHeadingSelectValue(editor: Editor | null): string {
-  if (!editor) return "p";
-  for (const level of [1, 2, 3, 4] as const) {
-    if (editor.isActive("heading", { level })) {
-      return `h${level}`;
-    }
+function getStyleSelectValue(editor: Editor | null, supportsChapters: boolean): string {
+  if (!editor || !editor.isActive("heading")) return "p";
+  const attrs = editor.getAttributes("heading");
+  const cmd = typeof attrs.command === "string" ? attrs.command : "";
+  if (
+    cmd === "part" ||
+    cmd === "chapter" ||
+    cmd === "section" ||
+    cmd === "subsection" ||
+    cmd === "subsubsection" ||
+    cmd === "paragraph"
+  ) {
+    return cmd;
   }
-  return "p";
+  const lvl = Number(attrs.level ?? 1);
+  if (supportsChapters) {
+    if (lvl === 1) return "chapter";
+    if (lvl === 2) return "section";
+    if (lvl === 3) return "subsection";
+    return "subsubsection";
+  }
+  if (lvl === 1) return "section";
+  if (lvl === 2) return "subsection";
+  if (lvl === 3) return "subsubsection";
+  return "paragraph";
+}
+
+function applyLatexTextStylePatch(
+  editor: Editor | null,
+  patch: Record<string, string | null>,
+): void {
+  if (!editor) return;
+  const cur = editor.getAttributes("latexTextStyle") as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...cur, ...patch };
+  const hasAny = Boolean(
+    merged.fontFamily || merged.fontSize || merged.color || merged.highlight,
+  );
+  if (!hasAny) {
+    editor.chain().focus().unsetMark("latexTextStyle").run();
+  } else {
+    editor.chain().focus().setMark("latexTextStyle", merged).run();
+  }
 }
 
 export function WordRibbon({
   editor,
   uiLang,
+  docClassInfo,
+  chapterCount,
+  availableFonts,
+  activeDocFont,
+  activeMarginsCm = 2.5,
+  activeLineSpacing = "onehalf",
+  labels,
+  bibEntries,
+  bibitems,
+  onChangeDocumentFont,
+  onChangeDocumentLayout,
+  onEnsurePackages,
   onOpenImageTool,
   onOpenAdvancedTableTool,
+  onOpenThemeTab,
   onTriggerSlashMenu,
   onTriggerBackslashMenu,
+  onInsertSmartBlock,
   onInsertInlineMath,
   onInsertDisplayMath,
+  onInsertCalloutBox,
+  onInsertTheoremBox,
+  onInsertArabicBlock,
+  onInsertCodeBlock,
+  onInsertRawBlock,
+  onInsertFootnote,
 }: WordRibbonProps) {
   const t = UI_TRANSLATIONS[uiLang];
-  const headingVal = getCurrentHeadingSelectValue(editor);
-  const inTable = Boolean(editor?.isActive("table"));
+  const [activeTab, setActiveTab] = useState<RibbonTabId>("home");
+  const [pendingArticleConvert, setPendingArticleConvert] = useState(false);
+  const [labelDraft, setLabelDraft] = useState("");
+  const [textColor, setTextColor] = useState("#0F52BA");
+  const [highlightColor, setHighlightColor] = useState("#FEF08A");
 
-  const applyHeadingChange = (val: string) => {
+  const inTable = Boolean(editor?.isActive("table"));
+  const headingStyleVal = getStyleSelectValue(editor, docClassInfo.supportsChapters);
+  const isStarredHeading = Boolean(
+    editor?.isActive("heading") && editor.getAttributes("heading").starred,
+  );
+  const activeStyleAttrs = (editor?.getAttributes("latexTextStyle") ?? {}) as {
+    fontFamily?: string | null;
+    fontSize?: string | null;
+    color?: string | null;
+    highlight?: string | null;
+  };
+
+  const applyHeadingCommand = (cmd: string) => {
     if (!editor) return;
-    if (val === "p") {
+    if (cmd === "p") {
       editor.chain().focus().setParagraph().run();
       return;
     }
-    const level = Number.parseInt(val.slice(1), 10) as 1 | 2 | 3 | 4;
-    if (level >= 1 && level <= 4) {
-      editor.chain().focus().setHeading({ level }).run();
-    }
+    const level: 1 | 2 | 3 | 4 = docClassInfo.supportsChapters
+      ? cmd === "part" || cmd === "chapter"
+        ? 1
+        : cmd === "section"
+          ? 2
+          : cmd === "subsection"
+            ? 3
+            : 4
+      : cmd === "section" || cmd === "chapter" || cmd === "part"
+        ? 1
+        : cmd === "subsection"
+          ? 2
+          : cmd === "subsubsection"
+            ? 3
+            : 4;
+    editor
+      .chain()
+      .focus()
+      .setHeading({ level })
+      .updateAttributes("heading", { level, command: cmd })
+      .run();
   };
 
   const applyBlockDir = (dir: "ltr" | "rtl") => {
@@ -58,230 +184,730 @@ export function WordRibbon({
     editor.chain().focus().updateAttributes(typeName, { dir }).run();
   };
 
+  const handleClassSelect = (nextClass: string) => {
+    if (nextClass === "article" && chapterCount > 0) {
+      setPendingArticleConvert(true);
+      return;
+    }
+    setPendingArticleConvert(false);
+    onChangeDocumentLayout({ docClass: nextClass });
+  };
+
+  const allCiteKeys = [
+    ...bibEntries.map((b) => ({
+      key: b.key,
+      hint: [b.author, b.year].filter(Boolean).join(" · "),
+    })),
+    ...bibitems
+      .filter((bi) => !bibEntries.some((b) => b.key === bi.key))
+      .map((bi) => ({ key: bi.key, hint: `L${bi.line}` })),
+  ];
+
   return (
-    <div className="wq-word-ribbon" role="toolbar" aria-label="Ruban Word LaTeX">
-      <div className="wq-ribbon-row">
-        {/* Historique */}
-        <div className="wq-ribbon-group">
+    <div className="wq-word-ribbon" role="toolbar" aria-label="Ruban Microsoft Word LaTeX">
+      <div className="wq-ribbon-tabs" role="tablist">
+        {(
+          [
+            ["home", t.ribbonTabHome],
+            ["insert", t.ribbonTabInsert],
+            ["layout", t.ribbonTabLayout],
+            ["references", t.ribbonTabReferences],
+          ] as const
+        ).map(([tabId, label]) => (
           <button
+            key={tabId}
             type="button"
-            className="wq-ribbon-btn"
-            disabled={!editor?.can().undo()}
-            onClick={() => editor?.chain().focus().undo().run()}
-            title={t.ribbonUndo}
+            role="tab"
+            aria-selected={activeTab === tabId}
+            className={`wq-ribbon-tab ${activeTab === tabId ? "active" : ""}`}
+            onClick={() => setActiveTab(tabId)}
           >
-            ↶
+            {label}
           </button>
-          <button
-            type="button"
-            className="wq-ribbon-btn"
-            disabled={!editor?.can().redo()}
-            onClick={() => editor?.chain().focus().redo().run()}
-            title={t.ribbonRedo}
-          >
-            ↷
-          </button>
-        </div>
-
-        {/* Style paragraphe / titres */}
-        <div className="wq-ribbon-group">
-          <select
-            className="wq-ribbon-select"
-            aria-label="Style"
-            value={headingVal}
-            onChange={(e) => applyHeadingChange(e.target.value)}
-            disabled={!editor}
-          >
-            <option value="p">{t.ribbonStyleParagraph}</option>
-            <option value="h1">{t.ribbonStyleH1}</option>
-            <option value="h2">{t.ribbonStyleH2}</option>
-            <option value="h3">{t.ribbonStyleH3}</option>
-            <option value="h4">{t.ribbonStyleH4}</option>
-          </select>
-        </div>
-
-        {/* Mise en forme texte */}
-        <div className="wq-ribbon-group">
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive("bold") ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().toggleBold().run()}
-            title={`${t.ribbonBold} (Ctrl+B)`}
-          >
-            <strong>G</strong>
-          </button>
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive("italic") ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().toggleItalic().run()}
-            title={`${t.ribbonItalic} (Ctrl+I)`}
-          >
-            <em>I</em>
-          </button>
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive("underline") ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().toggleUnderline().run()}
-            title={`${t.ribbonUnderline} (Ctrl+U)`}
-          >
-            <u>S</u>
-          </button>
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive("code") ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().toggleCode().run()}
-            title={t.ribbonCode}
-          >
-            {"{ }"}
-          </button>
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive("strike") ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().toggleStrike().run()}
-            title={t.ribbonStrike}
-          >
-            <s>ab</s>
-          </button>
-        </div>
-
-        {/* Alignement & Direction LTR/RTL */}
-        <div className="wq-ribbon-group">
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "left" }) ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().setTextAlign("left").run()}
-            title={t.ribbonAlignLeft}
-          >
-            ⫷
-          </button>
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "center" }) ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().setTextAlign("center").run()}
-            title={t.ribbonAlignCenter}
-          >
-            ≡
-          </button>
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "right" }) ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().setTextAlign("right").run()}
-            title={t.ribbonAlignRight}
-          >
-            ⫸
-          </button>
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "justify" }) ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().setTextAlign("justify").run()}
-            title={t.ribbonAlignJustify}
-          >
-            ≣
-          </button>
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive({ dir: "ltr" }) ? "active" : ""}`}
-            onClick={() => applyBlockDir("ltr")}
-            title={t.ribbonDirLtr}
-          >
-            LTR
-          </button>
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive({ dir: "rtl" }) ? "active" : ""}`}
-            onClick={() => applyBlockDir("rtl")}
-            title={t.ribbonDirRtl}
-          >
-            RTL
-          </button>
-        </div>
-
-        {/* Listes & Citation */}
-        <div className="wq-ribbon-group">
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive("bulletList") ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().toggleBulletList().run()}
-            title={t.ribbonBulletList}
-          >
-            • Liste
-          </button>
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive("orderedList") ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-            title={t.ribbonOrderedList}
-          >
-            1. Liste
-          </button>
-          <button
-            type="button"
-            className={`wq-ribbon-btn ${editor?.isActive("blockquote") ? "active" : ""}`}
-            onClick={() => editor?.chain().focus().toggleBlockquote().run()}
-            title={t.ribbonQuote}
-          >
-            ❝
-          </button>
-        </div>
-
-        {/* Insertions LaTeX & Word */}
-        <div className="wq-ribbon-group">
-          <button
-            type="button"
-            className="wq-ribbon-btn"
-            onClick={() =>
-              editor
-                ?.chain()
-                .focus()
-                .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-                .run()
-            }
-            title={t.ribbonInsertTable}
-          >
-            {t.ribbonInsertTable}
-          </button>
-          <button
-            type="button"
-            className="wq-ribbon-btn"
-            onClick={onOpenImageTool}
-            title={t.ribbonInsertImage}
-          >
-            {t.ribbonInsertImage}
-          </button>
-          <button
-            type="button"
-            className="wq-ribbon-btn"
-            onClick={onInsertInlineMath}
-            title={t.ribbonInsertInlineMath}
-          >
-            $x$
-          </button>
-          <button
-            type="button"
-            className="wq-ribbon-btn"
-            onClick={onInsertDisplayMath}
-            title={t.ribbonInsertDisplayMath}
-          >
-            ∑ Bloc
-          </button>
-          <button
-            type="button"
-            className="wq-ribbon-btn wq-ribbon-btn-accent"
-            onClick={onTriggerSlashMenu}
-            title={t.ribbonSlashMenu}
-          >
-            /
-          </button>
-          <button
-            type="button"
-            className="wq-ribbon-btn wq-ribbon-btn-accent"
-            onClick={onTriggerBackslashMenu}
-            title={t.ribbonBackslashMenu}
-          >
-            \
-          </button>
+        ))}
+        <div className="wq-ribbon-class-pill" dir="ltr">
+          \documentclass{"{"}
+          {docClassInfo.docClass}
+          {"}"}
         </div>
       </div>
+
+      {activeTab === "home" && (
+        <div className="wq-ribbon-row">
+          <div className="wq-ribbon-group">
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              disabled={!editor?.can().undo()}
+              onClick={() => editor?.chain().focus().undo().run()}
+              title={t.ribbonUndo}
+            >
+              ↶
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              disabled={!editor?.can().redo()}
+              onClick={() => editor?.chain().focus().redo().run()}
+              title={t.ribbonRedo}
+            >
+              ↷
+            </button>
+          </div>
+
+          {/* Style / Chapitres dynamiques */}
+          <div className="wq-ribbon-group">
+            <select
+              className="wq-ribbon-select"
+              aria-label="Style de bloc"
+              value={headingStyleVal}
+              onChange={(e) => applyHeadingCommand(e.target.value)}
+              disabled={!editor}
+            >
+              <option value="p">{t.ribbonStyleParagraph}</option>
+              {docClassInfo.supportsChapters && (
+                <>
+                  <option value="part">{t.ribbonStylePart}</option>
+                  <option value="chapter">{t.ribbonStyleChapter}</option>
+                </>
+              )}
+              <option value="section">{t.ribbonStyleH1}</option>
+              <option value="subsection">{t.ribbonStyleH2}</option>
+              <option value="subsubsection">{t.ribbonStyleH3}</option>
+              <option value="paragraph">{t.ribbonStyleH4}</option>
+            </select>
+            {editor?.isActive("heading") && (
+              <button
+                type="button"
+                className={`wq-ribbon-btn ${isStarredHeading ? "active" : ""}`}
+                onClick={() =>
+                  editor
+                    .chain()
+                    .focus()
+                    .updateAttributes("heading", { starred: !isStarredHeading })
+                    .run()
+                }
+                title={t.ribbonHeadingStarred}
+              >
+                *
+              </button>
+            )}
+          </div>
+
+          {/* Police globale du document + famille & taille sur sélection */}
+          <div className="wq-ribbon-group">
+            <select
+              className="wq-ribbon-select wq-ribbon-font-select"
+              aria-label={t.ribbonDocFontLabel}
+              title={t.ribbonDocFontLabel}
+              value={activeDocFont}
+              onChange={(e) => onChangeDocumentFont(e.target.value)}
+            >
+              {availableFonts.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="wq-ribbon-select"
+              aria-label={t.ribbonInlineFamilyLabel}
+              title={t.ribbonInlineFamilyLabel}
+              value={activeStyleAttrs.fontFamily ?? ""}
+              onChange={(e) =>
+                applyLatexTextStylePatch(editor, {
+                  fontFamily: e.target.value || null,
+                })
+              }
+              disabled={!editor}
+            >
+              <option value="">Aa</option>
+              <option value="serif">Serif (\textrm)</option>
+              <option value="sans">Sans (\textsf)</option>
+              <option value="mono">Mono (\texttt)</option>
+              <option value="smallcaps">Petites maj. (\textsc)</option>
+            </select>
+
+            <select
+              className="wq-ribbon-select"
+              aria-label={t.ribbonInlineSizeLabel}
+              title={t.ribbonInlineSizeLabel}
+              value={activeStyleAttrs.fontSize ?? ""}
+              onChange={(e) =>
+                applyLatexTextStylePatch(editor, {
+                  fontSize: e.target.value || null,
+                })
+              }
+              disabled={!editor}
+            >
+              <option value="">{t.ribbonSizeNormal}</option>
+              <option value="tiny">tiny (7pt)</option>
+              <option value="scriptsize">scriptsize (8pt)</option>
+              <option value="footnotesize">footnotesize (9pt)</option>
+              <option value="small">small (10pt)</option>
+              <option value="large">large (12pt)</option>
+              <option value="Large">Large (14pt)</option>
+              <option value="LARGE">LARGE (17pt)</option>
+              <option value="huge">huge (20pt)</option>
+              <option value="Huge">Huge (24pt)</option>
+            </select>
+          </div>
+
+          {/* Formatage inline + couleurs LaTeX */}
+          <div className="wq-ribbon-group">
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("bold") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleBold().run()}
+              title={`${t.ribbonBold} (Ctrl+B)`}
+            >
+              <strong>G</strong>
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("italic") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleItalic().run()}
+              title={`${t.ribbonItalic} (Ctrl+I)`}
+            >
+              <em>I</em>
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("underline") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleUnderline().run()}
+              title={`${t.ribbonUnderline} (Ctrl+U)`}
+            >
+              <u>S</u>
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("strike") ? "active" : ""}`}
+              onClick={() => {
+                onEnsurePackages?.(["ulem"]);
+                editor?.chain().focus().toggleStrike().run();
+              }}
+              title={t.ribbonStrike}
+            >
+              <s>ab</s>
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("superscript") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleMark("superscript").run()}
+              title={t.ribbonSuperscript}
+            >
+              x²
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("subscript") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleMark("subscript").run()}
+              title={t.ribbonSubscript}
+            >
+              x₂
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("code") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleCode().run()}
+              title={t.ribbonCode}
+            >
+              {"{ }"}
+            </button>
+
+            <label className="wq-ribbon-color-pick" title={t.ribbonTextColor}>
+              <span>A</span>
+              <input
+                type="color"
+                value={activeStyleAttrs.color || textColor}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setTextColor(val);
+                  onEnsurePackages?.(["xcolor"]);
+                  applyLatexTextStylePatch(editor, { color: val });
+                }}
+              />
+            </label>
+            {activeStyleAttrs.color && (
+              <button
+                type="button"
+                className="wq-ribbon-btn"
+                onClick={() => applyLatexTextStylePatch(editor, { color: null })}
+                title="×"
+              >
+                ×A
+              </button>
+            )}
+
+            <label className="wq-ribbon-color-pick" title={t.ribbonHighlightColor}>
+              <span>🖍</span>
+              <input
+                type="color"
+                value={activeStyleAttrs.highlight || highlightColor}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setHighlightColor(val);
+                  onEnsurePackages?.(["xcolor"]);
+                  applyLatexTextStylePatch(editor, { highlight: val });
+                }}
+              />
+            </label>
+            {activeStyleAttrs.highlight && (
+              <button
+                type="button"
+                className="wq-ribbon-btn"
+                onClick={() => applyLatexTextStylePatch(editor, { highlight: null })}
+                title="×"
+              >
+                ×🖍
+              </button>
+            )}
+          </div>
+
+          {/* Alignement + Direction + Listes */}
+          <div className="wq-ribbon-group">
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "left" }) ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().setTextAlign("left").run()}
+              title={t.ribbonAlignLeft}
+            >
+              ⫷
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "center" }) ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().setTextAlign("center").run()}
+              title={t.ribbonAlignCenter}
+            >
+              ≡
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "right" }) ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().setTextAlign("right").run()}
+              title={t.ribbonAlignRight}
+            >
+              ⫸
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "justify" }) ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().setTextAlign("justify").run()}
+              title={t.ribbonAlignJustify}
+            >
+              ≣
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive({ dir: "ltr" }) ? "active" : ""}`}
+              onClick={() => applyBlockDir("ltr")}
+              title={t.ribbonDirLtr}
+            >
+              LTR
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive({ dir: "rtl" }) ? "active" : ""}`}
+              onClick={() => applyBlockDir("rtl")}
+              title={t.ribbonDirRtl}
+            >
+              RTL
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("bulletList") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleBulletList().run()}
+              title={t.ribbonBulletList}
+            >
+              •
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("orderedList") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+              title={t.ribbonOrderedList}
+            >
+              1.
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("blockquote") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleBlockquote().run()}
+              title={t.ribbonQuote}
+            >
+              ❝
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "insert" && (
+        <div className="wq-ribbon-row">
+          <div className="wq-ribbon-group">
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={() => onInsertSmartBlock("maketitle")}
+            >
+              {t.ribbonInsertTitlePage}
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={() => onInsertSmartBlock("toc")}
+            >
+              {t.ribbonInsertToc}
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={() => onInsertSmartBlock("lof")}
+            >
+              {t.ribbonInsertLof}
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={() => onInsertSmartBlock("lot")}
+            >
+              {t.ribbonInsertLot}
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={() => onInsertSmartBlock("pagebreak")}
+            >
+              {t.ribbonInsertPageBreak}
+            </button>
+          </div>
+
+          <div className="wq-ribbon-group">
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={() =>
+                editor
+                  ?.chain()
+                  .focus()
+                  .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                  .run()
+              }
+            >
+              {t.ribbonInsertTable}
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={onOpenAdvancedTableTool}
+            >
+              {t.ribbonTableAdvanced}
+            </button>
+            <button type="button" className="wq-ribbon-btn" onClick={onOpenImageTool}>
+              {t.ribbonInsertImage}
+            </button>
+          </div>
+
+          <div className="wq-ribbon-group">
+            <button type="button" className="wq-ribbon-btn" onClick={onInsertInlineMath}>
+              $x$
+            </button>
+            <button type="button" className="wq-ribbon-btn" onClick={onInsertDisplayMath}>
+              ∑ {t.ribbonInsertDisplayMath}
+            </button>
+            <button type="button" className="wq-ribbon-btn" onClick={onInsertCalloutBox}>
+              {t.ribbonInsertCallout}
+            </button>
+            <button type="button" className="wq-ribbon-btn" onClick={onInsertTheoremBox}>
+              {t.ribbonInsertTheorem}
+            </button>
+            <button type="button" className="wq-ribbon-btn" onClick={onInsertArabicBlock}>
+              {t.ribbonInsertArabic}
+            </button>
+            <button type="button" className="wq-ribbon-btn" onClick={onInsertCodeBlock}>
+              {t.ribbonInsertCode}
+            </button>
+            <button type="button" className="wq-ribbon-btn" onClick={onInsertRawBlock}>
+              {t.ribbonInsertRaw}
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn wq-ribbon-btn-accent"
+              onClick={onTriggerSlashMenu}
+              title={t.ribbonSlashMenu}
+            >
+              /
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn wq-ribbon-btn-accent"
+              onClick={onTriggerBackslashMenu}
+              title={t.ribbonBackslashMenu}
+            >
+              \
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "layout" && (
+        <div className="wq-ribbon-row">
+          <div className="wq-ribbon-group">
+            <label className="wq-ribbon-labeled">
+              <span>{t.ribbonLayoutClassLabel}</span>
+              <select
+                className="wq-ribbon-select"
+                value={docClassInfo.docClass}
+                onChange={(e) => handleClassSelect(e.target.value)}
+              >
+                <option value="article">article</option>
+                <option value="report">report (\chapter)</option>
+                <option value="book">book (\chapter)</option>
+                <option value="beamer">beamer (slides)</option>
+              </select>
+            </label>
+
+            <label className="wq-ribbon-labeled">
+              <span>{t.ribbonLayoutFontSizeLabel}</span>
+              <select
+                className="wq-ribbon-select"
+                value={docClassInfo.fontSizePt}
+                onChange={(e) =>
+                  onChangeDocumentLayout({
+                    fontSizePt: e.target.value as LatexFontSizeOption,
+                  })
+                }
+              >
+                <option value="10pt">10pt</option>
+                <option value="11pt">11pt</option>
+                <option value="12pt">12pt</option>
+              </select>
+            </label>
+
+            <label className="wq-ribbon-labeled">
+              <span>{t.ribbonLayoutPaperLabel}</span>
+              <select
+                className="wq-ribbon-select"
+                value={docClassInfo.paperSize}
+                onChange={(e) =>
+                  onChangeDocumentLayout({
+                    paperSize: e.target.value as LatexPaperSizeOption,
+                  })
+                }
+              >
+                <option value="a4paper">A4</option>
+                <option value="letterpaper">US Letter</option>
+              </select>
+            </label>
+
+            <label className="wq-ribbon-labeled">
+              <span>{t.ribbonLayoutColumnsLabel}</span>
+              <select
+                className="wq-ribbon-select"
+                value={docClassInfo.twocolumn ? "2" : "1"}
+                onChange={(e) =>
+                  onChangeDocumentLayout({ twocolumn: e.target.value === "2" })
+                }
+              >
+                <option value="1">1 col</option>
+                <option value="2">2 col</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="wq-ribbon-group">
+            <label className="wq-ribbon-labeled">
+              <span>{t.ribbonLayoutMarginsLabel}</span>
+              <select
+                className="wq-ribbon-select"
+                value={String(activeMarginsCm)}
+                onChange={(e) =>
+                  onChangeDocumentLayout({
+                    marginsCm: Number.parseFloat(e.target.value),
+                  })
+                }
+              >
+                <option value="1.5">1.5 cm</option>
+                <option value="2.5">2.5 cm</option>
+                <option value="3.2">3.2 cm</option>
+              </select>
+            </label>
+
+            <label className="wq-ribbon-labeled">
+              <span>{t.ribbonLayoutSpacingLabel}</span>
+              <select
+                className="wq-ribbon-select"
+                value={activeLineSpacing}
+                onChange={(e) =>
+                  onChangeDocumentLayout({
+                    lineSpacing: e.target.value as "single" | "onehalf" | "double",
+                  })
+                }
+              >
+                <option value="single">1.0</option>
+                <option value="onehalf">1.5</option>
+                <option value="double">2.0</option>
+              </select>
+            </label>
+
+            {onOpenThemeTab && (
+              <button
+                type="button"
+                className="wq-ribbon-btn wq-ribbon-btn-accent"
+                onClick={onOpenThemeTab}
+              >
+                {t.ribbonOpenThemeBtn}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {pendingArticleConvert && (
+        <div className="wq-ribbon-warn-bar" role="alert">
+          <span>
+            {t.ribbonChapterConvertWarn.replace("{count}", String(chapterCount))}
+          </span>
+          <button
+            type="button"
+            className="wq-vis-mini-btn is-primary"
+            onClick={() => {
+              setPendingArticleConvert(false);
+              onChangeDocumentLayout({
+                docClass: "article",
+                convertChaptersToSections: true,
+              });
+            }}
+          >
+            {t.ribbonChapterConvertBtn}
+          </button>
+          <button
+            type="button"
+            className="wq-vis-mini-btn"
+            onClick={() => setPendingArticleConvert(false)}
+          >
+            {t.cancel}
+          </button>
+        </div>
+      )}
+
+      {activeTab === "references" && (
+        <div className="wq-ribbon-row">
+          <div className="wq-ribbon-group">
+            <button type="button" className="wq-ribbon-btn" onClick={onInsertFootnote}>
+              {t.ribbonInsertFootnote}
+            </button>
+            <div className="wq-ribbon-inline-form">
+              <input
+                type="text"
+                className="wq-ribbon-mini-input"
+                dir="ltr"
+                value={labelDraft}
+                onChange={(e) => setLabelDraft(e.target.value)}
+                placeholder="sec:intro"
+              />
+              <button
+                type="button"
+                className="wq-ribbon-btn"
+                onClick={() => {
+                  const clean = labelDraft.trim().replace(/\s+/g, "-");
+                  if (!clean || !editor) return;
+                  editor
+                    .chain()
+                    .focus()
+                    .insertContent({
+                      type: "inlineLatexRaw",
+                      attrs: { rawLatex: `\\label{${clean}}` },
+                    })
+                    .run();
+                  setLabelDraft("");
+                }}
+              >
+                + \label
+              </button>
+            </div>
+          </div>
+
+          <div className="wq-ribbon-group">
+            <select
+              className="wq-ribbon-select"
+              value=""
+              aria-label={t.ribbonInsertRef}
+              onChange={(e) => {
+                const target = e.target.value;
+                if (!target || !editor) return;
+                const cmd = target.startsWith("eq:") ? "\\eqref" : "\\ref";
+                if (target.startsWith("eq:")) {
+                  onEnsurePackages?.(["amsmath"]);
+                }
+                editor
+                  .chain()
+                  .focus()
+                  .insertContent({
+                    type: "inlineLatexRaw",
+                    attrs: { rawLatex: `${cmd}{${target}}` },
+                  })
+                  .run();
+              }}
+            >
+              <option value="">
+                {t.ribbonInsertRef} ({labels.length})
+              </option>
+              {labels.map((l) => (
+                <option key={l.name} value={l.name}>
+                  {l.name} (L{l.line})
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="wq-ribbon-select"
+              value=""
+              aria-label={t.ribbonInsertCite}
+              onChange={(e) => {
+                const key = e.target.value;
+                if (!key || !editor) return;
+                editor
+                  .chain()
+                  .focus()
+                  .insertContent({
+                    type: "inlineLatexRaw",
+                    attrs: { rawLatex: `\\cite{${key}}` },
+                  })
+                  .run();
+              }}
+            >
+              <option value="">
+                {t.ribbonInsertCite} ({allCiteKeys.length})
+              </option>
+              {allCiteKeys.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.key}
+                  {c.hint ? ` — ${c.hint}` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="wq-ribbon-group">
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={() => onInsertSmartBlock("bibliography")}
+            >
+              {t.ribbonInsertBibliography}
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={() => onInsertSmartBlock("appendix")}
+            >
+              {t.ribbonInsertAppendix}
+            </button>
+          </div>
+        </div>
+      )}
 
       {inTable && editor && (
         <div className="wq-ribbon-table-bar">

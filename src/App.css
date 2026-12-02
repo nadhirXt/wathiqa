@@ -2792,6 +2792,14 @@ body,
   margin-inline-end: 6px;
 }
 
+.wq-tiptap-prosemirror h1[data-latex-cmd="chapter"]:not([data-starred="true"])::before {
+  content: "Chapitre " counter(wq-h1) " — ";
+}
+
+.wq-tiptap-prosemirror h1[data-latex-cmd="part"]:not([data-starred="true"])::before {
+  content: "Partie " counter(wq-h1) " — ";
+}
+
 .wq-tiptap-prosemirror h2 {
   font-size: 1.24em;
   counter-reset: wq-h3;
@@ -3196,4 +3204,265 @@ body,
   font-size: 11px;
   color: #cbd5e1;
   opacity: 0.88;
+}
+
+/* =====================================================================
+   T2.11 : Ruban Microsoft Word 4 onglets & Cartes intelligentes
+   ===================================================================== */
+.wq-ribbon-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.wq-ribbon-tab {
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 4px 4px 0 0;
+  cursor: pointer;
+}
+
+.wq-ribbon-tab:hover {
+  color: #0f172a;
+  background: #e2e8f0;
+}
+
+.wq-ribbon-tab.active {
+  background: #ffffff;
+  color: #0f52ba;
+  border-color: #cbd5e1;
+  border-bottom-color: #0f52ba;
+}
+
+.wq-ribbon-class-pill {
+  margin-inline-start: auto;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  color: #475569;
+  background: #e2e8f0;
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.wq-ribbon-font-select {
+  max-width: 150px;
+}
+
+.wq-ribbon-color-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wq-ribbon-color-pick input[type="color"] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.wq-ribbon-labeled {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #334155;
+  font-weight: 600;
+}
+
+.wq-ribbon-inline-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wq-ribbon-mini-input {
+  width: 115px;
+  padding: 3px 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 11.5px;
+  font-family: ui-monospace, monospace;
+}
+
+.wq-ribbon-warn-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  border-radius: 5px;
+  font-size: 12px;
+  color: #78350f;
+}
+
+/* Cartes intelligentes Word (Page de garde, Table des matières, Saut de page, Annexes) */
+.wq-smart-card {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.wq-smart-titlecard {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border-color: var(--wq-doc-accent, #0f52ba);
+}
+
+.wq-smart-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.wq-smart-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0f52ba;
+  background: rgba(15, 82, 186, 0.1);
+  border-radius: 4px;
+  padding: 2px 8px;
+}
+
+.wq-smart-title-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.wq-smart-title-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-bottom: 1px dashed #cbd5e1;
+  background: transparent;
+  color: var(--wq-doc-primary, #0f172a);
+  font-size: 19px;
+  font-weight: 700;
+  text-align: center;
+  padding: 4px 8px;
+}
+
+.wq-smart-title-input:focus {
+  outline: none;
+  border-bottom-color: #0f52ba;
+  background: #ffffff;
+}
+
+.wq-smart-title-subrow {
+  display: grid;
+  grid-template-columns: 1fr 160px;
+  gap: 8px;
+}
+
+.wq-smart-meta-input {
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12.5px;
+  padding: 4px 8px;
+  text-align: center;
+}
+
+.wq-smart-toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wq-smart-toc-row {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  padding: 3px 6px;
+  text-align: start;
+  cursor: pointer;
+  color: #1e293b;
+  font-size: 12.5px;
+}
+
+.wq-smart-toc-row:hover {
+  background: #e2e8f0;
+}
+
+.wq-smart-toc-num {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0f52ba;
+  flex-shrink: 0;
+}
+
+.wq-smart-toc-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wq-smart-toc-line {
+  font-family: ui-monospace, monospace;
+  font-size: 10.5px;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.wq-smart-empty {
+  font-size: 12px;
+  color: #64748b;
+  padding: 4px 2px;
+}
+
+.wq-smart-pagebreak-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px 0;
+  border-top: 2px dashed #94a3b8;
+  padding-top: 4px;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.wq-smart-appendix-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  background: #eff6ff;
+  border: 1px dashed #3b82f6;
+  border-radius: 6px;
+  color: #1e40af;
+  font-size: 12px;
+  font-weight: 600;
 }
