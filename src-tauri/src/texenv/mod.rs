@@ -2,7 +2,7 @@
 //! et installateur de paquets en 1 clic sécurisé sans invocation shell (`T2.8`).
 
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -65,6 +65,25 @@ pub struct PackageInstallResult {
     pub success: bool,
     pub command_display: String,
     pub output: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BibEntrySummary {
+    pub key: String,
+    pub entry_type: String,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub year: Option<String>,
+    pub source_file: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectCompletionAssets {
+    pub bib_entries: Vec<BibEntrySummary>,
+    pub images: Vec<String>,
+    pub tex_files: Vec<String>,
 }
 
 type CachedIndexEntry = (Option<String>, Option<String>, LocalPackageIndex);
@@ -913,6 +932,350 @@ pub fn install_missing_package(
     }
 }
 
+fn clean_bib_field_value(raw: &str) -> Option<String> {
+    let collapsed = raw
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim()
+        .to_string();
+    if collapsed.is_empty() {
+        None
+    } else {
+        let mut clipped: String = collapsed.chars().take(140).collect();
+        if collapsed.chars().count() > 140 {
+            clipped.push('…');
+        }
+        Some(clipped)
+    }
+}
+
+fn parse_bibtex_fields(fields_slice: &str) -> (Option<String>, Option<String>, Option<String>) {
+    let mut title = None;
+    let mut author = None;
+    let mut year = None;
+
+    let bytes = fields_slice.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+
+    while i < len {
+        while i < len && (bytes[i].is_ascii_whitespace() || bytes[i] == b',') {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+
+        let name_start = i;
+        while i < len && (bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'_' | b'-')) {
+            i += 1;
+        }
+        let field_name = fields_slice[name_start..i].to_ascii_lowercase();
+
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || bytes[i] != b'=' {
+            while i < len && bytes[i] != b',' {
+                i += 1;
+            }
+            continue;
+        }
+        i += 1; // '='
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+
+        let raw_val = if bytes[i] == b'{' {
+            i += 1;
+            let val_start = i;
+            let mut depth = 1usize;
+            while i < len && depth > 0 {
+                if bytes[i] == b'{' {
+                    depth += 1;
+                } else if bytes[i] == b'}' {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                i += 1;
+            }
+            let slice = &fields_slice[val_start..i];
+            if i < len && bytes[i] == b'}' {
+                i += 1;
+            }
+            slice.to_string()
+        } else if bytes[i] == b'"' {
+            i += 1;
+            let val_start = i;
+            let mut brace_depth = 0usize;
+            while i < len {
+                if bytes[i] == b'\\' && i + 1 < len {
+                    i += 2;
+                    continue;
+                }
+                if bytes[i] == b'{' {
+                    brace_depth += 1;
+                } else if bytes[i] == b'}' && brace_depth > 0 {
+                    brace_depth -= 1;
+                } else if bytes[i] == b'"' && brace_depth == 0 {
+                    break;
+                }
+                i += 1;
+            }
+            let slice = &fields_slice[val_start..i];
+            if i < len && bytes[i] == b'"' {
+                i += 1;
+            }
+            slice.to_string()
+        } else {
+            let val_start = i;
+            while i < len && bytes[i] != b',' && !bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            fields_slice[val_start..i].to_string()
+        };
+
+        // Consommer d'éventuelles concaténations `#` ou texte jusqu'à `,`
+        let mut concat_depth = 0usize;
+        while i < len && (bytes[i] != b',' || concat_depth > 0) {
+            if bytes[i] == b'{' {
+                concat_depth += 1;
+            } else if bytes[i] == b'}' {
+                concat_depth = concat_depth.saturating_sub(1);
+            }
+            i += 1;
+        }
+
+        match field_name.as_str() {
+            "title" if title.is_none() => title = clean_bib_field_value(&raw_val),
+            "author" if author.is_none() => author = clean_bib_field_value(&raw_val),
+            "year" if year.is_none() => year = clean_bib_field_value(&raw_val),
+            _ => {}
+        }
+    }
+
+    (title, author, year)
+}
+
+/// Extrait les entrées bibliographiques `@article{key, ...}` d'un fichier `.bib` sans dépendance externe.
+pub fn parse_bibtex_entries(content: &str, source_file: &str) -> Vec<BibEntrySummary> {
+    let mut entries = Vec::new();
+    let bytes = content.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+
+    while i < len {
+        if bytes[i] != b'@' {
+            i += 1;
+            continue;
+        }
+        i += 1;
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let type_start = i;
+        while i < len && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_' || bytes[i] == b'-') {
+            i += 1;
+        }
+        if i == type_start {
+            continue;
+        }
+        let entry_type = content[type_start..i].to_ascii_lowercase();
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || (bytes[i] != b'{' && bytes[i] != b'(') {
+            continue;
+        }
+        let open_delim = bytes[i];
+        let close_delim = if open_delim == b'{' { b'}' } else { b')' };
+        i += 1;
+
+        let body_start = i;
+        let mut depth = 1usize;
+        let mut in_quotes = false;
+        while i < len && depth > 0 {
+            let b = bytes[i];
+            if b == b'\\' && i + 1 < len {
+                i += 2;
+                continue;
+            }
+            if b == b'"' && depth == 1 {
+                in_quotes = !in_quotes;
+            } else if !in_quotes {
+                if b == open_delim {
+                    depth += 1;
+                } else if b == close_delim {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+            }
+            i += 1;
+        }
+
+        if depth != 0 {
+            continue;
+        }
+
+        let body = &content[body_start..i];
+        i += 1;
+
+        if matches!(entry_type.as_str(), "comment" | "preamble" | "string") {
+            continue;
+        }
+
+        if let Some(comma_idx) = body.find(',') {
+            let key = body[..comma_idx].trim();
+            if !key.is_empty() && !key.chars().any(char::is_whitespace) {
+                let (title, author, year) = parse_bibtex_fields(&body[comma_idx + 1..]);
+                entries.push(BibEntrySummary {
+                    key: key.to_string(),
+                    entry_type,
+                    title,
+                    author,
+                    year,
+                    source_file: source_file.to_string(),
+                });
+            }
+        }
+    }
+
+    entries
+}
+
+/// Scanne les ressources d'autocomplétion (`.bib`, images et `.tex`) dans le dossier du projet
+/// en excluant strictement `.git`, `.wathiqa`, `node_modules` et `target`.
+pub fn scan_project_completion_assets(project_tex_path: Option<&str>) -> ProjectCompletionAssets {
+    const MAX_DEPTH: usize = 3;
+    const MAX_FILES: usize = 400;
+    const MAX_BIB_FILES: usize = 20;
+    const MAX_BIB_BYTES: u64 = 2 * 1024 * 1024;
+
+    let Some(raw_tex) = project_tex_path.map(str::trim).filter(|s| !s.is_empty()) else {
+        return ProjectCompletionAssets::default();
+    };
+    let tex_path = Path::new(raw_tex);
+    let Some(root_dir) = tex_path.parent().filter(|p| p.is_dir()) else {
+        return ProjectCompletionAssets::default();
+    };
+
+    let current_file_name = tex_path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+    let compiled_pdf_name = tex_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| format!("{s}.pdf"));
+
+    let mut queue = VecDeque::new();
+    queue.push_back((root_dir.to_path_buf(), 0usize));
+
+    let mut files_inspected = 0usize;
+    let mut bib_files_read = 0usize;
+    let mut images = BTreeSet::new();
+    let mut tex_files = BTreeSet::new();
+    let mut bib_map: BTreeMap<String, BibEntrySummary> = BTreeMap::new();
+
+    while let Some((dir, depth)) = queue.pop_front() {
+        if files_inspected >= MAX_FILES {
+            break;
+        }
+        let Ok(rd) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut children: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+        children.sort();
+
+        for path in children {
+            if files_inspected >= MAX_FILES {
+                break;
+            }
+            let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if path.is_dir() {
+                if depth < MAX_DEPTH
+                    && !matches!(
+                        name,
+                        ".git" | ".wathiqa" | "node_modules" | "target" | ".svn" | "dist"
+                    )
+                {
+                    queue.push_back((path, depth + 1));
+                }
+                continue;
+            }
+
+            if !path.is_file() {
+                continue;
+            }
+            files_inspected += 1;
+
+            let Ok(rel_path) = path.strip_prefix(root_dir) else {
+                continue;
+            };
+            let rel_posix = rel_path.to_string_lossy().replace('\\', "/");
+            if rel_posix.is_empty() {
+                continue;
+            }
+
+            let ext_lower = path
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+
+            match ext_lower.as_str() {
+                "png" | "jpg" | "jpeg" | "eps" | "svg" => {
+                    images.insert(rel_posix);
+                }
+                "pdf" => {
+                    if !(depth == 0
+                        && compiled_pdf_name
+                            .as_deref()
+                            .map(|p| p == name)
+                            .unwrap_or(false))
+                    {
+                        images.insert(rel_posix);
+                    }
+                }
+                "tex" => {
+                    if !(depth == 0 && name == current_file_name) {
+                        tex_files.insert(rel_posix);
+                    }
+                }
+                "bib" => {
+                    if bib_files_read < MAX_BIB_FILES {
+                        if let Ok(meta) = fs::metadata(&path) {
+                            if meta.len() <= MAX_BIB_BYTES {
+                                if let Ok(content) = fs::read_to_string(&path) {
+                                    bib_files_read += 1;
+                                    for entry in parse_bibtex_entries(&content, &rel_posix) {
+                                        bib_map.entry(entry.key.clone()).or_insert(entry);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    ProjectCompletionAssets {
+        bib_entries: bib_map.into_values().collect(),
+        images: images.into_iter().collect(),
+        tex_files: tex_files.into_iter().collect(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1019,5 +1382,72 @@ README.txt
                 "classe attendue manquante : {expected_cls}"
             );
         }
+    }
+
+    #[test]
+    fn parse_bibtex_entries_extracts_keys_titles_authors_and_years() {
+        let bib = r#"
+@comment{ignore me}
+@string{j = "Journal"}
+@article{knuth1984,
+  author = {Donald E. Knuth},
+  title  = {{Literate} Programming with {TeX}},
+  year   = 1984,
+}
+@book{lamport1994,
+  author = "Leslie Lamport",
+  title = "LaTeX: A Document Preparation System",
+  year = {1994}
+}
+"#;
+        let parsed = parse_bibtex_entries(bib, "refs.bib");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].key, "knuth1984");
+        assert_eq!(parsed[0].entry_type, "article");
+        assert_eq!(parsed[0].author.as_deref(), Some("Donald E. Knuth"));
+        assert_eq!(
+            parsed[0].title.as_deref(),
+            Some("{Literate} Programming with {TeX}")
+        );
+        assert_eq!(parsed[0].year.as_deref(), Some("1984"));
+        assert_eq!(parsed[0].source_file, "refs.bib");
+
+        assert_eq!(parsed[1].key, "lamport1994");
+        assert_eq!(parsed[1].entry_type, "book");
+        assert_eq!(parsed[1].author.as_deref(), Some("Leslie Lamport"));
+        assert_eq!(parsed[1].year.as_deref(), Some("1994"));
+    }
+
+    #[test]
+    fn scan_project_completion_assets_discovers_bib_images_and_tex_safely() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let proj = std::env::temp_dir().join(format!("wathiqa-t29-assets-{nanos}"));
+        fs::create_dir_all(proj.join("images")).unwrap();
+        fs::create_dir_all(proj.join("chapters")).unwrap();
+        fs::create_dir_all(proj.join(".wathiqa/cache")).unwrap();
+
+        let main_tex = proj.join("main.tex");
+        fs::write(&main_tex, "\\documentclass{article}\n").unwrap();
+        fs::write(proj.join("main.pdf"), b"%PDF-1.5").unwrap();
+        fs::write(proj.join("images/fig1.png"), b"PNG").unwrap();
+        fs::write(proj.join("images/diagram.pdf"), b"%PDF-1.5").unwrap();
+        fs::write(proj.join("chapters/chap1.tex"), "\\section{Intro}\n").unwrap();
+        fs::write(proj.join(".wathiqa/cache/ignored.png"), b"PNG").unwrap();
+        fs::write(
+            proj.join("refs.bib"),
+            "@inproceedings{wathiqa2026,\n  author={Team Wathiqa},\n  title={RTL LaTeX},\n  year={2026}\n}\n",
+        )
+        .unwrap();
+
+        let assets = scan_project_completion_assets(Some(&main_tex.display().to_string()));
+        assert_eq!(assets.images, vec!["images/diagram.pdf", "images/fig1.png"]);
+        assert_eq!(assets.tex_files, vec!["chapters/chap1.tex"]);
+        assert_eq!(assets.bib_entries.len(), 1);
+        assert_eq!(assets.bib_entries[0].key, "wathiqa2026");
+
+        let _ = fs::remove_dir_all(&proj);
     }
 }

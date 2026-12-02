@@ -4,6 +4,7 @@ import { defineLanguageFacet, languageDataProp } from "@codemirror/language";
 
 export const latexLanguageData = defineLanguageFacet({
   commentTokens: { line: "%" },
+  closeBrackets: { brackets: ["{", "[", "(", "$"], before: ")]}:;.,>" },
 });
 
 /**

@@ -33,6 +33,7 @@ import {
   CodeMirrorPane,
   type CursorStatus,
 } from "./editor/CodeMirrorPane.tsx";
+import type { LatexCompletionProviderData } from "./editor/intellisense/latexCompletionExtension.ts";
 import type { EditorMode } from "./editor/visual/visualModeExtension.ts";
 import {
   type PdfPreviewHandle,
@@ -67,8 +68,10 @@ import {
   loadProjectShellEscape,
   type LocalPackageIndex,
   normalizePackageInstallName,
+  type ProjectCompletionAssets,
   saveCustomTexBinDir,
   saveProjectShellEscape,
+  scanProjectCompletionAssets,
   type TexEnvironmentInfo,
 } from "./texEnvClient.ts";
 import {
@@ -145,6 +148,11 @@ export function App() {
   const [texEnvInfo, setTexEnvInfo] = useState<TexEnvironmentInfo | null>(null);
   const [localPackageIndex, setLocalPackageIndex] =
     useState<LocalPackageIndex | null>(null);
+  const [projectAssets, setProjectAssets] = useState<ProjectCompletionAssets>({
+    bibEntries: [],
+    images: [],
+    texFiles: [],
+  });
   const [allowShellEscape, setAllowShellEscape] = useState<boolean>(() =>
     loadProjectShellEscape(null),
   );
@@ -213,6 +221,31 @@ export function App() {
     [entries],
   );
 
+  const completionData = useMemo<
+    Omit<LatexCompletionProviderData, "uiLang">
+  >(() => {
+    const imgSet = new Set(projectAssets.images);
+    for (const img of folderImages) {
+      if (img.name && !imgSet.has(img.name) && !imgSet.has(`images/${img.name}`)) {
+        imgSet.add(img.name);
+      }
+    }
+    return {
+      localPackages: localPackageIndex?.packages ?? [],
+      localClasses: localPackageIndex?.classes ?? [],
+      bibEntries: projectAssets.bibEntries,
+      projectImages: Array.from(imgSet),
+      projectTexFiles: projectAssets.texFiles,
+    };
+  }, [
+    folderImages,
+    localPackageIndex?.classes,
+    localPackageIndex?.packages,
+    projectAssets.bibEntries,
+    projectAssets.images,
+    projectAssets.texFiles,
+  ]);
+
   const refreshDir = useCallback(async (targetDir?: string) => {
     if (!isTauriRuntime()) {
       return;
@@ -256,6 +289,25 @@ export function App() {
   useEffect(() => {
     void refreshTexEnvironment(customTexBinDir, null, false);
   }, [customTexBinDir, refreshTexEnvironment]);
+
+  const refreshProjectAssets = useCallback(async (projectPath: string | null) => {
+    if (!isTauriRuntime() || !projectPath) {
+      setProjectAssets({ bibEntries: [], images: [], texFiles: [] });
+      return;
+    }
+    try {
+      const assets = await scanProjectCompletionAssets(projectPath);
+      if (activeDocPathRef.current === projectPath) {
+        setProjectAssets(assets);
+      }
+    } catch {
+      // Scan optionnel non bloquant
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshProjectAssets(doc.path || null);
+  }, [doc.path, refreshProjectAssets]);
 
   const runCompilation = useCallback(
     async (
@@ -495,6 +547,7 @@ export function App() {
               : `Enregistré (${res.bytesWritten} octets · ${res.lineEnding}) — compilation complète…`,
         );
         await refreshDir(parentDirectoryOf(res.path));
+        await refreshProjectAssets(res.path);
         await runCompilation("full", {
           path: res.path,
           content: doc.content,
@@ -514,6 +567,7 @@ export function App() {
       doc.lineEnding,
       ephemeralTheme,
       refreshDir,
+      refreshProjectAssets,
       runCompilation,
     ],
   );
@@ -627,10 +681,11 @@ export function App() {
         setStatusMsg("Figure LaTeX insérée — compilation de l'aperçu…");
         if (doc.path) {
           void refreshDir(parentDirectoryOf(doc.path));
+          void refreshProjectAssets(doc.path);
         }
       }, 15);
     },
-    [doc.path, refreshDir],
+    [doc.path, refreshDir, refreshProjectAssets],
   );
 
   const handleInsertTableFromEditor = useCallback(
@@ -1211,6 +1266,7 @@ export function App() {
             value={doc.content}
             mode={editorMode}
             uiLang={uiLang}
+            completionData={completionData}
             onChange={(nextContent) =>
               setDoc((prev) => ({ ...prev, content: nextContent }))
             }

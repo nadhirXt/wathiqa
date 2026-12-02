@@ -40,6 +40,10 @@ import {
   searchKeymap,
 } from "@codemirror/search";
 import { wathiqaLatexExtensions } from "./latexLanguage.ts";
+import {
+  type LatexCompletionProviderData,
+  wathiqaLatexAutocompleteExtensions,
+} from "./intellisense/latexCompletionExtension.ts";
 import { detectLatexLineDirection, type TextDirection } from "./rtlLineDirection.ts";
 import { getEditorPhrases, type UiLang } from "../i18n/translations.ts";
 import {
@@ -66,6 +70,7 @@ interface CodeMirrorPaneProps {
   value: string;
   mode: EditorMode;
   uiLang?: UiLang;
+  completionData?: Omit<LatexCompletionProviderData, "uiLang">;
   onChange: (nextContent: string) => void;
   onCursorChange: (cursor: CursorStatus) => void;
   onForwardSync?: () => void;
@@ -100,7 +105,16 @@ const synctexFlashField = StateField.define<DecorationSet>({
 
 export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
   function CodeMirrorPane(
-    { docSessionId, value, mode, uiLang = "fr", onChange, onCursorChange, onForwardSync },
+    {
+      docSessionId,
+      value,
+      mode,
+      uiLang = "fr",
+      completionData,
+      onChange,
+      onCursorChange,
+      onForwardSync,
+    },
     ref,
   ) {
     const hostRef = useRef<HTMLDivElement | null>(null);
@@ -114,6 +128,8 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
     const initialValueRef = useRef(value);
     const initialModeRef = useRef<EditorMode>(mode);
     const initialLangRef = useRef<UiLang>(uiLang);
+    const uiLangRef = useRef<UiLang>(uiLang);
+    const completionDataRef = useRef(completionData);
 
     onChangeRef.current = onChange;
     onCursorRef.current = onCursorChange;
@@ -121,6 +137,8 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
     initialValueRef.current = value;
     initialModeRef.current = mode;
     initialLangRef.current = uiLang;
+    uiLangRef.current = uiLang;
+    completionDataRef.current = completionData;
 
     useImperativeHandle(ref, () => ({
       openSearch() {
@@ -216,6 +234,14 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
           EditorView.lineWrapping,
           synctexFlashField,
           ...wathiqaLatexExtensions(),
+          ...wathiqaLatexAutocompleteExtensions(() => ({
+            uiLang: uiLangRef.current,
+            localPackages: completionDataRef.current?.localPackages ?? [],
+            localClasses: completionDataRef.current?.localClasses ?? [],
+            bibEntries: completionDataRef.current?.bibEntries ?? [],
+            projectImages: completionDataRef.current?.projectImages ?? [],
+            projectTexFiles: completionDataRef.current?.projectTexFiles ?? [],
+          })),
           phrasesCompartmentRef.current.of(
             EditorState.phrases.of(getEditorPhrases(initialLangRef.current)),
           ),

@@ -16,6 +16,7 @@ export default defineConfig({
             "@codemirror/commands",
             "@codemirror/language",
             "@codemirror/search",
+            "@codemirror/autocomplete",
             "@lezer/common",
             "@lezer/highlight",
           ],

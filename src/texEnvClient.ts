@@ -45,6 +45,21 @@ export interface PackageInstallResult {
   output: string;
 }
 
+export interface BibEntrySummary {
+  key: string;
+  entryType: string;
+  title: string | null;
+  author: string | null;
+  year: string | null;
+  sourceFile: string;
+}
+
+export interface ProjectCompletionAssets {
+  bibEntries: BibEntrySummary[];
+  images: string[];
+  texFiles: string[];
+}
+
 const CUSTOM_BIN_STORAGE_KEY = "wathiqa.customTexBinDir";
 const SHELL_ESCAPE_PREFIX = "wathiqa.shellEscape:";
 
@@ -180,4 +195,15 @@ export function formatDistroBadge(
     return `${base} · ${pkgCount} paquets`;
   }
   return base;
+}
+
+export async function scanProjectCompletionAssets(
+  projectTexPath: string | null,
+): Promise<ProjectCompletionAssets> {
+  if (!isTauriRuntime() || !projectTexPath?.trim()) {
+    return { bibEntries: [], images: [], texFiles: [] };
+  }
+  return invoke<ProjectCompletionAssets>("scan_project_completion_assets", {
+    projectTexPath: projectTexPath.trim(),
+  });
 }

@@ -2318,3 +2318,72 @@ body,
   overflow-y: auto;
   font-size: 11px;
 }
+
+/* Autocomplétion & IntelliSense LaTeX CodeMirror 6 (T2.9) */
+.cm-tooltip.cm-tooltip-autocomplete {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.42);
+  color: #e2e8f0;
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Arabic", sans-serif;
+  overflow: hidden;
+  z-index: 60;
+}
+
+.cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-height: 240px;
+  min-width: 240px;
+  max-width: 440px;
+  font-family: "DejaVu Sans Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+}
+
+.cm-tooltip-autocomplete ul li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 10px;
+  color: #e2e8f0;
+  direction: ltr;
+  text-align: left;
+}
+
+.cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--brand-navy);
+  color: #ffffff;
+  box-shadow: inset 3px 0 0 var(--brand-gold);
+}
+
+.cm-completionLabel {
+  font-weight: 600;
+  unicode-bidi: plaintext;
+}
+
+.cm-completionMatchedText {
+  color: #fde68a;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.cm-completionDetail {
+  margin-left: auto;
+  font-size: 11px;
+  font-style: normal;
+  opacity: 0.78;
+  color: #93c5fd;
+  white-space: nowrap;
+}
+
+.cm-tooltip.cm-completionInfo {
+  background: #111c33;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  color: #e2e8f0;
+  padding: 7px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  max-width: 290px;
+  unicode-bidi: plaintext;
+}

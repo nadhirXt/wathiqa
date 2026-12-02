@@ -16,7 +16,10 @@ use synctex::{
     BackwardSyncRequest, ForwardSyncRequest, PdfSyncRect, SourceSyncLocation, SyncTexError,
 };
 use tauri::State;
-use texenv::{LocalPackageIndex, PackageInstallResult, TexEnvManager, TexEnvironmentInfo};
+use texenv::{
+    LocalPackageIndex, PackageInstallResult, ProjectCompletionAssets, TexEnvManager,
+    TexEnvironmentInfo,
+};
 use theme::{LoadedProjectTheme, SavedProjectTheme, SystemFontsCatalog, ThemeError};
 
 #[tauri::command]
@@ -158,6 +161,17 @@ async fn install_missing_package(
     .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn scan_project_completion_assets(
+    project_tex_path: Option<String>,
+) -> Result<ProjectCompletionAssets, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        texenv::scan_project_completion_assets(project_tex_path.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -180,6 +194,7 @@ pub fn run() {
             detect_tex_environment,
             index_local_packages,
             install_missing_package,
+            scan_project_completion_assets,
         ])
         .run(tauri::generate_context!())
         .expect("erreur lors du lancement de l'application Wathiqa");
