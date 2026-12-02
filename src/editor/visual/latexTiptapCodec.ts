@@ -1,0 +1,1698 @@
+import {
+  transpileFigureLatex,
+  transpileTableLatex,
+  type TableCellSpec,
+  type TableColumnAlign,
+  type TableStyleMode,
+} from "../../../packages/transpilers/index.ts";
+
+export interface TiptapMarkJson {
+  type: string;
+  attrs?: Record<string, unknown>;
+}
+
+export interface TiptapJsonNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: TiptapJsonNode[];
+  marks?: TiptapMarkJson[];
+  text?: string;
+}
+
+export interface LatexDocumentEnvelope {
+  hasBom: boolean;
+  lineEnding: "\n" | "\r\n";
+  hasDocumentEnv: boolean;
+  preamblePrefix: string;
+  postambleSuffix: string;
+  trailingSep: string;
+  wasEmptyBody: boolean;
+  titlePreview: {
+    title: string;
+    author: string;
+    date: string;
+  };
+  preambleLineCount: number;
+}
+
+export interface ParsedLatexTiptapDoc {
+  doc: TiptapJsonNode;
+  envelope: LatexDocumentEnvelope;
+}
+
+const META_ATTR_KEYS = new Set([
+  "origRaw",
+  "leadingSep",
+  "origFingerprint",
+  "sourceLine",
+]);
+
+function normalizeFingerprintValue(val: unknown): unknown {
+  if (val === null || val === undefined) {
+    return undefined;
+  }
+  if (Array.isArray(val)) {
+    return val
+      .map((item) => normalizeFingerprintValue(item))
+      .filter((x) => x !== undefined);
+  }
+  if (typeof val === "object") {
+    const obj = val as Record<string, unknown>;
+    const sortedKeys = Object.keys(obj).sort();
+    const out: Record<string, unknown> = {};
+    for (const k of sortedKeys) {
+      if (META_ATTR_KEYS.has(k)) {
+        continue;
+      }
+      const v = normalizeFingerprintValue(obj[k]);
+      if (v !== undefined) {
+        out[k] = v;
+      }
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  }
+  return val;
+}
+
+function normalizeNodeForFingerprint(node: TiptapJsonNode): Record<string, unknown> {
+  const out: Record<string, unknown> = { type: node.type };
+
+  if (node.text !== undefined) {
+    out.text = node.text;
+  }
+
+  if (node.attrs) {
+    const rawAttrs: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(node.attrs)) {
+      if (META_ATTR_KEYS.has(k)) {
+        continue;
+      }
+      if (k === "colspan" && v === 1) continue;
+      if (k === "rowspan" && v === 1) continue;
+      if ((k === "starred" || k === "colwidth") && (v === false || v === null)) {
+        continue;
+      }
+      if ((k === "shortTitle" || k === "label") && (v === "" || v === null)) {
+        continue;
+      }
+      if (k === "textAlign" && (v === null || v === "left")) {
+        continue;
+      }
+      if (k === "dir" && (v === null || v === "auto")) {
+        continue;
+      }
+      if (v !== null && v !== undefined) {
+        rawAttrs[k] = v;
+      }
+    }
+    const cleanAttrs = normalizeFingerprintValue(rawAttrs);
+    if (cleanAttrs !== undefined) {
+      out.attrs = cleanAttrs;
+    }
+  }
+
+  if (node.marks && node.marks.length > 0) {
+    const sortedMarks = [...node.marks]
+      .map((m) => ({
+        type: m.type,
+        ...(normalizeFingerprintValue(m.attrs) !== undefined
+          ? { attrs: normalizeFingerprintValue(m.attrs) }
+          : {}),
+      }))
+      .sort((a, b) => a.type.localeCompare(b.type));
+    out.marks = sortedMarks;
+  }
+
+  if (node.content && node.content.length > 0) {
+    out.content = node.content.map((child) => normalizeNodeForFingerprint(child));
+  }
+
+  return out;
+}
+
+/**
+ * Calcule une empreinte structurelle canonique d'un nœud TipTap (indépendante des
+ * valeurs par défaut ajoutées par ProseMirror et excluant les métadonnées `origRaw`).
+ */
+export function computeNodeFingerprint(node: TiptapJsonNode): string {
+  return JSON.stringify(normalizeNodeForFingerprint(node));
+}
+
+function attachPreserveAttrs(
+  node: TiptapJsonNode,
+  origRaw: string,
+  leadingSep: string,
+  sourceLine: number,
+): TiptapJsonNode {
+  const fp = computeNodeFingerprint(node);
+  return {
+    ...node,
+    attrs: {
+      ...(node.attrs ?? {}),
+      origRaw,
+      leadingSep,
+      origFingerprint: fp,
+      sourceLine,
+    },
+  };
+}
+
+/**
+ * Échappe les caractères spéciaux LaTeX dans du texte brut saisi en Mode Visuel.
+ */
+export function escapeLatexPlainText(text: string): string {
+  return text
+    .replace(/\\/g, "\\textbackslash{}")
+    .replace(/#/g, "\\#")
+    .replace(/\$/g, "\\$")
+    .replace(/%/g, "\\%")
+    .replace(/&/g, "\\&")
+    .replace(/_/g, "\\_")
+    .replace(/\{/g, "\\{")
+    .replace(/\}/g, "\\}")
+    .replace(/~/g, "\\textasciitilde{}")
+    .replace(/\^/g, "\\textasciicircum{}");
+}
+
+function isEscapedAt(text: string, idx: number): boolean {
+  let bs = 0;
+  let j = idx - 1;
+  while (j >= 0 && text[j] === "\\") {
+    bs++;
+    j--;
+  }
+  return bs % 2 === 1;
+}
+
+function findUncommentedToken(source: string, token: string, fromIdx = 0): number {
+  let i = fromIdx;
+  while (i <= source.length - token.length) {
+    const ch = source[i]!;
+    if (ch === "%" && !isEscapedAt(source, i)) {
+      const nl = source.indexOf("\n", i);
+      if (nl === -1) {
+        return -1;
+      }
+      i = nl + 1;
+      continue;
+    }
+    if (source.startsWith(token, i)) {
+      const next = source[i + token.length] ?? "";
+      if (!/[A-Za-z@]/.test(next)) {
+        return i;
+      }
+    }
+    i++;
+  }
+  return -1;
+}
+
+function readBalancedBraces(
+  text: string,
+  openIdx: number,
+): { content: string; endIdx: number } | null {
+  if (openIdx < 0 || text[openIdx] !== "{") {
+    return null;
+  }
+  let depth = 0;
+  for (let i = openIdx; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === "\\" && i + 1 < text.length) {
+      i++;
+      continue;
+    }
+    if (ch === "{") {
+      depth++;
+    } else if (ch === "}") {
+      depth--;
+      if (depth === 0) {
+        return { content: text.slice(openIdx + 1, i), endIdx: i + 1 };
+      }
+    }
+  }
+  return null;
+}
+
+function readOptionalBracketArg(
+  text: string,
+  startIdx: number,
+): { content: string; nextIdx: number } | null {
+  let i = startIdx;
+  while (i < text.length && /[ \t]/.test(text[i]!)) {
+    i++;
+  }
+  if (text[i] !== "[") {
+    return null;
+  }
+  let depth = 0;
+  const openIdx = i;
+  for (; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === "\\" && i + 1 < text.length) {
+      i++;
+      continue;
+    }
+    if (ch === "[") {
+      depth++;
+    } else if (ch === "]") {
+      depth--;
+      if (depth === 0) {
+        return {
+          content: text.slice(openIdx + 1, i),
+          nextIdx: i + 1,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+const VERBATIM_ENV_NAMES = new Set([
+  "verbatim",
+  "verbatim*",
+  "lstlisting",
+  "minted",
+  "comment",
+]);
+
+function findMatchingEndEnv(body: string, envName: string, afterBeginIdx: number): number {
+  const isVerbatim = VERBATIM_ENV_NAMES.has(envName);
+  const beginTag = `\\begin{${envName}}`;
+  const endTag = `\\end{${envName}}`;
+  let depth = 1;
+  let i = afterBeginIdx;
+
+  while (i < body.length) {
+    if (!isVerbatim && body[i] === "%" && !isEscapedAt(body, i)) {
+      const nl = body.indexOf("\n", i);
+      if (nl === -1) {
+        break;
+      }
+      i = nl + 1;
+      continue;
+    }
+    if (!isVerbatim && body.startsWith(beginTag, i)) {
+      depth++;
+      i += beginTag.length;
+      continue;
+    }
+    if (body.startsWith(endTag, i)) {
+      depth--;
+      if (depth === 0) {
+        return i + endTag.length;
+      }
+      i += endTag.length;
+      continue;
+    }
+    i++;
+  }
+  return -1;
+}
+
+function findClosingDollarMath(text: string, startIdx: number, doubleDollar: boolean): number {
+  let i = startIdx;
+  while (i < text.length) {
+    if (text[i] === "\\" && i + 1 < text.length) {
+      i += 2;
+      continue;
+    }
+    if (doubleDollar) {
+      if (text.startsWith("$$", i)) {
+        return i + 2;
+      }
+    } else if (text[i] === "$") {
+      return i + 1;
+    }
+    i++;
+  }
+  return -1;
+}
+
+function findClosingBracketMath(text: string, startIdx: number, endMarker: string): number {
+  let i = startIdx;
+  while (i < text.length) {
+    if (text[i] === "\\" && !text.startsWith(endMarker, i)) {
+      i += 2;
+      continue;
+    }
+    if (text.startsWith(endMarker, i)) {
+      return i + endMarker.length;
+    }
+    i++;
+  }
+  return -1;
+}
+
+const INLINE_FORMAT_MAP: Record<string, string> = {
+  textbf: "bold",
+  textit: "italic",
+  emph: "italic",
+  underline: "underline",
+  texttt: "code",
+  sout: "strike",
+};
+
+function mergeAdjacentTextNodes(nodes: TiptapJsonNode[]): TiptapJsonNode[] {
+  const out: TiptapJsonNode[] = [];
+  for (const node of nodes) {
+    if (node.type === "text" && node.text === "") {
+      continue;
+    }
+    const prev = out[out.length - 1];
+    if (
+      prev &&
+      prev.type === "text" &&
+      node.type === "text" &&
+      JSON.stringify(prev.marks ?? []) === JSON.stringify(node.marks ?? [])
+    ) {
+      prev.text = (prev.text ?? "") + (node.text ?? "");
+    } else {
+      out.push(node);
+    }
+  }
+  return out;
+}
+
+/**
+ * Parse du texte LaTeX inline en nœuds inline TipTap (texte + marks, `hardBreak`,
+ * `inlineMath`, `inlineLatexRaw`).
+ */
+export function parseInlineLatexToTiptap(
+  raw: string,
+  activeMarks: readonly TiptapMarkJson[] = [],
+): TiptapJsonNode[] {
+  const out: TiptapJsonNode[] = [];
+  let plainBuf = "";
+  let i = 0;
+
+  const flushPlain = () => {
+    if (plainBuf.length > 0) {
+      out.push({
+        type: "text",
+        text: plainBuf,
+        ...(activeMarks.length > 0 ? { marks: [...activeMarks] } : {}),
+      });
+      plainBuf = "";
+    }
+  };
+
+  while (i < raw.length) {
+    const ch = raw[i]!;
+
+    // Commentaire en fin de ligne dans un paragraphe multi-ligne -> inlineLatexRaw
+    if (ch === "%") {
+      flushPlain();
+      const nl = raw.indexOf("\n", i);
+      const commentEnd = nl === -1 ? raw.length : nl;
+      out.push({
+        type: "inlineLatexRaw",
+        attrs: { rawLatex: raw.slice(i, commentEnd) },
+      });
+      i = commentEnd;
+      continue;
+    }
+
+    // Saut de ligne simple dans un paragraphe LaTeX = espace en rendu Word
+    if (ch === "\n") {
+      plainBuf += " ";
+      i++;
+      while (i < raw.length && (raw[i] === " " || raw[i] === "\t")) {
+        i++;
+      }
+      continue;
+    }
+
+    // Formule mathématique inline `$...$` (sans `$$`)
+    if (ch === "$" && raw[i + 1] !== "$") {
+      const endDollar = findClosingDollarMath(raw, i + 1, false);
+      if (endDollar !== -1) {
+        flushPlain();
+        out.push({
+          type: "inlineMath",
+          attrs: { rawLatex: raw.slice(i, endDollar) },
+        });
+        i = endDollar;
+        continue;
+      }
+    }
+
+    // Formule mathématique inline `\(...\)`
+    if (raw.startsWith("\\(", i)) {
+      const endParen = findClosingBracketMath(raw, i + 2, "\\)");
+      if (endParen !== -1) {
+        flushPlain();
+        out.push({
+          type: "inlineMath",
+          attrs: { rawLatex: raw.slice(i, endParen) },
+        });
+        i = endParen;
+        continue;
+      }
+    }
+
+    // Espace insécable `~` -> conserver en espace ou inlineLatexRaw
+    if (ch === "~") {
+      flushPlain();
+      out.push({
+        type: "inlineLatexRaw",
+        attrs: { rawLatex: "~" },
+      });
+      i++;
+      continue;
+    }
+
+    if (ch === "\\") {
+      // Retour à la ligne forcé `\\` (avec option `[1ex]` éventuelle)
+      if (raw[i + 1] === "\\") {
+        flushPlain();
+        const afterSlash = i + 2;
+        const opt = readOptionalBracketArg(raw, afterSlash);
+        if (opt) {
+          out.push({
+            type: "inlineLatexRaw",
+            attrs: { rawLatex: raw.slice(i, opt.nextIdx) },
+          });
+          i = opt.nextIdx;
+        } else {
+          out.push({ type: "hardBreak" });
+          i = afterSlash;
+          if (raw[i] === "\n") {
+            i++;
+            while (i < raw.length && (raw[i] === " " || raw[i] === "\t")) {
+              i++;
+            }
+          }
+        }
+        continue;
+      }
+
+      // Caractères échappés LaTeX simples (`\%`, `\&`, `\_`, `\#`, `\$`, `\{`, `\}`)
+      const next = raw[i + 1] ?? "";
+      if ("%&_#${}".includes(next)) {
+        plainBuf += next;
+        i += 2;
+        continue;
+      }
+
+      // Espace fin `\,` / `\;` / `\ ` -> puce discrète préservée
+      if (",;:!".includes(next) || next === " ") {
+        flushPlain();
+        out.push({
+          type: "inlineLatexRaw",
+          attrs: { rawLatex: raw.slice(i, i + 2) },
+        });
+        i += 2;
+        continue;
+      }
+
+      // Commande `\nom...`
+      const cmdMatch = /^\\([A-Za-z@]+\*?)/.exec(raw.slice(i));
+      if (cmdMatch) {
+        const cmdName = cmdMatch[1]!;
+        let cursor = i + cmdMatch[0].length;
+        const markType = INLINE_FORMAT_MAP[cmdName];
+
+        if (markType) {
+          let ws = cursor;
+          while (ws < raw.length && (raw[ws] === " " || raw[ws] === "\t")) {
+            ws++;
+          }
+          if (raw[ws] === "{") {
+            const grp = readBalancedBraces(raw, ws);
+            if (grp) {
+              flushPlain();
+              const nextMarks = activeMarks.some((m) => m.type === markType)
+                ? activeMarks
+                : [...activeMarks, { type: markType }];
+              out.push(...parseInlineLatexToTiptap(grp.content, nextMarks));
+              i = grp.endIdx;
+              continue;
+            }
+          }
+        }
+
+        // Lien `\href{url}{texte}`
+        if (cmdName === "href") {
+          let ws1 = cursor;
+          while (ws1 < raw.length && (raw[ws1] === " " || raw[ws1] === "\t")) ws1++;
+          const urlGrp = raw[ws1] === "{" ? readBalancedBraces(raw, ws1) : null;
+          if (urlGrp) {
+            let ws2 = urlGrp.endIdx;
+            while (ws2 < raw.length && (raw[ws2] === " " || raw[ws2] === "\t")) ws2++;
+            const lblGrp = raw[ws2] === "{" ? readBalancedBraces(raw, ws2) : null;
+            if (lblGrp) {
+              flushPlain();
+              const nextMarks = [
+                ...activeMarks.filter((m) => m.type !== "link"),
+                { type: "link", attrs: { href: urlGrp.content.trim() } },
+              ];
+              out.push(...parseInlineLatexToTiptap(lblGrp.content, nextMarks));
+              i = lblGrp.endIdx;
+              continue;
+            }
+          }
+        }
+
+        // Toute autre macro inline (`\badgeStatut{...}{...}`, `\cite{...}`, `\ref{...}`, `\ar{...}`...)
+        while (true) {
+          let ws = cursor;
+          while (ws < raw.length && (raw[ws] === " " || raw[ws] === "\t")) ws++;
+          if (raw[ws] === "[") {
+            const opt = readOptionalBracketArg(raw, ws);
+            if (opt) {
+              cursor = opt.nextIdx;
+              continue;
+            }
+          }
+          if (raw[ws] === "{") {
+            const grp = readBalancedBraces(raw, ws);
+            if (grp) {
+              cursor = grp.endIdx;
+              continue;
+            }
+          }
+          break;
+        }
+        flushPlain();
+        out.push({
+          type: "inlineLatexRaw",
+          attrs: { rawLatex: raw.slice(i, cursor) },
+        });
+        i = cursor;
+        continue;
+      }
+    }
+
+    // Groupe `{...}` inconnu en dehors d'une macro -> préserver en `inlineLatexRaw`
+    if (ch === "{") {
+      const grp = readBalancedBraces(raw, i);
+      if (grp) {
+        flushPlain();
+        out.push({
+          type: "inlineLatexRaw",
+          attrs: { rawLatex: raw.slice(i, grp.endIdx) },
+        });
+        i = grp.endIdx;
+        continue;
+      }
+    }
+
+    plainBuf += ch;
+    i++;
+  }
+
+  flushPlain();
+  return mergeAdjacentTextNodes(out);
+}
+
+const HEADING_LEVEL_BY_CMD: Record<string, 1 | 2 | 3 | 4> = {
+  part: 1,
+  chapter: 1,
+  section: 1,
+  subsection: 2,
+  subsubsection: 3,
+  paragraph: 4,
+};
+
+const STANDALONE_DIRECTIVES = new Set([
+  "maketitle",
+  "tableofcontents",
+  "listoffigures",
+  "listoftables",
+  "newpage",
+  "clearpage",
+  "cleardoublepage",
+  "pagebreak",
+  "appendix",
+  "input",
+  "include",
+  "bibliography",
+  "bibliographystyle",
+  "printbibliography",
+  "vspace",
+  "vspace*",
+  "medskip",
+  "bigskip",
+  "smallskip",
+  "noindent",
+  "par",
+  "hfill",
+  "hline",
+]);
+
+function isDirectiveLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("\\")) {
+    return false;
+  }
+  const m = /^\\([A-Za-z@]+\*?)(?=$|[\s[{])/.exec(trimmed);
+  if (!m) {
+    return false;
+  }
+  const cmd = m[1]!;
+  if (cmd in HEADING_LEVEL_BY_CMD) {
+    return true;
+  }
+  if (!STANDALONE_DIRECTIVES.has(cmd)) {
+    return false;
+  }
+  // Pour `\noindent` : seulement autonome s'il n'y a rien d'autre sur la ligne
+  if (cmd === "noindent") {
+    return trimmed === "\\noindent";
+  }
+  return true;
+}
+
+function tryParseListEnvironment(raw: string, ordered: boolean): TiptapJsonNode | null {
+  const tag = ordered ? "enumerate" : "itemize";
+  const openRe = new RegExp(`^\\\\begin\\{${tag}\\}(\\s*\\[[^\\]]*\\])?`);
+  const closeSuffix = `\\end{${tag}}`;
+  const openMatch = openRe.exec(raw);
+  if (!openMatch || !raw.endsWith(closeSuffix)) {
+    return null;
+  }
+  const inner = raw.slice(openMatch[0].length, raw.length - closeSuffix.length);
+  if (/\\begin\{/.test(inner)) {
+    return null;
+  }
+
+  const lines = inner.split("\n");
+  const itemBuffers: string[] = [];
+  let hasSeenItem = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (hasSeenItem && itemBuffers.length > 0) {
+        itemBuffers[itemBuffers.length - 1] += "\n";
+      }
+      continue;
+    }
+    if (/^%/.test(trimmed)) {
+      return null;
+    }
+    const itemMatch = /^\\item(?=\s|$)(\s*\[[^\]]*\])?\s*([\s\S]*)$/.exec(trimmed);
+    if (itemMatch) {
+      if (itemMatch[1]) {
+        // `\item[Etiquette]` -> préserver tel quel en rawLatexBlock pour ne pas perdre le label
+        return null;
+      }
+      hasSeenItem = true;
+      itemBuffers.push(itemMatch[2] ?? "");
+    } else if (hasSeenItem && itemBuffers.length > 0) {
+      itemBuffers[itemBuffers.length - 1] = `${itemBuffers[itemBuffers.length - 1]}\n${trimmed}`;
+    } else {
+      return null;
+    }
+  }
+
+  if (itemBuffers.length === 0) {
+    return null;
+  }
+
+  const listItems: TiptapJsonNode[] = itemBuffers.map((itemRaw) => {
+    const inline = parseInlineLatexToTiptap(itemRaw.trim());
+    return {
+      type: "listItem",
+      content: [
+        {
+          type: "paragraph",
+          ...(inline.length > 0 ? { content: inline } : {}),
+        },
+      ],
+    };
+  });
+
+  return {
+    type: ordered ? "orderedList" : "bulletList",
+    content: listItems,
+  };
+}
+
+function tryParseSimpleTable(raw: string): TiptapJsonNode | null {
+  if (/\\(?:multirow|multicolumn|cmidrule|cline|tabularx|longtable|parbox|footnote|captionof)\b/.test(raw)) {
+    return null;
+  }
+
+  let wrapInTableEnv = false;
+  let placement = "htbp";
+  let caption = "";
+  let label = "";
+
+  const tableEnvMatch = /^\\begin\{(table\*?)\}(?:\s*\[([^\]]*)\])?([\s\S]*)\\end\{\1\}$/.exec(
+    raw,
+  );
+  let tabularBlock = raw;
+  if (tableEnvMatch) {
+    wrapInTableEnv = true;
+    placement = tableEnvMatch[2]?.trim() || "htbp";
+    const outerBody = tableEnvMatch[3] ?? "";
+
+    const capStart = outerBody.search(/\\caption\s*\{/);
+    if (capStart !== -1) {
+      const braceAt = outerBody.indexOf("{", capStart);
+      const grp = readBalancedBraces(outerBody, braceAt);
+      if (grp) {
+        caption = grp.content.trim();
+      }
+    }
+    const lblMatch = /\\label\s*\{([^}]+)\}/.exec(outerBody);
+    if (lblMatch?.[1]) {
+      label = lblMatch[1].trim();
+    }
+
+    const tabMatch = /\\begin\{tabular\}\s*\{[^}]*\}[\s\S]*\\end\{tabular\}/.exec(
+      outerBody,
+    );
+    if (!tabMatch) {
+      return null;
+    }
+    tabularBlock = tabMatch[0];
+  }
+
+  const tabInnerMatch = /^\\begin\{tabular\}\s*\{([lcr|\s]+)\}([\s\S]*)\\end\{tabular\}$/.exec(
+    tabularBlock.trim(),
+  );
+  if (!tabInnerMatch) {
+    return null;
+  }
+
+  const colSpecRaw = tabInnerMatch[1]!.replace(/[^lcr]/g, "");
+  if (!colSpecRaw || colSpecRaw.length > 12) {
+    return null;
+  }
+  const colAligns = colSpecRaw.split("") as TableColumnAlign[];
+  const tableStyle: TableStyleMode = /\\(toprule|midrule|bottomrule)\b/.test(
+    tabularBlock,
+  )
+    ? "booktabs"
+    : "plain";
+
+  const bodyLines = tabInnerMatch[2]!
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(
+      (l) =>
+        l.length > 0 &&
+        !l.startsWith("%") &&
+        !/^\\(?:toprule|midrule|bottomrule|hline)$/.test(l),
+    );
+
+  // Vérifier si `midrule` apparaît juste après la première rangée pour détecter les en-têtes
+  const rawInnerText = tabInnerMatch[2]!;
+  const hasMidrule = /\\midrule\b/.test(rawInnerText);
+  const firstHlineOrMid = rawInnerText.indexOf("\\midrule");
+  let headerRows = hasMidrule && firstHlineOrMid !== -1 ? 1 : 0;
+  if (!hasMidrule && /\\hline\b/.test(rawInnerText) && bodyLines.length > 1) {
+    headerRows = 1;
+  }
+
+  const logicalRows: string[] = [];
+  let accum = "";
+  for (const line of bodyLines) {
+    accum = accum ? `${accum} ${line}` : line;
+    if (/\\\\\s*$/.test(accum)) {
+      logicalRows.push(accum.replace(/\\\\\s*$/, "").trim());
+      accum = "";
+    }
+  }
+  if (accum.trim()) {
+    logicalRows.push(accum.trim());
+  }
+
+  if (logicalRows.length === 0 || logicalRows.length > 30) {
+    return null;
+  }
+
+  const rows: TiptapJsonNode[] = [];
+  for (let r = 0; r < logicalRows.length; r++) {
+    const rawCells = splitLatexTableRowCells(logicalRows[r]!);
+    if (!rawCells || rawCells.length !== colAligns.length) {
+      return null;
+    }
+
+    const rowNodes: TiptapJsonNode[] = [];
+    for (let c = 0; c < rawCells.length; c++) {
+      const cellInline = parseInlineLatexToTiptap(rawCells[c]!.trim());
+      // Si la cellule contient une macro non triviale, garder le tableau entier en rawLatexBlock
+      if (cellInline.some((n) => n.type === "inlineLatexRaw")) {
+        return null;
+      }
+      rowNodes.push({
+        type: r < headerRows ? "tableHeader" : "tableCell",
+        content: [
+          {
+            type: "paragraph",
+            ...(cellInline.length > 0 ? { content: cellInline } : {}),
+          },
+        ],
+      });
+    }
+    rows.push({ type: "tableRow", content: rowNodes });
+  }
+
+  return {
+    type: "table",
+    attrs: {
+      tableStyle,
+      wrapInTableEnv,
+      placement,
+      caption,
+      label,
+      colAligns: colAligns.join(""),
+    },
+    content: rows,
+  };
+}
+
+function splitLatexTableRowCells(row: string): string[] | null {
+  const cells: string[] = [];
+  let start = 0;
+  let braceDepth = 0;
+  let inInlineMath = false;
+
+  for (let i = 0; i < row.length; i++) {
+    const ch = row[i]!;
+    if (ch === "\\" && i + 1 < row.length) {
+      i++;
+      continue;
+    }
+    if (ch === "$") {
+      inInlineMath = !inInlineMath;
+      continue;
+    }
+    if (!inInlineMath) {
+      if (ch === "{") braceDepth++;
+      else if (ch === "}") braceDepth = Math.max(0, braceDepth - 1);
+      else if (ch === "&" && braceDepth === 0) {
+        cells.push(row.slice(start, i));
+        start = i + 1;
+      }
+    }
+  }
+  cells.push(row.slice(start));
+  return cells;
+}
+
+function tryParseSimpleFigure(raw: string): TiptapJsonNode | null {
+  if (/\\begin\{(?:subfigure|minipage|tikzpicture|tabular)\b/.test(raw)) {
+    return null;
+  }
+  const envMatch = /^\\begin\{(figure\*?)\}(?:\s*\[([^\]]*)\])?([\s\S]*)\\end\{\1\}$/.exec(
+    raw,
+  );
+  if (!envMatch) {
+    return null;
+  }
+  const body = envMatch[3] ?? "";
+  const allIncludes = [
+    ...body.matchAll(/\\includegraphics(?:\s*\[([^\]]*)\])?\s*\{([^}]+)\}/g),
+  ];
+  if (allIncludes.length !== 1) {
+    return null;
+  }
+
+  const inc = allIncludes[0]!;
+  const opts = inc[1] ?? "";
+  const imagePath = inc[2]!.trim();
+  let widthFraction = 0.75;
+  const fracMatch = /width\s*=\s*([0-9]*\.?[0-9]+)?\s*\\(?:textwidth|linewidth|columnwidth)/.exec(
+    opts,
+  );
+  if (fracMatch) {
+    widthFraction = fracMatch[1]
+      ? Math.min(1, Math.max(0.1, parseFloat(fracMatch[1])))
+      : 1.0;
+  }
+
+  let caption = "";
+  const capStart = body.search(/\\caption\s*\{/);
+  if (capStart !== -1) {
+    const braceAt = body.indexOf("{", capStart);
+    const grp = readBalancedBraces(body, braceAt);
+    if (grp) {
+      caption = grp.content.trim();
+    }
+  }
+
+  const lblMatch = /\\label\s*\{([^}]+)\}/.exec(body);
+  const label = lblMatch?.[1]?.trim() ?? "";
+
+  return {
+    type: "figureBlock",
+    attrs: {
+      imagePath,
+      widthFraction: Math.round(widthFraction * 100) / 100,
+      caption,
+      label,
+      placement: envMatch[2]?.trim() || "htbp",
+    },
+  };
+}
+
+function tryParseSimpleBlockquote(raw: string): TiptapJsonNode | null {
+  const m = /^\\begin\{(quote|quotation|abstract)\}([\s\S]*)\\end\{\1\}$/.exec(raw);
+  if (!m) {
+    return null;
+  }
+  const envName = m[1]!;
+  const inner = (m[2] ?? "").trim();
+  if (!inner || /\\begin\{/.test(inner)) {
+    return null;
+  }
+  const paras = inner.split(/\n[ \t]*\n/).map((p) => p.trim()).filter(Boolean);
+  if (paras.length === 0) {
+    return null;
+  }
+  return {
+    type: "blockquote",
+    attrs: { quoteEnv: envName },
+    content: paras.map((p) => {
+      const inline = parseInlineLatexToTiptap(p);
+      return {
+        type: "paragraph",
+        ...(inline.length > 0 ? { content: inline } : {}),
+      };
+    }),
+  };
+}
+
+const MATH_ENV_NAMES = new Set([
+  "equation",
+  "equation*",
+  "align",
+  "align*",
+  "gather",
+  "gather*",
+  "multline",
+  "multline*",
+]);
+
+function classifyRawBlock(
+  raw: string,
+  leadingSep: string,
+  sourceLine: number,
+): TiptapJsonNode {
+  // 1. Commentaire autonome `%...`
+  if (raw.startsWith("%")) {
+    return attachPreserveAttrs(
+      {
+        type: "rawLatexBlock",
+        attrs: { envName: "comment", rawLatex: raw },
+      },
+      raw,
+      leadingSep,
+      sourceLine,
+    );
+  }
+
+  // 2. Maths bloc `$$...$$` ou `\[...\]`
+  if (
+    (raw.startsWith("$$") && raw.endsWith("$$")) ||
+    (raw.startsWith("\\[") && raw.endsWith("\\]"))
+  ) {
+    return attachPreserveAttrs(
+      {
+        type: "mathBlock",
+        attrs: { rawLatex: raw, envName: raw.startsWith("$$") ? "$$" : "\\[" },
+      },
+      raw,
+      leadingSep,
+      sourceLine,
+    );
+  }
+
+  // 3. Environnement `\begin{envName}...\end{envName}`
+  const beginEnvMatch = /^\\begin\{([^}\s]+)\}/.exec(raw);
+  if (beginEnvMatch) {
+    const envName = beginEnvMatch[1]!;
+    if (MATH_ENV_NAMES.has(envName)) {
+      return attachPreserveAttrs(
+        {
+          type: "mathBlock",
+          attrs: { rawLatex: raw, envName },
+        },
+        raw,
+        leadingSep,
+        sourceLine,
+      );
+    }
+    if (envName === "itemize" || envName === "enumerate") {
+      const listNode = tryParseListEnvironment(raw, envName === "enumerate");
+      if (listNode) {
+        return attachPreserveAttrs(listNode, raw, leadingSep, sourceLine);
+      }
+    }
+    if (envName === "quote" || envName === "quotation" || envName === "abstract") {
+      const quoteNode = tryParseSimpleBlockquote(raw);
+      if (quoteNode) {
+        return attachPreserveAttrs(quoteNode, raw, leadingSep, sourceLine);
+      }
+    }
+    if (envName === "figure" || envName === "figure*") {
+      const figNode = tryParseSimpleFigure(raw);
+      if (figNode) {
+        return attachPreserveAttrs(figNode, raw, leadingSep, sourceLine);
+      }
+    }
+    if (envName === "table" || envName === "table*" || envName === "tabular") {
+      const tblNode = tryParseSimpleTable(raw);
+      if (tblNode) {
+        return attachPreserveAttrs(tblNode, raw, leadingSep, sourceLine);
+      }
+    }
+
+    return attachPreserveAttrs(
+      {
+        type: "rawLatexBlock",
+        attrs: { envName, rawLatex: raw },
+      },
+      raw,
+      leadingSep,
+      sourceLine,
+    );
+  }
+
+  // 4. Titres LaTeX `\section{...}`, `\subsection*{...}`, `\chapter{...}`...
+  const headMatch = /^\\(part|chapter|section|subsection|subsubsection|paragraph)(\*)?(?=\s*(?:\[|\{))/.exec(
+    raw,
+  );
+  if (headMatch) {
+    const command = headMatch[1]!;
+    const starred = headMatch[2] === "*";
+    let cursor = headMatch[0].length;
+    const shortArg = readOptionalBracketArg(raw, cursor);
+    if (shortArg) {
+      cursor = shortArg.nextIdx;
+    }
+    while (cursor < raw.length && /[ \t]/.test(raw[cursor]!)) {
+      cursor++;
+    }
+    const titleGrp = raw[cursor] === "{" ? readBalancedBraces(raw, cursor) : null;
+    if (titleGrp) {
+      let rest = raw.slice(titleGrp.endIdx).trim();
+      let label = "";
+      const trailingLbl = /^\\label\s*\{([^}]+)\}(.*)$/.exec(rest);
+      if (trailingLbl) {
+        label = trailingLbl[1]!.trim();
+        rest = trailingLbl[2]!.trim();
+      }
+      if (!rest) {
+        const inlineTitle = parseInlineLatexToTiptap(titleGrp.content);
+        return attachPreserveAttrs(
+          {
+            type: "heading",
+            attrs: {
+              level: HEADING_LEVEL_BY_CMD[command] ?? 1,
+              command,
+              starred,
+              shortTitle: shortArg?.content ?? "",
+              label,
+            },
+            ...(inlineTitle.length > 0 ? { content: inlineTitle } : {}),
+          },
+          raw,
+          leadingSep,
+          sourceLine,
+        );
+      }
+    }
+  }
+
+  // 5. Directives structurelles autonomes (`\maketitle`, `\tableofcontents`, `\input{...}`...)
+  if (isDirectiveLine(raw) && !raw.includes("\n")) {
+    return attachPreserveAttrs(
+      {
+        type: "rawLatexBlock",
+        attrs: { envName: "directive", rawLatex: raw },
+      },
+      raw,
+      leadingSep,
+      sourceLine,
+    );
+  }
+
+  // 6. Paragraphe standard
+  const inlineContent = parseInlineLatexToTiptap(raw);
+  const hasArabic = /[\u0600-\u06FF\u0750-\u077F]/.test(raw);
+  return attachPreserveAttrs(
+    {
+      type: "paragraph",
+      ...(hasArabic ? { attrs: { dir: "rtl" } } : {}),
+      ...(inlineContent.length > 0 ? { content: inlineContent } : {}),
+    },
+    raw,
+    leadingSep,
+    sourceLine,
+  );
+}
+
+function splitBodyIntoBlocks(
+  body: string,
+  baseLineOffset: number,
+): { blocks: TiptapJsonNode[]; trailingSep: string } {
+  const blocks: TiptapJsonNode[] = [];
+  let pos = 0;
+
+  const countLineAt = (charOffset: number): number => {
+    let lines = baseLineOffset;
+    for (let k = 0; k < charOffset; k++) {
+      if (body[k] === "\n") {
+        lines++;
+      }
+    }
+    return lines;
+  };
+
+  while (pos < body.length) {
+    const wsStart = pos;
+    while (pos < body.length && /[ \t\n]/.test(body[pos]!)) {
+      pos++;
+    }
+    const leadingSep = body.slice(wsStart, pos);
+    if (pos >= body.length) {
+      return { blocks, trailingSep: leadingSep };
+    }
+
+    const blockStart = pos;
+    const sourceLine = countLineAt(blockStart);
+
+    // 1. Lignes de commentaires consécutives `% ...`
+    if (body[pos] === "%") {
+      let end = pos;
+      while (end < body.length) {
+        const nl = body.indexOf("\n", end);
+        if (nl === -1) {
+          end = body.length;
+          break;
+        }
+        end = nl;
+        // Vérifier si la ligne suivante immédiate (sans ligne vide) commence aussi par `%`
+        let nextScan = nl + 1;
+        while (nextScan < body.length && (body[nextScan] === " " || body[nextScan] === "\t")) {
+          nextScan++;
+        }
+        if (body[nextScan] === "%") {
+          end = nextScan;
+          continue;
+        }
+        break;
+      }
+      const raw = body.slice(blockStart, end);
+      blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+      pos = end;
+      continue;
+    }
+
+    // 2. Environnement `\begin{envName}`
+    if (body.startsWith("\\begin{", pos)) {
+      const envMatch = /^\\begin\{([^}\s]+)\}/.exec(body.slice(pos));
+      if (envMatch) {
+        const envName = envMatch[1]!;
+        const endPos = findMatchingEndEnv(body, envName, pos + envMatch[0].length);
+        if (endPos !== -1) {
+          const raw = body.slice(blockStart, endPos);
+          blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+          pos = endPos;
+          continue;
+        }
+      }
+    }
+
+    // 3. Bloc maths `$$...$$`
+    if (body.startsWith("$$", pos)) {
+      const endPos = findClosingDollarMath(body, pos + 2, true);
+      if (endPos !== -1) {
+        const raw = body.slice(blockStart, endPos);
+        blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+        pos = endPos;
+        continue;
+      }
+    }
+
+    // 4. Bloc maths `\[...\]`
+    if (body.startsWith("\\[", pos)) {
+      const endPos = findClosingBracketMath(body, pos + 2, "\\]");
+      if (endPos !== -1) {
+        const raw = body.slice(blockStart, endPos);
+        blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+        pos = endPos;
+        continue;
+      }
+    }
+
+    // 5. Titre `\section{...}` ou directive sur une ligne
+    const currentLineEnd = body.indexOf("\n", pos);
+    const lineSlice = body.slice(pos, currentLineEnd === -1 ? body.length : currentLineEnd);
+    const headCandidate = /^\\(part|chapter|section|subsection|subsubsection|paragraph)(\*)?(?=\s*(?:\[|\{))/.exec(
+      lineSlice,
+    );
+    if (headCandidate) {
+      let cur = pos + headCandidate[0].length;
+      const opt = readOptionalBracketArg(body, cur);
+      if (opt) cur = opt.nextIdx;
+      while (cur < body.length && (body[cur] === " " || body[cur] === "\t")) cur++;
+      const grp = body[cur] === "{" ? readBalancedBraces(body, cur) : null;
+      if (grp) {
+        let afterGrp = grp.endIdx;
+        const afterOnLine = body.slice(
+          afterGrp,
+          body.indexOf("\n", afterGrp) === -1 ? body.length : body.indexOf("\n", afterGrp),
+        );
+        const lblOnly = /^\s*(?:\\label\s*\{[^}]+\})?\s*$/.exec(afterOnLine);
+        if (lblOnly) {
+          afterGrp += afterOnLine.trimEnd().length;
+          const raw = body.slice(blockStart, afterGrp);
+          blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+          pos = afterGrp;
+          continue;
+        }
+      }
+    }
+
+    if (isDirectiveLine(lineSlice)) {
+      const lineEndPos =
+        currentLineEnd === -1 ? body.length : blockStart + lineSlice.trimEnd().length;
+      const raw = body.slice(blockStart, lineEndPos);
+      blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+      pos = lineEndPos;
+      continue;
+    }
+
+    // 6. Paragraphe textuel jusqu'à ligne vide ou bloc structurel suivant
+    let end = blockStart;
+    while (end < body.length) {
+      const nl = body.indexOf("\n", end);
+      if (nl === -1) {
+        end = body.length;
+        break;
+      }
+      // Vérifier ce qui commence sur la ligne suivante
+      let nextPos = nl + 1;
+      if (nextPos >= body.length) {
+        end = nl;
+        break;
+      }
+      // Ligne vide (uniquement espaces/tabs avant \n) -> fin du paragraphe
+      let scan = nextPos;
+      while (scan < body.length && (body[scan] === " " || body[scan] === "\t")) {
+        scan++;
+      }
+      if (scan >= body.length || body[scan] === "\n") {
+        end = nl;
+        break;
+      }
+      const nextLineEnd = body.indexOf("\n", scan);
+      const nextLine = body.slice(scan, nextLineEnd === -1 ? body.length : nextLineEnd);
+      if (
+        nextLine.startsWith("%") ||
+        nextLine.startsWith("\\begin{") ||
+        nextLine.startsWith("$$") ||
+        nextLine.startsWith("\\[") ||
+        /^\\(part|chapter|section|subsection|subsubsection|paragraph)(\*)?(?=\s*(?:\[|\{))/.test(
+          nextLine,
+        ) ||
+        isDirectiveLine(nextLine)
+      ) {
+        end = nl;
+        break;
+      }
+      end = nextLineEnd === -1 ? body.length : nextLineEnd;
+    }
+
+    const raw = body.slice(blockStart, end);
+    blocks.push(classifyRawBlock(raw, leadingSep, sourceLine));
+    pos = end;
+  }
+
+  return { blocks, trailingSep: "" };
+}
+
+function extractPreambleTitleMeta(preamble: string): {
+  title: string;
+  author: string;
+  date: string;
+} {
+  const extractCmd = (cmd: string): string => {
+    const idx = findUncommentedToken(preamble, `\\${cmd}{`);
+    if (idx === -1) {
+      const idxSp = findUncommentedToken(preamble, `\\${cmd} `);
+      if (idxSp === -1) return "";
+      const b = preamble.indexOf("{", idxSp);
+      return b !== -1 ? (readBalancedBraces(preamble, b)?.content.trim() ?? "") : "";
+    }
+    const braceIdx = preamble.indexOf("{", idx);
+    return readBalancedBraces(preamble, braceIdx)?.content.trim() ?? "";
+  };
+
+  return {
+    title: extractCmd("title"),
+    author: extractCmd("author"),
+    date: extractCmd("date"),
+  };
+}
+
+/**
+ * Convertit un document source LaTeX en arbre JSON TipTap + enveloppe de préservation.
+ */
+export function latexToTiptapDoc(source: string): ParsedLatexTiptapDoc {
+  const hasBom = source.startsWith("\uFEFF");
+  const lineEnding: "\n" | "\r\n" = source.includes("\r\n") ? "\r\n" : "\n";
+  const withoutBom = hasBom ? source.slice(1) : source;
+  const normalized = withoutBom.replace(/\r\n/g, "\n");
+
+  const beginDocIdx = findUncommentedToken(normalized, "\\begin{document}");
+  const endDocIdx =
+    beginDocIdx !== -1
+      ? findUncommentedToken(
+          normalized,
+          "\\end{document}",
+          beginDocIdx + "\\begin{document}".length,
+        )
+      : -1;
+
+  let hasDocumentEnv = false;
+  let preamblePrefix = "";
+  let body = normalized;
+  let postambleSuffix = "";
+
+  if (beginDocIdx !== -1 && endDocIdx > beginDocIdx) {
+    hasDocumentEnv = true;
+    const bodyStart = beginDocIdx + "\\begin{document}".length;
+    preamblePrefix = normalized.slice(0, bodyStart);
+    body = normalized.slice(bodyStart, endDocIdx);
+    postambleSuffix = normalized.slice(endDocIdx);
+  }
+
+  const preambleLineCount = preamblePrefix
+    ? preamblePrefix.split("\n").length
+    : 0;
+  const baseLineOffset = preamblePrefix
+    ? preamblePrefix.split("\n").length
+    : 1;
+
+  const { blocks, trailingSep } = splitBodyIntoBlocks(body, baseLineOffset);
+  const wasEmptyBody = blocks.length === 0;
+
+  return {
+    doc: {
+      type: "doc",
+      content: blocks.length > 0 ? blocks : [{ type: "paragraph" }],
+    },
+    envelope: {
+      hasBom,
+      lineEnding,
+      hasDocumentEnv,
+      preamblePrefix,
+      postambleSuffix,
+      trailingSep,
+      wasEmptyBody,
+      titlePreview: extractPreambleTitleMeta(preamblePrefix),
+      preambleLineCount,
+    },
+  };
+}
+
+function serializeInlineNodesToLatex(nodes: readonly TiptapJsonNode[] | undefined): string {
+  if (!nodes || nodes.length === 0) {
+    return "";
+  }
+  let out = "";
+
+  for (const node of nodes) {
+    if (node.type === "hardBreak") {
+      out += "\\\\\n";
+      continue;
+    }
+    if (node.type === "inlineMath") {
+      const raw = typeof node.attrs?.rawLatex === "string" ? node.attrs.rawLatex : "$x$";
+      out += raw;
+      continue;
+    }
+    if (node.type === "inlineLatexRaw") {
+      const raw = typeof node.attrs?.rawLatex === "string" ? node.attrs.rawLatex : "";
+      out += raw;
+      continue;
+    }
+    if (node.type === "text") {
+      let chunk = escapeLatexPlainText(node.text ?? "");
+      const marks = node.marks ?? [];
+      for (const mark of marks) {
+        if (mark.type === "bold") chunk = `\\textbf{${chunk}}`;
+        else if (mark.type === "italic") chunk = `\\textit{${chunk}}`;
+        else if (mark.type === "underline") chunk = `\\underline{${chunk}}`;
+        else if (mark.type === "code") chunk = `\\texttt{${chunk}}`;
+        else if (mark.type === "strike") chunk = `\\sout{${chunk}}`;
+        else if (mark.type === "link" && typeof mark.attrs?.href === "string") {
+          chunk = `\\href{${mark.attrs.href}}{${chunk}}`;
+        }
+      }
+      out += chunk;
+    }
+  }
+  return out;
+}
+
+function extractPlainTextFromNodes(nodes: readonly TiptapJsonNode[] | undefined): string {
+  if (!nodes) return "";
+  return nodes
+    .map((n) => {
+      if (n.type === "text") return n.text ?? "";
+      if (n.type === "inlineMath" && typeof n.attrs?.rawLatex === "string") {
+        return n.attrs.rawLatex;
+      }
+      return extractPlainTextFromNodes(n.content);
+    })
+    .join("");
+}
+
+function serializeHeadingNode(node: TiptapJsonNode): string {
+  const level = typeof node.attrs?.level === "number" ? node.attrs.level : 1;
+  const origCmd = typeof node.attrs?.command === "string" ? node.attrs.command : "";
+  const starred = node.attrs?.starred === true;
+  const cmd =
+    origCmd && HEADING_LEVEL_BY_CMD[origCmd] === level
+      ? origCmd
+      : level === 1
+        ? "section"
+        : level === 2
+          ? "subsection"
+          : level === 3
+            ? "subsubsection"
+            : "paragraph";
+
+  const shortTitle =
+    typeof node.attrs?.shortTitle === "string" ? node.attrs.shortTitle.trim() : "";
+  const label = typeof node.attrs?.label === "string" ? node.attrs.label.trim() : "";
+  const inline = serializeInlineNodesToLatex(node.content);
+  const opt = shortTitle ? `[${shortTitle}]` : "";
+  const lbl = label ? `\\label{${label}}` : "";
+  return `\\${cmd}${starred ? "*" : ""}${opt}{${inline}}${lbl}`;
+}
+
+function serializeListNode(node: TiptapJsonNode, ordered: boolean): string {
+  const env = ordered ? "enumerate" : "itemize";
+  const items = (node.content ?? []).map((li) => {
+    const firstPara = li.content?.[0];
+    const lineText = serializeInlineNodesToLatex(firstPara?.content).trim();
+    return `  \\item ${lineText}`;
+  });
+  return `\\begin{${env}}\n${items.join("\n")}\n\\end{${env}}`;
+}
+
+function serializeBlockquoteNode(node: TiptapJsonNode): string {
+  const envName =
+    typeof node.attrs?.quoteEnv === "string" && node.attrs.quoteEnv
+      ? node.attrs.quoteEnv
+      : "quote";
+  const paras = (node.content ?? []).map((p) => serializeInlineNodesToLatex(p.content));
+  return `\\begin{${envName}}\n${paras.join("\n\n")}\n\\end{${envName}}`;
+}
+
+function serializeTableNode(node: TiptapJsonNode): string {
+  const rowsNodes = node.content ?? [];
+  if (rowsNodes.length === 0) {
+    return "";
+  }
+  const style: TableStyleMode =
+    node.attrs?.tableStyle === "plain" ? "plain" : "booktabs";
+  const wrapInTableEnv = node.attrs?.wrapInTableEnv !== false;
+  const placement =
+    typeof node.attrs?.placement === "string" && node.attrs.placement
+      ? node.attrs.placement
+      : "htbp";
+  const caption =
+    typeof node.attrs?.caption === "string" ? node.attrs.caption : "";
+  const label = typeof node.attrs?.label === "string" ? node.attrs.label : "";
+
+  let headerRowCount = 0;
+  const specRows: TableCellSpec[][] = rowsNodes.map((rowNode, rIdx) => {
+    const cells = rowNode.content ?? [];
+    if (rIdx === headerRowCount && cells.some((c) => c.type === "tableHeader")) {
+      headerRowCount++;
+    }
+    return cells.map((cell) => {
+      const para = cell.content?.[0];
+      const cellText = extractPlainTextFromNodes(para?.content);
+      const hasBold = Boolean(
+        para?.content?.some((n) => n.marks?.some((m) => m.type === "bold")),
+      );
+      const hasItalic = Boolean(
+        para?.content?.some((n) => n.marks?.some((m) => m.type === "italic")),
+      );
+      return {
+        text: cellText,
+        ...(typeof cell.attrs?.colspan === "number" && cell.attrs.colspan > 1
+          ? { colSpan: cell.attrs.colspan }
+          : {}),
+        ...(typeof cell.attrs?.rowspan === "number" && cell.attrs.rowspan > 1
+          ? { rowSpan: cell.attrs.rowspan }
+          : {}),
+        ...(hasBold ? { bold: true } : {}),
+        ...(hasItalic ? { italic: true } : {}),
+      };
+    });
+  });
+
+  const maxCols = Math.max(1, ...specRows.map((r) => r.length));
+  const rawAligns =
+    typeof node.attrs?.colAligns === "string" ? node.attrs.colAligns : "";
+  const columns: TableColumnAlign[] = Array.from({ length: maxCols }, (_, cIdx) => {
+    const ch = rawAligns[cIdx];
+    return ch === "c" || ch === "r" || ch === "l" ? ch : "l";
+  });
+
+  return transpileTableLatex({
+    columns,
+    rows: specRows,
+    headerRowCount,
+    style,
+    wrapInTableEnv,
+    placement,
+    caption,
+    label,
+  }).latex.trimEnd();
+}
+
+function serializeFigureNode(node: TiptapJsonNode): string {
+  const imagePath =
+    typeof node.attrs?.imagePath === "string"
+      ? node.attrs.imagePath
+      : "example-image-a";
+  const widthFraction =
+    typeof node.attrs?.widthFraction === "number" ? node.attrs.widthFraction : 0.75;
+  const placement =
+    typeof node.attrs?.placement === "string" ? node.attrs.placement : "htbp";
+  const caption =
+    typeof node.attrs?.caption === "string" ? node.attrs.caption : "";
+  const label = typeof node.attrs?.label === "string" ? node.attrs.label : "";
+
+  return transpileFigureLatex({
+    kind: "single",
+    imagePath,
+    widthFraction,
+    placement,
+    alignment: "center",
+    caption,
+    label,
+  }).latex.trimEnd();
+}
+
+function serializeChangedBlock(node: TiptapJsonNode): string {
+  switch (node.type) {
+    case "heading":
+      return serializeHeadingNode(node);
+    case "paragraph":
+      return serializeInlineNodesToLatex(node.content);
+    case "bulletList":
+      return serializeListNode(node, false);
+    case "orderedList":
+      return serializeListNode(node, true);
+    case "blockquote":
+      return serializeBlockquoteNode(node);
+    case "table":
+      return serializeTableNode(node);
+    case "figureBlock":
+      return serializeFigureNode(node);
+    case "mathBlock":
+      return typeof node.attrs?.rawLatex === "string" ? node.attrs.rawLatex : "$$\n$$";
+    case "rawLatexBlock":
+      return typeof node.attrs?.rawLatex === "string" ? node.attrs.rawLatex : "";
+    default:
+      return serializeInlineNodesToLatex(node.content);
+  }
+}
+
+/**
+ * Reconstruit le document `.tex` complet depuis le JSON TipTap + son enveloppe.
+ * Tout bloc dont l'empreinte structurelle correspond à `origFingerprint` est réémis
+ * octet par octet via `leadingSep + origRaw`.
+ */
+export function tiptapDocToLatex(
+  doc: TiptapJsonNode,
+  envelope: LatexDocumentEnvelope,
+): string {
+  const blocks = doc.content ?? [];
+  let assembledBody = "";
+
+  const isSingleEmptyPlaceholder =
+    envelope.wasEmptyBody &&
+    blocks.length === 1 &&
+    blocks[0]?.type === "paragraph" &&
+    (!blocks[0].content || blocks[0].content.length === 0) &&
+    !blocks[0].attrs?.origRaw;
+
+  if (isSingleEmptyPlaceholder) {
+    assembledBody = envelope.trailingSep;
+  } else {
+    const usedOrigKeys = new Set<string>();
+    for (let i = 0; i < blocks.length; i++) {
+      const node = blocks[i]!;
+      const origRaw =
+        typeof node.attrs?.origRaw === "string" ? node.attrs.origRaw : null;
+      const origFp =
+        typeof node.attrs?.origFingerprint === "string"
+          ? node.attrs.origFingerprint
+          : null;
+      const storedSep =
+        typeof node.attrs?.leadingSep === "string" ? node.attrs.leadingSep : null;
+
+      const currentFp = computeNodeFingerprint(node);
+      const isUnmodified =
+        origRaw !== null && origFp !== null && currentFp === origFp;
+
+      // Éviter qu'une duplication copier-coller réutilise un `leadingSep` vide déjà utilisé plus haut
+      const origSignature = origRaw !== null ? `${origFp}:${origRaw}` : "";
+      const isFreshCloneOfFirst =
+        i > 0 &&
+        origRaw !== null &&
+        storedSep === "" &&
+        usedOrigKeys.has(origSignature);
+
+      if (isUnmodified && !isFreshCloneOfFirst) {
+        usedOrigKeys.add(origSignature);
+        const sep = storedSep ?? (i === 0 ? (envelope.hasDocumentEnv ? "\n" : "") : "\n\n");
+        assembledBody += sep + origRaw;
+      } else {
+        const serialized = serializeChangedBlock(node);
+        let sep = storedSep ?? (i === 0 ? (envelope.hasDocumentEnv ? "\n" : "") : "\n\n");
+        if (i > 0 && (!sep || !sep.includes("\n"))) {
+          sep = "\n\n";
+        }
+        if (serialized.length > 0 || !isUnmodified) {
+          assembledBody += sep + serialized;
+        }
+      }
+    }
+    assembledBody += envelope.trailingSep;
+  }
+
+  let full = `${envelope.preamblePrefix}${assembledBody}${envelope.postambleSuffix}`;
+  if (envelope.lineEnding === "\r\n") {
+    full = full.replace(/\n/g, "\r\n");
+  }
+  if (envelope.hasBom) {
+    full = `\uFEFF${full}`;
+  }
+  return full;
+}

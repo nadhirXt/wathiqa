@@ -34,7 +34,11 @@ import {
   type CursorStatus,
 } from "./editor/CodeMirrorPane.tsx";
 import type { LatexCompletionProviderData } from "./editor/intellisense/latexCompletionExtension.ts";
-import type { EditorMode } from "./editor/visual/visualModeExtension.ts";
+import { extractLatexOutline } from "./editor/outline/latexOutline.ts";
+import {
+  WordVisualEditor,
+  type WordVisualEditorHandle,
+} from "./editor/visual/WordVisualEditor.tsx";
 import {
   type PdfPreviewHandle,
   PdfPreviewPane,
@@ -45,6 +49,7 @@ import {
   type QuickFix,
 } from "./diagnosticsClient.ts";
 import { ImageToolPanel } from "./panels/ImageToolPanel.tsx";
+import { LatexOutlinePanel } from "./panels/LatexOutlinePanel.tsx";
 import { TableEditorPanel } from "./panels/TableEditorPanel.tsx";
 import {
   type AppliedThemePayload,
@@ -102,8 +107,11 @@ const DEFAULT_TEMPLATE = `% !TEX program = lualatex
 \\end{document}
 `;
 
+export type WorkspaceViewMode = "visual-word" | "visual-split" | "code-split";
+
 export function App() {
   const editorRef = useRef<CodeMirrorHandle | null>(null);
+  const visualEditorRef = useRef<WordVisualEditorHandle | null>(null);
   const pdfPreviewRef = useRef<PdfPreviewHandle | null>(null);
   const compileReqSeqRef = useRef<number>(0);
   const cursorLineRef = useRef<number>(1);
@@ -130,7 +138,8 @@ export function App() {
     direction: "ltr",
   });
   const [engineChoice, setEngineChoice] = useState<EngineChoice>("auto");
-  const [editorMode, setEditorMode] = useState<EditorMode>("code");
+  const [workspaceView, setWorkspaceView] =
+    useState<WorkspaceViewMode>("visual-split");
   const [uiLang, setUiLang] = useState<UiLang>(() => loadSavedUiLang());
   const [livePreviewEnabled, setLivePreviewEnabled] = useState<boolean>(true);
   const [isCompiling, setIsCompiling] = useState<boolean>(false);
@@ -161,7 +170,9 @@ export function App() {
   );
   const [installFeedback, setInstallFeedback] =
     useState<PackageInstallFeedback | null>(null);
-  const [sidebarTab, setSidebarTab] = useState<"files" | "theme">("files");
+  const [sidebarTab, setSidebarTab] = useState<"files" | "outline" | "theme">(
+    "files",
+  );
   const [activeThemeConfig, setActiveThemeConfig] =
     useState<WathiqaThemeConfig | null>(null);
   const [ephemeralTheme, setEphemeralTheme] = useState<{
@@ -213,6 +224,11 @@ export function App() {
 
   const detectedFigures = useMemo(
     () => parseFiguresInSource(doc.content),
+    [doc.content],
+  );
+
+  const latexOutline = useMemo(
+    () => extractLatexOutline(doc.content),
     [doc.content],
   );
 
@@ -621,6 +637,27 @@ export function App() {
     [lastCompile?.synctexPath],
   );
 
+  const jumpToSourceLine = useCallback(
+    (lineNumber: number, flashHighlight = true) => {
+      if (workspaceView === "code-split") {
+        editorRef.current?.jumpToLine(lineNumber, flashHighlight);
+      } else {
+        visualEditorRef.current?.jumpToLine(lineNumber);
+      }
+    },
+    [workspaceView],
+  );
+
+  const handleEnsurePackages = useCallback((packages: readonly string[]) => {
+    if (packages.length === 0) {
+      return;
+    }
+    setDoc((prev) => {
+      const next = ensureLatexPackages(prev.content, packages);
+      return next === prev.content ? prev : { ...prev, content: next };
+    });
+  }, []);
+
   const handleBackwardSync = useCallback(
     async (page: number, xPt: number, yPt: number) => {
       const synctexPath = lastCompile?.synctexPath;
@@ -638,17 +675,17 @@ export function App() {
         if (!loc.isCurrentDocument && loc.filePath) {
           await handleOpenFile(loc.filePath);
           window.setTimeout(() => {
-            editorRef.current?.jumpToLine(loc.line, true);
+            jumpToSourceLine(loc.line, true);
           }, 40);
         } else {
-          editorRef.current?.jumpToLine(loc.line, true);
+          jumpToSourceLine(loc.line, true);
         }
         setStatusMsg(`SyncTeX : PDF page ${page} → ligne ${loc.line}`);
       } catch (err) {
         setStatusMsg(String(err));
       }
     },
-    [doc.path, handleOpenFile, lastCompile?.synctexPath],
+    [doc.path, handleOpenFile, jumpToSourceLine, lastCompile?.synctexPath],
   );
 
   const handleApplyDiagnosticFix = useCallback(
@@ -658,20 +695,24 @@ export function App() {
       setDoc((prev) => ({ ...prev, content: updated }));
       if (targetLine !== null) {
         window.setTimeout(() => {
-          editorRef.current?.jumpToLine(targetLine, true);
+          jumpToSourceLine(targetLine, true);
         }, 20);
       }
       setStatusMsg("Correctif appliqué — recompilation de vérification…");
       void runCompilation("full", { path: doc.path, content: updated });
     },
-    [doc.content, doc.path, runCompilation],
+    [doc.content, doc.path, jumpToSourceLine, runCompilation],
   );
 
   const handleInsertFigureFromTool = useCallback(
     (latexBlock: string, requiredPackages: string[]) => {
       setShowImageTool(false);
-      // 1. Insérer d'abord le bloc figure à la position exacte du curseur dans CodeMirror
-      editorRef.current?.insertBlockAtCursor(latexBlock.trimEnd());
+      // 1. Insérer d'abord le bloc figure à la position exacte du curseur (Code ou Visuel)
+      if (workspaceView === "code-split") {
+        editorRef.current?.insertBlockAtCursor(latexBlock.trimEnd());
+      } else {
+        visualEditorRef.current?.insertLatexBlockAtCursor(latexBlock.trimEnd());
+      }
       // 2. S'assurer que `\usepackage{graphicx}` / `\usepackage{subcaption}` sont dans le préambule
       window.setTimeout(() => {
         setDoc((prev) => {
@@ -685,13 +726,17 @@ export function App() {
         }
       }, 15);
     },
-    [doc.path, refreshDir, refreshProjectAssets],
+    [doc.path, refreshDir, refreshProjectAssets, workspaceView],
   );
 
   const handleInsertTableFromEditor = useCallback(
     (latexBlock: string, requiredPackages: string[]) => {
       setShowTableEditor(false);
-      editorRef.current?.insertBlockAtCursor(latexBlock.trimEnd());
+      if (workspaceView === "code-split") {
+        editorRef.current?.insertBlockAtCursor(latexBlock.trimEnd());
+      } else {
+        visualEditorRef.current?.insertLatexBlockAtCursor(latexBlock.trimEnd());
+      }
       window.setTimeout(() => {
         setDoc((prev) => {
           const withPkgs = ensureLatexPackages(prev.content, requiredPackages);
@@ -700,7 +745,7 @@ export function App() {
         setStatusMsg("Tableau LaTeX (booktabs) inséré — compilation de l'aperçu…");
       }, 15);
     },
-    [],
+    [workspaceView],
   );
 
   const handleResizeFigureOnPdf = useCallback(
@@ -712,13 +757,13 @@ export function App() {
       );
       skipNextLiveDebounceRef.current = true;
       setDoc((prev) => ({ ...prev, content: updated }));
-      editorRef.current?.jumpToLine(includeLine, true);
+      jumpToSourceLine(includeLine, true);
       setStatusMsg(
         `Figure calibrée à ${Math.round(newFraction * 100)} % de \\textwidth — recompilation…`,
       );
       void runCompilation("live", { path: doc.path, content: updated });
     },
-    [doc.content, doc.path, runCompilation],
+    [doc.content, doc.path, jumpToSourceLine, runCompilation],
   );
 
   const handleAppliedTheme = useCallback(
@@ -858,7 +903,13 @@ export function App() {
         e.key.toLowerCase() === "m"
       ) {
         e.preventDefault();
-        setEditorMode((prev) => (prev === "code" ? "visual" : "code"));
+        setWorkspaceView((prev) =>
+          prev === "visual-split"
+            ? "visual-word"
+            : prev === "visual-word"
+              ? "code-split"
+              : "visual-split",
+        );
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -935,19 +986,27 @@ export function App() {
           >
             <button
               type="button"
-              className={`wq-mode-btn ${editorMode === "code" ? "active" : ""}`}
-              aria-pressed={editorMode === "code"}
-              onClick={() => setEditorMode("code")}
+              className={`wq-mode-btn ${workspaceView === "visual-word" ? "active" : ""}`}
+              aria-pressed={workspaceView === "visual-word"}
+              onClick={() => setWorkspaceView("visual-word")}
             >
-              {t.modeCode}
+              {t.viewWordFull}
             </button>
             <button
               type="button"
-              className={`wq-mode-btn ${editorMode === "visual" ? "active" : ""}`}
-              aria-pressed={editorMode === "visual"}
-              onClick={() => setEditorMode("visual")}
+              className={`wq-mode-btn ${workspaceView === "visual-split" ? "active" : ""}`}
+              aria-pressed={workspaceView === "visual-split"}
+              onClick={() => setWorkspaceView("visual-split")}
             >
-              {t.modeVisual}
+              {t.viewVisualPdf}
+            </button>
+            <button
+              type="button"
+              className={`wq-mode-btn ${workspaceView === "code-split" ? "active" : ""}`}
+              aria-pressed={workspaceView === "code-split"}
+              onClick={() => setWorkspaceView("code-split")}
+            >
+              {t.viewCodePdf}
             </button>
           </div>
 
@@ -1045,7 +1104,14 @@ export function App() {
           <button
             type="button"
             className="wq-btn"
-            onClick={() => editorRef.current?.openSearch()}
+            onClick={() => {
+              if (workspaceView !== "code-split") {
+                setWorkspaceView("code-split");
+                window.setTimeout(() => editorRef.current?.openSearch(), 30);
+              } else {
+                editorRef.current?.openSearch();
+              }
+            }}
           >
             {t.btnSearch}
           </button>
@@ -1160,7 +1226,7 @@ export function App() {
       )}
 
       <main
-        className={`wq-workspace ${sidebarTab === "theme" ? "is-theme-open" : ""}`}
+        className={`wq-workspace ${workspaceView === "visual-word" ? "is-word-full" : ""} ${sidebarTab === "theme" ? "is-theme-open" : ""}`}
       >
         <aside className="wq-sidebar" aria-label={t.sidebarTitle}>
           <div className="wq-sidebar-tabs" role="tablist" aria-label={t.sidebarTitle}>
@@ -1172,6 +1238,20 @@ export function App() {
               onClick={() => setSidebarTab("files")}
             >
               {t.sidebarTabFiles}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sidebarTab === "outline"}
+              className={`wq-sidebar-tab ${sidebarTab === "outline" ? "active" : ""}`}
+              onClick={() => setSidebarTab("outline")}
+            >
+              <span>{t.sidebarTabOutline}</span>
+              {latexOutline.headings.length > 0 && (
+                <span className="wq-tab-count">
+                  {latexOutline.headings.length}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -1232,6 +1312,13 @@ export function App() {
                 ))}
               </ul>
             </>
+          ) : sidebarTab === "outline" ? (
+            <LatexOutlinePanel
+              outline={latexOutline}
+              activeLine={cursor.line}
+              uiLang={uiLang}
+              onJumpToLine={(ln) => jumpToSourceLine(ln, true)}
+            />
           ) : (
             <ThemeStudioPanel
               layout="docked"
@@ -1257,46 +1344,73 @@ export function App() {
 
         <section
           className="wq-editor-pane"
-          aria-label="CodeMirror 6"
+          aria-label={workspaceView === "code-split" ? "CodeMirror 6" : "Word Visuel"}
           style={visualThemeStyle}
         >
-          <CodeMirrorPane
-            ref={editorRef}
-            docSessionId={docSessionId}
-            value={doc.content}
-            mode={editorMode}
-            uiLang={uiLang}
-            completionData={completionData}
-            onChange={(nextContent) =>
-              setDoc((prev) => ({ ...prev, content: nextContent }))
-            }
-            onCursorChange={setCursor}
-            onForwardSync={() => void handleForwardSyncLine()}
-          />
+          {workspaceView === "code-split" ? (
+            <CodeMirrorPane
+              ref={editorRef}
+              docSessionId={docSessionId}
+              value={doc.content}
+              mode="code"
+              uiLang={uiLang}
+              completionData={completionData}
+              onChange={(nextContent) =>
+                setDoc((prev) => ({ ...prev, content: nextContent }))
+              }
+              onCursorChange={setCursor}
+              onForwardSync={() => void handleForwardSyncLine()}
+            />
+          ) : (
+            <WordVisualEditor
+              ref={visualEditorRef}
+              docSessionId={docSessionId}
+              value={doc.content}
+              projectTexPath={doc.path || null}
+              uiLang={uiLang}
+              hasChapters={latexOutline.hasChapters}
+              fullPageMode={workspaceView === "visual-word"}
+              onChange={(nextContent) =>
+                setDoc((prev) => ({ ...prev, content: nextContent }))
+              }
+              onCursorLineChange={(ln) =>
+                setCursor((prev) => ({ ...prev, line: ln }))
+              }
+              onEnsurePackages={handleEnsurePackages}
+              onSwitchToCodeMode={() => setWorkspaceView("code-split")}
+              onOpenImageTool={() => {
+                setDroppedImages([]);
+                setShowImageTool(true);
+              }}
+              onOpenAdvancedTableTool={() => setShowTableEditor(true)}
+            />
+          )}
         </section>
 
-        <section className="wq-preview-pane" aria-label={t.previewHeading}>
-          <PdfPreviewPane
-            ref={pdfPreviewRef}
-            isCompiling={isCompiling}
-            compileResult={lastCompile}
-            figures={detectedFigures}
-            uiLang={uiLang}
-            onCompileFull={() => void runCompilation("full")}
-            onBackwardSyncClick={(page, xPt, yPt) =>
-              void handleBackwardSync(page, xPt, yPt)
-            }
-            onJumpToLine={(ln) => {
-              editorRef.current?.jumpToLine(ln, true);
-              void handleForwardSyncLine(ln);
-            }}
-            onApplyDiagnosticFix={handleApplyDiagnosticFix}
-            onResizeFigureWidth={handleResizeFigureOnPdf}
-            onInstallPackage={(sty) => void handleInstallMissingPackage(sty)}
-            installingPackage={installingPackage}
-            installFeedback={installFeedback}
-          />
-        </section>
+        {workspaceView !== "visual-word" && (
+          <section className="wq-preview-pane" aria-label={t.previewHeading}>
+            <PdfPreviewPane
+              ref={pdfPreviewRef}
+              isCompiling={isCompiling}
+              compileResult={lastCompile}
+              figures={detectedFigures}
+              uiLang={uiLang}
+              onCompileFull={() => void runCompilation("full")}
+              onBackwardSyncClick={(page, xPt, yPt) =>
+                void handleBackwardSync(page, xPt, yPt)
+              }
+              onJumpToLine={(ln) => {
+                jumpToSourceLine(ln, true);
+                void handleForwardSyncLine(ln);
+              }}
+              onApplyDiagnosticFix={handleApplyDiagnosticFix}
+              onResizeFigureWidth={handleResizeFigureOnPdf}
+              onInstallPackage={(sty) => void handleInstallMissingPackage(sty)}
+              installingPackage={installingPackage}
+              installFeedback={installFeedback}
+            />
+          </section>
+        )}
       </main>
 
       <footer className="wq-statusbar">
@@ -1311,7 +1425,11 @@ export function App() {
             {formatDistroBadge(texEnvInfo, localPackageIndex?.packages.length ?? null)}
           </button>
           <span className="wq-status-mode">
-            {editorMode === "visual" ? t.statusVisualActive : t.statusVisualCode}
+            {workspaceView === "code-split"
+              ? t.viewCodePdf
+              : workspaceView === "visual-word"
+                ? t.viewWordFull
+                : t.viewVisualPdf}
           </span>
           <span dir="ltr">
             L{cursor.line}, Col {cursor.column} ({cursor.direction.toUpperCase()})

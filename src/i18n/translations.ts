@@ -165,6 +165,52 @@ export interface UiMessages {
   texEnvInstallingBtn: string;
   diagInstallNowBtn: string;
   diagInstallingNowBtn: string;
+  viewWordFull: string;
+  viewVisualPdf: string;
+  viewCodePdf: string;
+  sidebarTabOutline: string;
+  outlineTitle: string;
+  outlineSearchPlaceholder: string;
+  outlineEmpty: string;
+  outlineFigures: string;
+  outlineTables: string;
+  outlineFigurePrefix: string;
+  outlineTablePrefix: string;
+  preambleBannerTitle: string;
+  preambleEditInCodeBtn: string;
+  ribbonUndo: string;
+  ribbonRedo: string;
+  ribbonStyleParagraph: string;
+  ribbonStyleH1: string;
+  ribbonStyleH2: string;
+  ribbonStyleH3: string;
+  ribbonStyleH4: string;
+  ribbonBold: string;
+  ribbonItalic: string;
+  ribbonUnderline: string;
+  ribbonCode: string;
+  ribbonStrike: string;
+  ribbonAlignLeft: string;
+  ribbonAlignCenter: string;
+  ribbonAlignRight: string;
+  ribbonAlignJustify: string;
+  ribbonDirLtr: string;
+  ribbonDirRtl: string;
+  ribbonBulletList: string;
+  ribbonOrderedList: string;
+  ribbonQuote: string;
+  ribbonInsertTable: string;
+  ribbonInsertImage: string;
+  ribbonInsertInlineMath: string;
+  ribbonInsertDisplayMath: string;
+  ribbonSlashMenu: string;
+  ribbonBackslashMenu: string;
+  ribbonTableAddRow: string;
+  ribbonTableDelRow: string;
+  ribbonTableAddCol: string;
+  ribbonTableDelCol: string;
+  ribbonTableDelete: string;
+  ribbonTableAdvanced: string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
@@ -301,6 +347,52 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     texEnvInstallingBtn: "Installation…",
     diagInstallNowBtn: "Installer (1 clic)",
     diagInstallingNowBtn: "Installation…",
+    viewWordFull: "Visuel Word",
+    viewVisualPdf: "Visuel + PDF",
+    viewCodePdf: "Code + PDF",
+    sidebarTabOutline: "Plan",
+    outlineTitle: "Plan LaTeX",
+    outlineSearchPlaceholder: "Filtrer titres, figures…",
+    outlineEmpty: "Ajoutez \\section{...} pour construire le plan.",
+    outlineFigures: "Figures",
+    outlineTables: "Tableaux",
+    outlineFigurePrefix: "Fig.",
+    outlineTablePrefix: "Tab.",
+    preambleBannerTitle: "Préambule LaTeX (classe, paquets, macros)",
+    preambleEditInCodeBtn: "Éditer en Code",
+    ribbonUndo: "Annuler",
+    ribbonRedo: "Rétablir",
+    ribbonStyleParagraph: "Paragraphe",
+    ribbonStyleH1: "Titre 1 (Section)",
+    ribbonStyleH2: "Titre 2 (Sous-section)",
+    ribbonStyleH3: "Titre 3",
+    ribbonStyleH4: "Paragraphe titré",
+    ribbonBold: "Gras",
+    ribbonItalic: "Italique",
+    ribbonUnderline: "Souligné",
+    ribbonCode: "Code monospace",
+    ribbonStrike: "Barré",
+    ribbonAlignLeft: "Aligner à gauche",
+    ribbonAlignCenter: "Centrer",
+    ribbonAlignRight: "Aligner à droite",
+    ribbonAlignJustify: "Justifier",
+    ribbonDirLtr: "Sens gauche à droite (LTR)",
+    ribbonDirRtl: "Sens droite à gauche (RTL / Arabe)",
+    ribbonBulletList: "Liste à puces",
+    ribbonOrderedList: "Liste numérotée",
+    ribbonQuote: "Citation",
+    ribbonInsertTable: "+ Tableau",
+    ribbonInsertImage: "+ Image",
+    ribbonInsertInlineMath: "Formule en ligne $...$",
+    ribbonInsertDisplayMath: "Équation centrée",
+    ribbonSlashMenu: "Menu blocs /",
+    ribbonBackslashMenu: "Commandes LaTeX \\",
+    ribbonTableAddRow: "+ Ligne",
+    ribbonTableDelRow: "- Ligne",
+    ribbonTableAddCol: "+ Colonne",
+    ribbonTableDelCol: "- Colonne",
+    ribbonTableDelete: "Suppr. tableau",
+    ribbonTableAdvanced: "Éditeur avancé",
   },
   en: {
     brandName: "Wathiqa",
@@ -434,6 +526,52 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     texEnvInstallingBtn: "Installing…",
     diagInstallNowBtn: "Install (1-click)",
     diagInstallingNowBtn: "Installing…",
+    viewWordFull: "Word Visual",
+    viewVisualPdf: "Visual + PDF",
+    viewCodePdf: "Code + PDF",
+    sidebarTabOutline: "Outline",
+    outlineTitle: "LaTeX Outline",
+    outlineSearchPlaceholder: "Filter headings, figures…",
+    outlineEmpty: "Add \\section{...} to build the outline.",
+    outlineFigures: "Figures",
+    outlineTables: "Tables",
+    outlineFigurePrefix: "Fig.",
+    outlineTablePrefix: "Tbl.",
+    preambleBannerTitle: "LaTeX Preamble (class, packages, macros)",
+    preambleEditInCodeBtn: "Edit in Code",
+    ribbonUndo: "Undo",
+    ribbonRedo: "Redo",
+    ribbonStyleParagraph: "Normal text",
+    ribbonStyleH1: "Heading 1 (Section)",
+    ribbonStyleH2: "Heading 2 (Subsection)",
+    ribbonStyleH3: "Heading 3",
+    ribbonStyleH4: "Heading 4",
+    ribbonBold: "Bold",
+    ribbonItalic: "Italic",
+    ribbonUnderline: "Underline",
+    ribbonCode: "Monospace code",
+    ribbonStrike: "Strikethrough",
+    ribbonAlignLeft: "Align left",
+    ribbonAlignCenter: "Align center",
+    ribbonAlignRight: "Align right",
+    ribbonAlignJustify: "Justify",
+    ribbonDirLtr: "Left-to-right direction (LTR)",
+    ribbonDirRtl: "Right-to-left direction (RTL / Arabic)",
+    ribbonBulletList: "Bulleted list",
+    ribbonOrderedList: "Numbered list",
+    ribbonQuote: "Quote block",
+    ribbonInsertTable: "+ Table",
+    ribbonInsertImage: "+ Image",
+    ribbonInsertInlineMath: "Inline math $...$",
+    ribbonInsertDisplayMath: "Display equation",
+    ribbonSlashMenu: "Slash blocks /",
+    ribbonBackslashMenu: "LaTeX commands \\",
+    ribbonTableAddRow: "+ Row",
+    ribbonTableDelRow: "- Row",
+    ribbonTableAddCol: "+ Column",
+    ribbonTableDelCol: "- Column",
+    ribbonTableDelete: "Delete table",
+    ribbonTableAdvanced: "Advanced editor",
   },
   ar: {
     brandName: "وثيقة",
@@ -567,6 +705,52 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     texEnvInstallingBtn: "جارٍ التثبيت…",
     diagInstallNowBtn: "تثبيت بنقرة واحدة",
     diagInstallingNowBtn: "جارٍ التثبيت…",
+    viewWordFull: "عرض وورد",
+    viewVisualPdf: "مرئي + PDF",
+    viewCodePdf: "شيفرة + PDF",
+    sidebarTabOutline: "المخطط",
+    outlineTitle: "مخطط المستند LaTeX",
+    outlineSearchPlaceholder: "تصفية العناوين والأشكال…",
+    outlineEmpty: "أضف \\section{...} لبناء المخطط التلقائي.",
+    outlineFigures: "الأشكال",
+    outlineTables: "الجداول",
+    outlineFigurePrefix: "شكل",
+    outlineTablePrefix: "جدول",
+    preambleBannerTitle: "مقدمة LaTeX (الصنف والحزم والأوامر)",
+    preambleEditInCodeBtn: "تحرير في الشيفرة",
+    ribbonUndo: "تراجع",
+    ribbonRedo: "إعادة",
+    ribbonStyleParagraph: "نص عادي",
+    ribbonStyleH1: "عنوان 1 (قسم رئيسي)",
+    ribbonStyleH2: "عنوان 2 (قسم فرعي)",
+    ribbonStyleH3: "عنوان 3",
+    ribbonStyleH4: "عنوان فقرة",
+    ribbonBold: "عريض",
+    ribbonItalic: "مائل",
+    ribbonUnderline: "مسطّر",
+    ribbonCode: "نص برمجي",
+    ribbonStrike: "يتوسطه خط",
+    ribbonAlignLeft: "محاذاة لليسار",
+    ribbonAlignCenter: "توسيط",
+    ribbonAlignRight: "محاذاة لليمين",
+    ribbonAlignJustify: "ضبط النص",
+    ribbonDirLtr: "اتجاه من اليسار لليمين (LTR)",
+    ribbonDirRtl: "اتجاه من اليمين لليسار (RTL)",
+    ribbonBulletList: "قائمة نقطية",
+    ribbonOrderedList: "قائمة مرقّمة",
+    ribbonQuote: "اقتباس",
+    ribbonInsertTable: "+ جدول",
+    ribbonInsertImage: "+ صورة",
+    ribbonInsertInlineMath: "صيغة رياضية في السطر",
+    ribbonInsertDisplayMath: "معادلة مستقلة",
+    ribbonSlashMenu: "قائمة الكتل /",
+    ribbonBackslashMenu: "أوامر LaTeX \\",
+    ribbonTableAddRow: "+ صف",
+    ribbonTableDelRow: "- صف",
+    ribbonTableAddCol: "+ عمود",
+    ribbonTableDelCol: "- عمود",
+    ribbonTableDelete: "حذف الجدول",
+    ribbonTableAdvanced: "محرّر متقدّم",
   },
 };
 

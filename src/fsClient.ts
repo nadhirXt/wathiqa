@@ -95,6 +95,55 @@ export async function readCompiledPdfBytes(path: string): Promise<Uint8Array> {
   return new Uint8Array(raw);
 }
 
+function inferImageMimeType(imagePath: string): string {
+  const clean = imagePath.trim().toLowerCase();
+  if (clean.endsWith(".jpg") || clean.endsWith(".jpeg")) {
+    return "image/jpeg";
+  }
+  if (clean.endsWith(".webp")) {
+    return "image/webp";
+  }
+  if (clean.endsWith(".gif")) {
+    return "image/gif";
+  }
+  return "image/png";
+}
+
+/**
+ * Charge une image raster du projet via Tauri sous forme d'URL `blob:` pour l'aperçu
+ * en Mode Visuel Word (à révoquer avec `URL.revokeObjectURL` au démontage).
+ */
+export async function readProjectImageBlobUrl(
+  projectTexPath: string | null,
+  imagePath: string,
+): Promise<string | null> {
+  if (!isTauriRuntime() || !projectTexPath || !imagePath.trim()) {
+    return null;
+  }
+  if (/\.(pdf|eps)$/i.test(imagePath.trim())) {
+    return null;
+  }
+  try {
+    const raw = await invoke<ArrayBuffer | Uint8Array | number[]>(
+      "read_project_image",
+      {
+        projectTexPath,
+        imagePath: imagePath.trim(),
+      },
+    );
+    const bytes =
+      raw instanceof Uint8Array
+        ? new Uint8Array(raw)
+        : raw instanceof ArrayBuffer
+          ? new Uint8Array(raw)
+          : new Uint8Array(raw);
+    const blob = new Blob([bytes], { type: inferImageMimeType(imagePath) });
+    return URL.createObjectURL(blob);
+  } catch {
+    return null;
+  }
+}
+
 export function parentDirectoryOf(fullPath: string): string {
   const normalized = fullPath.replace(/\\/g, "/").replace(/\/+$/, "");
   const idx = normalized.lastIndexOf("/");

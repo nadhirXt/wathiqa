@@ -71,6 +71,15 @@ fn read_compiled_pdf(path: String) -> Result<tauri::ipc::Response, FsError> {
 }
 
 #[tauri::command]
+fn read_project_image(
+    project_tex_path: Option<String>,
+    image_path: String,
+) -> Result<tauri::ipc::Response, FsError> {
+    let bytes = fs::read_project_image_bytes(project_tex_path.as_deref(), &image_path)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
 fn synctex_forward(request: ForwardSyncRequest) -> Result<PdfSyncRect, SyncTexError> {
     synctex::forward_sync(&request)
 }
@@ -184,6 +193,7 @@ pub fn run() {
             compile_tex_document,
             cancel_tex_compilation,
             read_compiled_pdf,
+            read_project_image,
             synctex_forward,
             synctex_backward,
             apply_diagnostic_quick_fix,

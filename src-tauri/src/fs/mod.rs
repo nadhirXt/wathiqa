@@ -504,6 +504,96 @@ pub fn import_image_to_project(
     })
 }
 
+const MAX_PROJECT_IMAGE_BYTES: u64 = 15 * 1024 * 1024;
+const PREVIEWABLE_RASTER_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
+
+/// Lit de manière sécurisée les octets d'une image raster du projet pour l'aperçu en Mode Visuel Word.
+/// Bloque toute évasion hors du répertoire du projet (`../` ou liens symboliques), toute extension
+/// hors liste blanche (`png`, `jpg`, `jpeg`, `webp`, `gif`) et tout fichier dépassant 15 Mio.
+pub fn read_project_image_bytes(
+    project_tex_path: Option<&str>,
+    relative_image_path: &str,
+) -> Result<Vec<u8>, FsError> {
+    let raw_rel = relative_image_path.trim();
+    if raw_rel.is_empty() || raw_rel.contains('\0') {
+        return Err(FsError::InvalidPath(relative_image_path.to_string()));
+    }
+
+    let tex_str = project_tex_path
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| FsError::InvalidPath("Chemin du document .tex manquant".to_string()))?;
+
+    let tex_path = Path::new(tex_str);
+    let canonical_tex = fs::canonicalize(tex_path).unwrap_or_else(|_| tex_path.to_path_buf());
+    let project_dir = canonical_tex
+        .parent()
+        .ok_or_else(|| FsError::InvalidPath(tex_str.to_string()))?;
+    let canonical_project_dir = fs::canonicalize(project_dir).map_err(|source| FsError::Io {
+        path: project_dir.display().to_string(),
+        source,
+    })?;
+
+    let normalized_rel = raw_rel.replace('\\', "/");
+    let rel_path = Path::new(&normalized_rel);
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let base_candidate = if rel_path.is_absolute() {
+        rel_path.to_path_buf()
+    } else {
+        canonical_project_dir.join(rel_path)
+    };
+    candidates.push(base_candidate.clone());
+
+    if rel_path.extension().is_none() {
+        for ext in PREVIEWABLE_RASTER_EXTS {
+            candidates.push(canonical_project_dir.join(format!("{normalized_rel}.{ext}")));
+        }
+    }
+
+    let mut chosen_canonical: Option<PathBuf> = None;
+    for candidate in candidates {
+        if let Ok(canon) = fs::canonicalize(&candidate) {
+            if canon.is_file() {
+                chosen_canonical = Some(canon);
+                break;
+            }
+        }
+    }
+
+    let canonical = chosen_canonical.ok_or_else(|| FsError::NotFound(raw_rel.to_string()))?;
+    if !canonical.starts_with(&canonical_project_dir) {
+        return Err(FsError::InvalidPath(format!(
+            "Accès image refusé hors du dossier projet : {raw_rel}"
+        )));
+    }
+
+    let ext = canonical
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !PREVIEWABLE_RASTER_EXTS.contains(&ext.as_str()) {
+        return Err(FsError::InvalidPath(format!(
+            "Extension image non autorisée pour l'aperçu : .{ext}"
+        )));
+    }
+
+    let meta = fs::metadata(&canonical).map_err(|source| FsError::Io {
+        path: canonical.display().to_string(),
+        source,
+    })?;
+    if meta.len() > MAX_PROJECT_IMAGE_BYTES {
+        return Err(FsError::InvalidPath(format!(
+            "Image trop volumineuse (> 15 Mio) : {raw_rel}"
+        )));
+    }
+
+    fs::read(&canonical).map_err(|source| FsError::Io {
+        path: canonical.display().to_string(),
+        source,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -664,6 +754,45 @@ mod tests {
         let imported2 =
             import_image_to_project(Some(&tex.display().to_string()), &ext_img2, true).unwrap();
         assert_eq!(imported2.latex_path, "images/Mon_Graphique_1-2.png");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_project_image_safely_and_blocks_traversal_and_non_images() {
+        let dir = make_temp_dir("proj-img-read");
+        let proj = dir.join("projet");
+        let images = proj.join("images");
+        fs::create_dir_all(&images).unwrap();
+
+        let tex = proj.join("main.tex");
+        fs::write(&tex, "\\documentclass{article}\n").unwrap();
+        let img = images.join("courbe.png");
+        fs::write(&img, b"\x89PNG\r\n\x1a\nDATA").unwrap();
+
+        let outside_img = dir.join("secret.png");
+        fs::write(&outside_img, b"\x89PNG\r\n\x1a\nOUTSIDE").unwrap();
+
+        let ok_bytes =
+            read_project_image_bytes(Some(&tex.display().to_string()), "images/courbe.png")
+                .unwrap();
+        assert_eq!(ok_bytes, b"\x89PNG\r\n\x1a\nDATA");
+
+        // Sans extension -> résolution automatique `.png`
+        let ok_no_ext =
+            read_project_image_bytes(Some(&tex.display().to_string()), "images/courbe").unwrap();
+        assert_eq!(ok_no_ext, b"\x89PNG\r\n\x1a\nDATA");
+
+        // Bloque `../` hors projet
+        let traversal =
+            read_project_image_bytes(Some(&tex.display().to_string()), "../secret.png")
+                .unwrap_err();
+        assert!(matches!(traversal, FsError::InvalidPath(_)));
+
+        // Bloque un fichier non-image (`.tex`)
+        let non_image =
+            read_project_image_bytes(Some(&tex.display().to_string()), "main.tex").unwrap_err();
+        assert!(matches!(non_image, FsError::InvalidPath(_)));
 
         let _ = fs::remove_dir_all(&dir);
     }

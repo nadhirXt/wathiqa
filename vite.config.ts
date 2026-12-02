@@ -20,6 +20,12 @@ export default defineConfig({
             "@lezer/common",
             "@lezer/highlight",
           ],
+          tiptap: [
+            "@tiptap/react",
+            "@tiptap/starter-kit",
+            "@tiptap/extension-table",
+            "@tiptap/extension-text-align",
+          ],
           pdfjs: ["pdfjs-dist"],
           katex: ["katex"],
         },
