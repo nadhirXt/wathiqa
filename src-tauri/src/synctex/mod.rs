@@ -351,6 +351,7 @@ mod tests {
                 mode: CompileMode::Full,
                 cursor_line: None,
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
         let synctex_path = compiled.synctex_path.expect("synctex.gz généré");

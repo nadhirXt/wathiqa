@@ -70,7 +70,7 @@
 
 - [x] **T2.7 — Thème document live intégré dans l'espace de travail (panneau docké, brouillons & aperçu Visuel + PDF)**
   - *Critère :* Panneau Thème intégré dans la barre latérale gauche (sans modale bloquante), applicable directement sur document enregistré, brouillon non enregistré (`/tmp`) ou aperçu isolé `corpus/` (zéro écriture dans `corpus/`), variables CSS du thème appliquées en direct au Mode Visuel, auto-détection `lualatex` quand `\input{wathiqa-theme.tex}` est présent, prévention du conflit `Option clash` sur `geometry`, et persistance automatique de `.wathiqa/theme.json` + `wathiqa-theme.tex` lors d'un « Enregistrer sous… ».
-- [ ] **T2.8 — Moteur universel TeX Live & MiKTeX + Indexeur de tous les packages locaux**
+- [x] **T2.8 — Moteur universel TeX Live & MiKTeX + Indexeur de tous les packages locaux**
   - *Critère :* Détection multi-OS TeX Live & MiKTeX (Linux/Windows/macOS) + chemin binaire personnalisable, repli natif multi-passes (`pdflatex`/`lualatex`/`xelatex` + `biber`/`bibtex`/`makeindex`) si `latexmk`/Perl est absent (MiKTeX), installation 1 clic des packages manquants (`tlmgr` / MiKTeX), case opt-in `-shell-escape` par projet (off par défaut) pour `minted`/`svg`/`gnuplot`, et indexation locale rapide des `.sty`/`.cls`.
 - [ ] **T2.9 — Autocomplétion & IntelliSense LaTeX (Mode Code `\` + hooks Mode Visuel `/` et `\`)**
   - *Critère :* Complétion `@codemirror/autocomplete` dès `\` avec snippets et descriptions FR/EN/AR, fermeture auto `{}`/`$`/`\begin{...}...\end{...}`, complétion dynamique de tous les packages/classes locaux dans `\usepackage{}`/`\documentclass{}`, suggestions contextuelles `\ref{}`/`\cite{}` (`.bib`)/`\includegraphics{}`/`\newcommand`, et module partagé pour les menus `/` et `\` du Mode Visuel.

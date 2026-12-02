@@ -50,10 +50,27 @@ import {
   ThemeStudioPanel,
 } from "./panels/ThemeStudioPanel.tsx";
 import {
+  type PackageInstallFeedback,
+  TexEnvPanel,
+} from "./panels/TexEnvPanel.tsx";
+import {
   buildVisualThemeCssVars,
   loadProjectTheme,
   saveProjectTheme,
 } from "./themeClient.ts";
+import {
+  detectTexEnvironment,
+  formatDistroBadge,
+  indexLocalPackages,
+  installMissingPackage,
+  loadCustomTexBinDir,
+  loadProjectShellEscape,
+  type LocalPackageIndex,
+  normalizePackageInstallName,
+  saveCustomTexBinDir,
+  saveProjectShellEscape,
+  type TexEnvironmentInfo,
+} from "./texEnvClient.ts";
 import {
   formatUiMessage,
   getUiDirection,
@@ -121,6 +138,21 @@ export function App() {
   const [showSaveAs, setShowSaveAs] = useState<boolean>(false);
   const [showImageTool, setShowImageTool] = useState<boolean>(false);
   const [showTableEditor, setShowTableEditor] = useState<boolean>(false);
+  const [showTexEnvModal, setShowTexEnvModal] = useState<boolean>(false);
+  const [customTexBinDir, setCustomTexBinDir] = useState<string>(() =>
+    loadCustomTexBinDir(),
+  );
+  const [texEnvInfo, setTexEnvInfo] = useState<TexEnvironmentInfo | null>(null);
+  const [localPackageIndex, setLocalPackageIndex] =
+    useState<LocalPackageIndex | null>(null);
+  const [allowShellEscape, setAllowShellEscape] = useState<boolean>(() =>
+    loadProjectShellEscape(null),
+  );
+  const [installingPackage, setInstallingPackage] = useState<string | null>(
+    null,
+  );
+  const [installFeedback, setInstallFeedback] =
+    useState<PackageInstallFeedback | null>(null);
   const [sidebarTab, setSidebarTab] = useState<"files" | "theme">("files");
   const [activeThemeConfig, setActiveThemeConfig] =
     useState<WathiqaThemeConfig | null>(null);
@@ -198,6 +230,33 @@ export function App() {
     void refreshDir();
   }, [refreshDir]);
 
+  const refreshTexEnvironment = useCallback(
+    async (binDir: string, projectPath: string | null, forceRefresh = false) => {
+      if (!isTauriRuntime()) {
+        return;
+      }
+      try {
+        const [env, idx] = await Promise.all([
+          detectTexEnvironment(binDir || null),
+          indexLocalPackages(binDir || null, projectPath, forceRefresh),
+        ]);
+        if (env) {
+          setTexEnvInfo(env);
+        }
+        if (idx) {
+          setLocalPackageIndex(idx);
+        }
+      } catch {
+        // Sonde silencieuse hors-Tauri / premier démarrage
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    void refreshTexEnvironment(customTexBinDir, null, false);
+  }, [customTexBinDir, refreshTexEnvironment]);
+
   const runCompilation = useCallback(
     async (
       mode: CompileMode,
@@ -241,6 +300,8 @@ export function App() {
           mode,
           cursorLine: cursorLineRef.current,
           ephemeralThemeTex: effectiveEphemeralThemeTex,
+          allowShellEscape: doc.isReadonlyCorpus ? false : allowShellEscape,
+          customTexBinDir: customTexBinDir || null,
         });
 
         if (reqSeq !== compileReqSeqRef.current || res.status === "cancelled") {
@@ -268,7 +329,15 @@ export function App() {
         }
       }
     },
-    [doc.content, doc.path, engineChoice, ephemeralTheme?.themeTex],
+    [
+      allowShellEscape,
+      customTexBinDir,
+      doc.content,
+      doc.isReadonlyCorpus,
+      doc.path,
+      engineChoice,
+      ephemeralTheme?.themeTex,
+    ],
   );
 
   useEffect(() => {
@@ -294,6 +363,9 @@ export function App() {
       activeDocPathRef.current = loaded.path;
       setEphemeralTheme(null);
       setActiveThemeConfig(null);
+      setAllowShellEscape(
+        loaded.isReadonlyCorpus ? false : loadProjectShellEscape(loaded.path),
+      );
       setDoc(loaded);
       setSavedContent(loaded.content);
       setDocSessionId((n) => n + 1);
@@ -414,6 +486,7 @@ export function App() {
         }));
         setSavedContent(doc.content);
         setShowSaveAs(false);
+        saveProjectShellEscape(res.path, allowShellEscape);
         setStatusMsg(
           themeNotice
             ? `Enregistré (${res.bytesWritten} octets) — thème non écrit : ${themeNotice}`
@@ -434,6 +507,7 @@ export function App() {
       }
     },
     [
+      allowShellEscape,
       doc.content,
       doc.fileName,
       doc.hasBom,
@@ -634,6 +708,62 @@ export function App() {
     [doc.content, doc.path, ephemeralTheme?.themeTex, refreshDir, runCompilation],
   );
 
+  const handleInstallMissingPackage = useCallback(
+    async (rawName: string) => {
+      const cleanName = normalizePackageInstallName(rawName);
+      if (!cleanName || installingPackage !== null) {
+        return;
+      }
+      setInstallingPackage(cleanName);
+      setInstallFeedback(null);
+      setStatusMsg(`Installation du paquet « ${cleanName} »…`);
+      try {
+        const res = await installMissingPackage(
+          cleanName,
+          customTexBinDir || null,
+        );
+        setInstallFeedback({
+          pkg: res.packageName || cleanName,
+          success: res.success,
+          message:
+            res.output ||
+            (res.success ? "Paquet installé." : "Échec d'installation."),
+          commandDisplay: res.commandDisplay,
+        });
+        if (res.success) {
+          await refreshTexEnvironment(
+            customTexBinDir,
+            doc.path || null,
+            true,
+          );
+          setStatusMsg(`Paquet « ${cleanName} » installé — recompilation…`);
+          void runCompilation("full");
+        } else {
+          setStatusMsg(
+            `Installation « ${cleanName} » non aboutie (${res.manager}).`,
+          );
+        }
+      } catch (err) {
+        const msg = String(err);
+        setInstallFeedback({
+          pkg: cleanName,
+          success: false,
+          message: msg,
+        });
+        setStatusMsg(`Erreur installation « ${cleanName} ».`);
+      } finally {
+        setInstallingPackage(null);
+      }
+    },
+    [
+      customTexBinDir,
+      doc.path,
+      installingPackage,
+      refreshTexEnvironment,
+      runCompilation,
+    ],
+  );
+
   const handleNewDocument = useCallback(() => {
     setErrorMsg(null);
     if (doc.content !== DEFAULT_TEMPLATE || ephemeralTheme !== null) {
@@ -641,6 +771,7 @@ export function App() {
     }
     setEphemeralTheme(null);
     setActiveThemeConfig(null);
+    setAllowShellEscape(loadProjectShellEscape(null));
     setDoc({
       path: "",
       fileName: "nouveau.tex",
@@ -822,6 +953,15 @@ export function App() {
 
           <button
             type="button"
+            className={`wq-btn ${!doc.isReadonlyCorpus && allowShellEscape ? "wq-btn-shell-warn" : ""}`}
+            onClick={() => setShowTexEnvModal(true)}
+            title={t.texEnvBtnTitle}
+          >
+            ⚙{!doc.isReadonlyCorpus && allowShellEscape ? " -shell-escape" : ""}
+          </button>
+
+          <button
+            type="button"
             className="wq-btn wq-btn-compile"
             onClick={() => void runCompilation("full")}
           >
@@ -931,6 +1071,36 @@ export function App() {
           uiLang={uiLang}
           onInsertTable={handleInsertTableFromEditor}
           onClose={() => setShowTableEditor(false)}
+        />
+      )}
+
+      {showTexEnvModal && (
+        <TexEnvPanel
+          uiLang={uiLang}
+          envInfo={texEnvInfo}
+          pkgIndex={localPackageIndex}
+          customBinDir={customTexBinDir}
+          isReadonlyCorpus={doc.isReadonlyCorpus}
+          allowShellEscape={doc.isReadonlyCorpus ? false : allowShellEscape}
+          installingPackage={installingPackage}
+          installFeedback={installFeedback}
+          onApplyCustomBinDir={(nextDir) => {
+            saveCustomTexBinDir(nextDir);
+            setCustomTexBinDir(nextDir);
+            void refreshTexEnvironment(nextDir, doc.path || null, true);
+          }}
+          onReindexPackages={() =>
+            void refreshTexEnvironment(customTexBinDir, doc.path || null, true)
+          }
+          onToggleShellEscape={(enabled) => {
+            if (doc.isReadonlyCorpus) {
+              return;
+            }
+            setAllowShellEscape(enabled);
+            saveProjectShellEscape(doc.path || null, enabled);
+          }}
+          onInstallPackage={(pkgName) => void handleInstallMissingPackage(pkgName)}
+          onClose={() => setShowTexEnvModal(false)}
         />
       )}
 
@@ -1066,6 +1236,9 @@ export function App() {
             }}
             onApplyDiagnosticFix={handleApplyDiagnosticFix}
             onResizeFigureWidth={handleResizeFigureOnPdf}
+            onInstallPackage={(sty) => void handleInstallMissingPackage(sty)}
+            installingPackage={installingPackage}
+            installFeedback={installFeedback}
           />
         </section>
       </main>
@@ -1073,6 +1246,14 @@ export function App() {
       <footer className="wq-statusbar">
         <span>{statusMsg}</span>
         <div className="wq-status-meta">
+          <button
+            type="button"
+            className="wq-btn-inline"
+            onClick={() => setShowTexEnvModal(true)}
+            title={t.texEnvBtnTitle}
+          >
+            {formatDistroBadge(texEnvInfo, localPackageIndex?.packages.length ?? null)}
+          </button>
           <span className="wq-status-mode">
             {editorMode === "visual" ? t.statusVisualActive : t.statusVisualCode}
           </span>

@@ -1,0 +1,1023 @@
+//! Détection multi-OS TeX Live & MiKTeX, indexeur local `.sty` / `.cls`
+//! et installateur de paquets en 1 clic sécurisé sans invocation shell (`T2.8`).
+
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeSet, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+use std::time::Instant;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TexDistroKind {
+    TexLive,
+    MikTex,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TexToolStatus {
+    pub found: bool,
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TexEnvironmentInfo {
+    pub distro: TexDistroKind,
+    pub distro_label: String,
+    pub active_bin_dir: Option<String>,
+    pub custom_bin_dir: Option<String>,
+    pub pdflatex: TexToolStatus,
+    pub lualatex: TexToolStatus,
+    pub xelatex: TexToolStatus,
+    pub latexmk: TexToolStatus,
+    pub biber: TexToolStatus,
+    pub bibtex: TexToolStatus,
+    pub makeindex: TexToolStatus,
+    pub kpsewhich: TexToolStatus,
+    pub tlmgr: TexToolStatus,
+    pub miktex_pkg: TexToolStatus,
+    pub perl_available: bool,
+    pub can_use_latexmk: bool,
+    pub can_install_packages: bool,
+    pub searched_dirs: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalPackageIndex {
+    pub packages: Vec<String>,
+    pub classes: Vec<String>,
+    pub source: String,
+    pub roots_scanned: Vec<String>,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageInstallResult {
+    pub package_name: String,
+    pub manager: String,
+    pub success: bool,
+    pub command_display: String,
+    pub output: String,
+}
+
+type CachedIndexEntry = (Option<String>, Option<String>, LocalPackageIndex);
+
+pub struct TexEnvManager {
+    cache: Mutex<Option<CachedIndexEntry>>,
+}
+
+impl Default for TexEnvManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TexEnvManager {
+    pub fn new() -> Self {
+        Self {
+            cache: Mutex::new(None),
+        }
+    }
+
+    pub fn invalidate_cache(&self) {
+        if let Ok(mut guard) = self.cache.lock() {
+            *guard = None;
+        }
+    }
+
+    pub fn get_or_build_package_index(
+        &self,
+        custom_bin_dir: Option<&str>,
+        project_tex_path: Option<&str>,
+        force_refresh: bool,
+    ) -> LocalPackageIndex {
+        let key_bin = custom_bin_dir
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let key_proj = project_tex_path
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        if !force_refresh {
+            if let Ok(guard) = self.cache.lock() {
+                if let Some((ref c_bin, ref c_proj, ref idx)) = *guard {
+                    if *c_bin == key_bin && *c_proj == key_proj {
+                        return idx.clone();
+                    }
+                }
+            }
+        }
+
+        let built = index_local_packages(key_bin.as_deref(), key_proj.as_deref());
+        if let Ok(mut guard) = self.cache.lock() {
+            *guard = Some((key_bin, key_proj, built.clone()));
+        }
+        built
+    }
+}
+
+pub fn apply_no_window_flag(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = cmd;
+}
+
+fn push_unique_dir(out: &mut Vec<PathBuf>, seen: &mut HashSet<String>, path: PathBuf) {
+    let norm = path.to_string_lossy().trim().to_string();
+    if norm.is_empty() {
+        return;
+    }
+    let key = if cfg!(windows) {
+        norm.to_ascii_lowercase()
+    } else {
+        norm.clone()
+    };
+    if seen.insert(key) {
+        out.push(path);
+    }
+}
+
+fn collect_texlive_year_bins(base: &Path, sub_arch_wildcard: bool) -> Vec<PathBuf> {
+    let mut year_dirs: Vec<(u32, PathBuf)> = Vec::new();
+    let Ok(entries) = fs::read_dir(base) else {
+        return Vec::new();
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if let Ok(year) = name.parse::<u32>() {
+            let bin_root = entry.path().join("bin");
+            if sub_arch_wildcard {
+                if let Ok(arches) = fs::read_dir(&bin_root) {
+                    for arch in arches.flatten() {
+                        if arch.path().is_dir() {
+                            year_dirs.push((year, arch.path()));
+                        }
+                    }
+                }
+            } else {
+                year_dirs.push((year, bin_root.join("windows")));
+                year_dirs.push((year, bin_root.join("win32")));
+            }
+        }
+    }
+    year_dirs.sort_by(|a, b| b.0.cmp(&a.0));
+    year_dirs.into_iter().map(|(_, p)| p).collect()
+}
+
+/// Construit la liste ordonnée des répertoires binaires TeX Live & MiKTeX candidats
+/// pour Linux, macOS et Windows.
+pub fn candidate_tex_bin_dirs(
+    custom_bin_dir: Option<&str>,
+    path_env: &str,
+    home_dir: Option<&str>,
+    local_app_data: Option<&str>,
+    program_files: Option<&str>,
+    is_windows: bool,
+) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+
+    if let Some(custom) = custom_bin_dir.map(str::trim).filter(|s| !s.is_empty()) {
+        push_unique_dir(&mut out, &mut seen, PathBuf::from(custom));
+    }
+
+    let path_sep = if is_windows { ';' } else { ':' };
+    for seg in path_env.split(path_sep) {
+        let clean = seg.trim();
+        if !clean.is_empty() {
+            push_unique_dir(&mut out, &mut seen, PathBuf::from(clean));
+        }
+    }
+
+    if is_windows {
+        let win_join = |base: &str, parts: &[&str]| -> PathBuf {
+            let trimmed = base.trim_end_matches(['\\', '/']);
+            PathBuf::from(format!("{trimmed}\\{}", parts.join("\\")))
+        };
+
+        if let Some(local) = local_app_data.map(str::trim).filter(|s| !s.is_empty()) {
+            push_unique_dir(
+                &mut out,
+                &mut seen,
+                win_join(local, &["Programs", "MiKTeX", "miktex", "bin", "x64"]),
+            );
+            push_unique_dir(
+                &mut out,
+                &mut seen,
+                win_join(local, &["Programs", "MiKTeX", "miktex", "bin"]),
+            );
+        }
+        if let Some(pf) = program_files.map(str::trim).filter(|s| !s.is_empty()) {
+            push_unique_dir(
+                &mut out,
+                &mut seen,
+                win_join(pf, &["MiKTeX", "miktex", "bin", "x64"]),
+            );
+            push_unique_dir(
+                &mut out,
+                &mut seen,
+                win_join(pf, &["MiKTeX 2.9", "miktex", "bin", "x64"]),
+            );
+        }
+        push_unique_dir(
+            &mut out,
+            &mut seen,
+            PathBuf::from(r"C:\Program Files\MiKTeX\miktex\bin\x64"),
+        );
+        push_unique_dir(
+            &mut out,
+            &mut seen,
+            PathBuf::from(r"C:\ProgramData\MiKTeX\miktex\bin\x64"),
+        );
+        for p in collect_texlive_year_bins(Path::new(r"C:\texlive"), false) {
+            push_unique_dir(&mut out, &mut seen, p);
+        }
+        for yr in ["2026", "2025", "2024", "2023"] {
+            push_unique_dir(
+                &mut out,
+                &mut seen,
+                PathBuf::from(format!(r"C:\texlive\{yr}\bin\windows")),
+            );
+        }
+    } else {
+        if let Some(home) = home_dir.map(str::trim).filter(|s| !s.is_empty()) {
+            let h = PathBuf::from(home);
+            push_unique_dir(&mut out, &mut seen, h.join(".local/bin"));
+            push_unique_dir(&mut out, &mut seen, h.join("bin"));
+            push_unique_dir(&mut out, &mut seen, h.join(".miktex/bin"));
+            push_unique_dir(&mut out, &mut seen, h.join("bin/miktex"));
+        }
+        push_unique_dir(&mut out, &mut seen, PathBuf::from("/Library/TeX/texbin"));
+        for p in collect_texlive_year_bins(Path::new("/usr/local/texlive"), true) {
+            push_unique_dir(&mut out, &mut seen, p);
+        }
+        for fixed in [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/usr/bin",
+            "/opt/miktex/bin",
+        ] {
+            push_unique_dir(&mut out, &mut seen, PathBuf::from(fixed));
+        }
+    }
+
+    out
+}
+
+fn current_candidate_dirs(custom_bin_dir: Option<&str>) -> Vec<PathBuf> {
+    let path_env = std::env::var("PATH").unwrap_or_default();
+    let home_dir = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok();
+    let local_app_data = std::env::var("LOCALAPPDATA").ok();
+    let program_files = std::env::var("PROGRAMFILES")
+        .or_else(|_| std::env::var("ProgramFiles"))
+        .ok();
+
+    candidate_tex_bin_dirs(
+        custom_bin_dir,
+        &path_env,
+        home_dir.as_deref(),
+        local_app_data.as_deref(),
+        program_files.as_deref(),
+        cfg!(windows),
+    )
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        (meta.permissions().mode() & 0o111) != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+/// Résout le chemin absolu d'un outil TeX (`pdflatex`, `biber`, `tlmgr`, `miktex`, etc.)
+/// en priorisant le dossier personnalisé puis les chemins système TeX Live / MiKTeX.
+pub fn resolve_tool(name: &str, custom_bin_dir: Option<&str>) -> Option<PathBuf> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let exts: &[&str] = if cfg!(windows) {
+        &[".exe", ".bat", ".cmd", ""]
+    } else {
+        &[""]
+    };
+
+    for dir in current_candidate_dirs(custom_bin_dir) {
+        if !dir.is_dir() {
+            continue;
+        }
+        for ext in exts {
+            let candidate = dir.join(format!("{trimmed}{ext}"));
+            if is_executable_file(&candidate) {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// Construit une variable `PATH` enrichie des dossiers TeX Live / MiKTeX existants.
+pub fn build_augmented_path(custom_bin_dir: Option<&str>) -> String {
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let parts: Vec<String> = current_candidate_dirs(custom_bin_dir)
+        .into_iter()
+        .filter(|d| d.is_dir())
+        .map(|d| d.display().to_string())
+        .collect();
+    parts.join(sep)
+}
+
+pub fn classify_distro(
+    pdflatex_path: Option<&str>,
+    tlmgr_found: bool,
+    miktex_found: bool,
+    kpsewhich_found: bool,
+) -> TexDistroKind {
+    if miktex_found
+        || pdflatex_path
+            .map(|p| p.to_ascii_lowercase().contains("miktex"))
+            .unwrap_or(false)
+    {
+        return TexDistroKind::MikTex;
+    }
+    if tlmgr_found
+        || kpsewhich_found
+        || pdflatex_path
+            .map(|p| p.to_ascii_lowercase().contains("texlive"))
+            .unwrap_or(false)
+    {
+        return TexDistroKind::TexLive;
+    }
+    if pdflatex_path.is_some() {
+        return TexDistroKind::TexLive;
+    }
+    TexDistroKind::Unknown
+}
+
+fn probe_status(tool_name: &str, custom_bin_dir: Option<&str>) -> TexToolStatus {
+    match resolve_tool(tool_name, custom_bin_dir) {
+        Some(p) => TexToolStatus {
+            found: true,
+            path: Some(p.display().to_string()),
+        },
+        None => TexToolStatus {
+            found: false,
+            path: None,
+        },
+    }
+}
+
+pub fn detect_tex_environment(custom_bin_dir: Option<&str>) -> TexEnvironmentInfo {
+    let clean_custom = custom_bin_dir
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+
+    let pdflatex = probe_status("pdflatex", clean_custom.as_deref());
+    let lualatex = probe_status("lualatex", clean_custom.as_deref());
+    let xelatex = probe_status("xelatex", clean_custom.as_deref());
+    let latexmk = probe_status("latexmk", clean_custom.as_deref());
+    let perl_status = probe_status("perl", clean_custom.as_deref());
+    let biber = probe_status("biber", clean_custom.as_deref());
+    let bibtex = probe_status("bibtex", clean_custom.as_deref());
+    let makeindex = probe_status("makeindex", clean_custom.as_deref());
+    let kpsewhich = probe_status("kpsewhich", clean_custom.as_deref());
+    let tlmgr = probe_status("tlmgr", clean_custom.as_deref());
+    let miktex_direct = probe_status("miktex", clean_custom.as_deref());
+    let miktex_pkg = if miktex_direct.found {
+        miktex_direct
+    } else {
+        probe_status("mpm", clean_custom.as_deref())
+    };
+
+    let distro = classify_distro(
+        pdflatex.path.as_deref(),
+        tlmgr.found,
+        miktex_pkg.found,
+        kpsewhich.found,
+    );
+    let distro_label = match distro {
+        TexDistroKind::TexLive => "TeX Live".to_string(),
+        TexDistroKind::MikTex => "MiKTeX".to_string(),
+        TexDistroKind::Unknown => "Aucune distribution détectée".to_string(),
+    };
+
+    let active_bin_dir = pdflatex
+        .path
+        .as_deref()
+        .or(lualatex.path.as_deref())
+        .or(xelatex.path.as_deref())
+        .and_then(|p| Path::new(p).parent())
+        .map(|p| p.display().to_string());
+
+    let searched_dirs: Vec<String> = current_candidate_dirs(clean_custom.as_deref())
+        .into_iter()
+        .filter(|d| d.is_dir())
+        .take(12)
+        .map(|d| d.display().to_string())
+        .collect();
+
+    let perl_available = perl_status.found;
+    let can_use_latexmk = latexmk.found && perl_available;
+    let can_install_packages = tlmgr.found || miktex_pkg.found;
+
+    TexEnvironmentInfo {
+        distro,
+        distro_label,
+        active_bin_dir,
+        custom_bin_dir: clean_custom,
+        pdflatex,
+        lualatex,
+        xelatex,
+        latexmk,
+        biber,
+        bibtex,
+        makeindex,
+        kpsewhich,
+        tlmgr,
+        miktex_pkg,
+        perl_available,
+        can_use_latexmk,
+        can_install_packages,
+        searched_dirs,
+    }
+}
+
+fn is_valid_tex_asset_stem(stem: &str) -> bool {
+    !stem.is_empty()
+        && stem.len() <= 96
+        && !stem.starts_with('.')
+        && stem
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+fn is_tex_ls_r_section(dir_header: &str) -> bool {
+    let norm = dir_header.trim_end_matches(':').replace('\\', "/");
+    let trimmed = norm.trim_start_matches("./");
+    trimmed == "tex" || trimmed.starts_with("tex/") || norm.contains("/tex/")
+}
+
+/// Extrait rapidement tous les paquets `.sty` et classes `.cls` depuis le contenu
+/// d'un fichier `ls-R` Kpathsea, en ignorant `doc/`, `source/` et `fonts/`.
+pub fn parse_ls_r_packages(content: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+    let mut packages = BTreeSet::new();
+    let mut classes = BTreeSet::new();
+    let mut in_tex_tree = false;
+
+    for raw_line in content.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('%') {
+            continue;
+        }
+        if line.ends_with(':') {
+            in_tex_tree = is_tex_ls_r_section(line);
+            continue;
+        }
+        if !in_tex_tree {
+            continue;
+        }
+        if let Some(stem) = line.strip_suffix(".sty") {
+            if is_valid_tex_asset_stem(stem) {
+                packages.insert(stem.to_string());
+            }
+        } else if let Some(stem) = line.strip_suffix(".cls") {
+            if is_valid_tex_asset_stem(stem) {
+                classes.insert(stem.to_string());
+            }
+        }
+    }
+
+    (packages, classes)
+}
+
+fn scan_tex_tree_for_sty_cls(
+    base_dir: &Path,
+    max_depth: usize,
+    packages: &mut BTreeSet<String>,
+    classes: &mut BTreeSet<String>,
+) {
+    if !base_dir.is_dir() {
+        return;
+    }
+    let mut stack: Vec<(PathBuf, usize)> = vec![(base_dir.to_path_buf(), 0)];
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if path.is_dir() {
+                if depth < max_depth
+                    && !matches!(
+                        name.as_str(),
+                        ".git" | ".wathiqa" | "node_modules" | "target" | ".svn"
+                    )
+                {
+                    stack.push((path, depth + 1));
+                }
+            } else if path.is_file() {
+                if let Some(stem) = name.strip_suffix(".sty") {
+                    if is_valid_tex_asset_stem(stem) {
+                        packages.insert(stem.to_string());
+                    }
+                } else if let Some(stem) = name.strip_suffix(".cls") {
+                    if is_valid_tex_asset_stem(stem) {
+                        classes.insert(stem.to_string());
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn query_kpsewhich_roots(kpse_path: &Path, custom_bin_dir: Option<&str>) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    let aug_path = build_augmented_path(custom_bin_dir);
+
+    for var_name in ["TEXMFDIST", "TEXMFLOCAL", "TEXMFHOME"] {
+        let mut cmd = Command::new(kpse_path);
+        cmd.arg(format!("--var-value={var_name}"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        if !aug_path.is_empty() {
+            cmd.env("PATH", &aug_path);
+        }
+        apply_no_window_flag(&mut cmd);
+
+        if let Ok(out) = cmd.output() {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                for part in text.trim().split(sep) {
+                    let clean = part.trim().trim_start_matches('!').trim();
+                    if !clean.is_empty() {
+                        roots.push(PathBuf::from(clean));
+                    }
+                }
+            }
+        }
+    }
+    roots
+}
+
+fn discover_texmf_roots(custom_bin_dir: Option<&str>) -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(kpse) = resolve_tool("kpsewhich", custom_bin_dir) {
+        candidates.extend(query_kpsewhich_roots(&kpse, custom_bin_dir));
+    }
+
+    if let Some(home) = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+    {
+        candidates.push(PathBuf::from(home).join("texmf"));
+    }
+
+    for fallback in [
+        "/usr/share/texlive/texmf-dist",
+        "/usr/share/texmf",
+        "/usr/local/share/texmf",
+    ] {
+        candidates.push(PathBuf::from(fallback));
+    }
+
+    if let Ok(entries) = fs::read_dir("/usr/local/texlive") {
+        for e in entries.flatten() {
+            let td = e.path().join("texmf-dist");
+            if td.is_dir() {
+                candidates.push(td);
+            }
+        }
+    }
+
+    if let Some(active_pdflatex) = resolve_tool("pdflatex", custom_bin_dir) {
+        if let Some(root_guess) = active_pdflatex
+            .parent()
+            .and_then(Path::parent)
+            .and_then(Path::parent)
+        {
+            candidates.push(root_guess.join("texmf-dist"));
+            candidates.push(root_guess.join("texmfs/install"));
+            candidates.push(root_guess.to_path_buf());
+        }
+    }
+
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for cand in candidates {
+        if !cand.is_dir() {
+            continue;
+        }
+        let canon = fs::canonicalize(&cand).unwrap_or(cand);
+        let key = canon.display().to_string();
+        if seen.insert(key) {
+            out.push(canon);
+        }
+    }
+    out
+}
+
+/// Indexe tous les `.sty` et `.cls` des arborescences TeX Live / MiKTeX locales
+/// ainsi que les fichiers `.sty`/`.cls` présents dans le dossier du projet.
+pub fn index_local_packages(
+    custom_bin_dir: Option<&str>,
+    project_tex_path: Option<&str>,
+) -> LocalPackageIndex {
+    let started = Instant::now();
+    let mut packages = BTreeSet::new();
+    let mut classes = BTreeSet::new();
+    let mut roots_scanned = Vec::new();
+    let mut used_ls_r = false;
+    let mut used_fs = false;
+
+    for root in discover_texmf_roots(custom_bin_dir) {
+        roots_scanned.push(root.display().to_string());
+        let ls_r = root.join("ls-R");
+        if ls_r.is_file() {
+            if let Ok(bytes) = fs::read(&ls_r) {
+                let text = String::from_utf8_lossy(&bytes);
+                let (p, c) = parse_ls_r_packages(&text);
+                if !p.is_empty() || !c.is_empty() {
+                    packages.extend(p);
+                    classes.extend(c);
+                    used_ls_r = true;
+                    continue;
+                }
+            }
+        }
+
+        let tex_dir = root.join("tex");
+        if tex_dir.is_dir() {
+            for sub in ["latex", "generic", "lualatex", "xelatex", "plain"] {
+                let sub_path = tex_dir.join(sub);
+                if sub_path.is_dir() {
+                    scan_tex_tree_for_sty_cls(&sub_path, 6, &mut packages, &mut classes);
+                    used_fs = true;
+                }
+            }
+            if !used_fs {
+                scan_tex_tree_for_sty_cls(&tex_dir, 6, &mut packages, &mut classes);
+                used_fs = true;
+            }
+        }
+    }
+
+    if let Some(proj) = project_tex_path.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(parent) = Path::new(proj).parent().filter(|p| p.is_dir()) {
+            scan_tex_tree_for_sty_cls(parent, 2, &mut packages, &mut classes);
+        }
+    }
+
+    let source = match (used_ls_r, used_fs) {
+        (true, true) => "ls-R+fs",
+        (true, false) => "ls-R",
+        (false, true) => "fs-walk",
+        (false, false) => {
+            if packages.is_empty() && classes.is_empty() {
+                "empty"
+            } else {
+                "fs-walk"
+            }
+        }
+    }
+    .to_string();
+
+    LocalPackageIndex {
+        packages: packages.into_iter().collect(),
+        classes: classes.into_iter().collect(),
+        source,
+        roots_scanned,
+        duration_ms: started.elapsed().as_millis() as u64,
+    }
+}
+
+/// Valide et normalise un nom de paquet LaTeX avant toute exécution de `tlmgr` / MiKTeX.
+/// Bloque strictement toute injection d'option (`-foo`) ou de méta-caractères shell.
+pub fn sanitize_package_name(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    let no_ext = if trimmed.ends_with(".sty") || trimmed.ends_with(".cls") {
+        &trimmed[..trimmed.len() - 4]
+    } else {
+        trimmed
+    };
+
+    if no_ext.is_empty() || no_ext.len() > 64 {
+        return Err("Nom de paquet LaTeX invalide ou trop long.".to_string());
+    }
+    if no_ext.starts_with('-') || no_ext.starts_with('.') {
+        return Err("Nom de paquet refusé (préfixe '-' ou '.' interdit).".to_string());
+    }
+    if !no_ext
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
+        return Err("Nom de paquet refusé : caractères autorisés [A-Za-z0-9._-].".to_string());
+    }
+    Ok(no_ext.to_string())
+}
+
+fn run_pkg_mgr_command(
+    tool_path: &Path,
+    args: &[String],
+    custom_bin_dir: Option<&str>,
+) -> Result<(bool, String), String> {
+    let mut cmd = Command::new(tool_path);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let aug = build_augmented_path(custom_bin_dir);
+    if !aug.is_empty() {
+        cmd.env("PATH", aug);
+    }
+    apply_no_window_flag(&mut cmd);
+
+    let out = cmd
+        .output()
+        .map_err(|e| format!("Échec exécution {} : {e}", tool_path.display()))?;
+    let mut combined = String::from_utf8_lossy(&out.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !stderr.trim().is_empty() {
+        if !combined.is_empty() {
+            combined.push('\n');
+        }
+        combined.push_str(&stderr);
+    }
+    Ok((out.status.success(), combined.trim().to_string()))
+}
+
+/// Installe un paquet manquant via `miktex` / `mpm` ou `tlmgr` sans shell intermédiaire.
+pub fn install_missing_package(
+    raw_name: &str,
+    custom_bin_dir: Option<&str>,
+) -> PackageInstallResult {
+    let pkg = match sanitize_package_name(raw_name) {
+        Ok(valid) => valid,
+        Err(reason) => {
+            return PackageInstallResult {
+                package_name: raw_name.trim().to_string(),
+                manager: "none".to_string(),
+                success: false,
+                command_display: String::new(),
+                output: reason,
+            };
+        }
+    };
+
+    if let Some(miktex_bin) = resolve_tool("miktex", custom_bin_dir) {
+        let args = vec![
+            "packages".to_string(),
+            "install".to_string(),
+            pkg.clone(),
+        ];
+        let cmd_disp = format!("miktex packages install {pkg}");
+        return match run_pkg_mgr_command(&miktex_bin, &args, custom_bin_dir) {
+            Ok((success, output)) => PackageInstallResult {
+                package_name: pkg,
+                manager: "miktex".to_string(),
+                success,
+                command_display: cmd_disp,
+                output,
+            },
+            Err(err) => PackageInstallResult {
+                package_name: pkg,
+                manager: "miktex".to_string(),
+                success: false,
+                command_display: cmd_disp,
+                output: err,
+            },
+        };
+    }
+
+    if let Some(mpm_bin) = resolve_tool("mpm", custom_bin_dir) {
+        let args = vec![format!("--install={pkg}")];
+        let cmd_disp = format!("mpm --install={pkg}");
+        return match run_pkg_mgr_command(&mpm_bin, &args, custom_bin_dir) {
+            Ok((success, output)) => PackageInstallResult {
+                package_name: pkg,
+                manager: "mpm".to_string(),
+                success,
+                command_display: cmd_disp,
+                output,
+            },
+            Err(err) => PackageInstallResult {
+                package_name: pkg,
+                manager: "mpm".to_string(),
+                success: false,
+                command_display: cmd_disp,
+                output: err,
+            },
+        };
+    }
+
+    if let Some(tlmgr_bin) = resolve_tool("tlmgr", custom_bin_dir) {
+        let args = vec!["install".to_string(), pkg.clone()];
+        let cmd_disp = format!("tlmgr install {pkg}");
+        match run_pkg_mgr_command(&tlmgr_bin, &args, custom_bin_dir) {
+            Ok((true, output)) => {
+                return PackageInstallResult {
+                    package_name: pkg,
+                    manager: "tlmgr".to_string(),
+                    success: true,
+                    command_display: cmd_disp,
+                    output,
+                };
+            }
+            Ok((false, first_err)) => {
+                let lower = first_err.to_ascii_lowercase();
+                let maybe_perm_or_usermode = !lower.contains("not present in repository")
+                    && (lower.contains("permission")
+                        || lower.contains("writable")
+                        || lower.contains("usermode")
+                        || lower.contains("init-usertree")
+                        || lower.contains("cannot setup tlpdb"));
+                if maybe_perm_or_usermode {
+                    let user_args = vec![
+                        "--usermode".to_string(),
+                        "install".to_string(),
+                        pkg.clone(),
+                    ];
+                    if let Ok((true, out2)) =
+                        run_pkg_mgr_command(&tlmgr_bin, &user_args, custom_bin_dir)
+                    {
+                        return PackageInstallResult {
+                            package_name: pkg.clone(),
+                            manager: "tlmgr".to_string(),
+                            success: true,
+                            command_display: format!("tlmgr --usermode install {pkg}"),
+                            output: out2,
+                        };
+                    }
+                }
+                let hint = format!(
+                    "{first_err}\n\nCommande manuelle de secours : sudo tlmgr install {pkg}   # ou : sudo apt install texlive-latex-extra"
+                );
+                return PackageInstallResult {
+                    package_name: pkg,
+                    manager: "tlmgr".to_string(),
+                    success: false,
+                    command_display: cmd_disp,
+                    output: hint.trim().to_string(),
+                };
+            }
+            Err(err) => {
+                return PackageInstallResult {
+                    package_name: pkg,
+                    manager: "tlmgr".to_string(),
+                    success: false,
+                    command_display: cmd_disp,
+                    output: err,
+                };
+            }
+        }
+    }
+
+    PackageInstallResult {
+        package_name: pkg.clone(),
+        manager: "none".to_string(),
+        success: false,
+        command_display: format!("sudo apt install texlive-latex-extra   # tlmgr install {pkg}"),
+        output: "Aucun gestionnaire tlmgr ou MiKTeX détecté dans le PATH.".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_ls_r_extracts_sty_and_cls_ignoring_doc_and_source() {
+        let sample = "\
+% ls-R -- filename database for kpathsea
+./:
+texmf-dist
+
+./doc/latex/amsmath:
+amsmath.sty
+fake-doc.cls
+
+./source/latex/foo:
+foo.sty
+
+./tex/latex/amsmath:
+amsmath.sty
+amssymb.sty
+
+./tex/latex/base:
+article.cls
+report.cls
+README.txt
+";
+        let (pkgs, classes) = parse_ls_r_packages(sample);
+        assert!(pkgs.contains("amsmath"));
+        assert!(pkgs.contains("amssymb"));
+        assert!(!pkgs.contains("foo"), "ne doit pas indexer ./source/");
+        assert!(classes.contains("article"));
+        assert!(classes.contains("report"));
+        assert!(!classes.contains("fake-doc"), "ne doit pas indexer ./doc/");
+    }
+
+    #[test]
+    fn candidate_tex_bin_dirs_prioritizes_custom_and_includes_texlive_and_miktex_paths() {
+        let win_dirs = candidate_tex_bin_dirs(
+            Some(r"D:\CustomTex\bin"),
+            r"C:\Windows\System32;D:\Tools",
+            None,
+            Some(r"C:\Users\Ali\AppData\Local"),
+            Some(r"C:\Program Files"),
+            true,
+        );
+        assert_eq!(win_dirs[0], PathBuf::from(r"D:\CustomTex\bin"));
+        assert!(win_dirs
+            .iter()
+            .any(|p| p == Path::new(r"C:\Users\Ali\AppData\Local\Programs\MiKTeX\miktex\bin\x64")));
+        assert!(win_dirs
+            .iter()
+            .any(|p| p == Path::new(r"C:\texlive\2025\bin\windows")));
+
+        let unix_dirs = candidate_tex_bin_dirs(
+            Some("/opt/my-tex/bin"),
+            "/usr/bin:/bin",
+            Some("/home/nadhir"),
+            None,
+            None,
+            false,
+        );
+        assert_eq!(unix_dirs[0], PathBuf::from("/opt/my-tex/bin"));
+        assert!(unix_dirs.iter().any(|p| p == Path::new("/home/nadhir/.local/bin")));
+        assert!(unix_dirs.iter().any(|p| p == Path::new("/Library/TeX/texbin")));
+    }
+
+    #[test]
+    fn sanitize_package_name_blocks_flag_and_shell_injection() {
+        assert_eq!(sanitize_package_name("amsmath.sty").unwrap(), "amsmath");
+        assert_eq!(sanitize_package_name(" beamer.cls ").unwrap(), "beamer");
+        assert_eq!(sanitize_package_name("tikz-cd").unwrap(), "tikz-cd");
+
+        assert!(sanitize_package_name("").is_err());
+        assert!(sanitize_package_name("-shell-escape").is_err());
+        assert!(sanitize_package_name("--usermode").is_err());
+        assert!(sanitize_package_name("../evil").is_err());
+        assert!(sanitize_package_name("foo;rm -rf /").is_err());
+        assert!(sanitize_package_name("foo bar").is_err());
+    }
+
+    #[test]
+    fn detect_tex_environment_and_index_local_packages_find_installed_texlive() {
+        let env = detect_tex_environment(None);
+        assert_eq!(env.distro, TexDistroKind::TexLive);
+        assert!(env.pdflatex.found);
+        assert!(env.lualatex.found);
+
+        let idx = index_local_packages(None, None);
+        assert!(
+            idx.packages.len() > 500,
+            "attendu > 500 packages locaux, trouvé {}",
+            idx.packages.len()
+        );
+        for expected_pkg in ["amsmath", "booktabs", "geometry", "xcolor"] {
+            assert!(
+                idx.packages.binary_search(&expected_pkg.to_string()).is_ok(),
+                "paquet attendu manquant : {expected_pkg}"
+            );
+        }
+        for expected_cls in ["article", "report", "beamer"] {
+            assert!(
+                idx.classes.binary_search(&expected_cls.to_string()).is_ok(),
+                "classe attendue manquante : {expected_cls}"
+            );
+        }
+    }
+}

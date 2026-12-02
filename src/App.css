@@ -2146,3 +2146,175 @@ body,
   direction: ltr;
   text-align: left;
 }
+
+/* Panneau TeX Live / MiKTeX & Installateur paquets (T2.8) */
+.wq-btn-shell-warn {
+  background: #92400e;
+  border-color: #d49b15;
+  color: #fef3c7;
+  font-weight: 600;
+}
+
+.wq-texenv-modal {
+  width: 100%;
+  max-width: 780px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #111c33;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.55);
+  color: var(--text-light);
+  overflow: hidden;
+}
+
+.wq-texenv-section {
+  background: #0f172a;
+  border: 1px solid #24324d;
+  border-radius: 7px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.wq-texenv-bin-pill {
+  background: #162238;
+  border: 1px solid #334155;
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  color: #bae6fd;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wq-texenv-tools-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wq-texenv-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  border: 1px solid #334155;
+}
+
+.wq-texenv-tool.is-ok {
+  background: rgba(22, 163, 74, 0.16);
+  border-color: rgba(22, 163, 74, 0.45);
+  color: #86efac;
+}
+
+.wq-texenv-tool.is-missing {
+  background: rgba(148, 163, 184, 0.08);
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+.wq-texenv-path-form {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.wq-texenv-path-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wq-texenv-path-row input,
+.wq-texenv-search-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid #475569;
+  background: #162238;
+  color: var(--text-light);
+  font-size: 12.5px;
+}
+
+.wq-texenv-pkg-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 6px;
+  background: #0b1220;
+  border: 1px solid #24324d;
+  border-radius: 5px;
+}
+
+.wq-texenv-pkg-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wq-texenv-pkg-pill:hover {
+  background: #283548;
+  border-color: #60a5fa;
+}
+
+.wq-texenv-pkg-ext {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.wq-texenv-pkg-more {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 2px 6px;
+}
+
+.wq-texenv-install-feedback {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wq-texenv-install-feedback.is-ok {
+  background: rgba(22, 163, 74, 0.14);
+  border: 1px solid rgba(22, 163, 74, 0.45);
+  color: #bbf7d0;
+}
+
+.wq-texenv-install-feedback.is-err {
+  background: rgba(220, 38, 38, 0.14);
+  border: 1px solid rgba(220, 38, 38, 0.45);
+  color: #fecaca;
+}
+
+.wq-texenv-install-feedback pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 110px;
+  overflow-y: auto;
+  font-size: 11px;
+}

@@ -144,6 +144,27 @@ export interface UiMessages {
   tableHeadersLabel: string;
   tableStyleLabel: string;
   tableInsertBtn: string;
+  texEnvBtnTitle: string;
+  texEnvModalTitle: string;
+  texEnvDistroLabel: string;
+  texEnvToolsTitle: string;
+  texEnvNativeFallbackNotice: string;
+  texEnvCustomBinLabel: string;
+  texEnvCustomBinPlaceholder: string;
+  texEnvApplyRescanBtn: string;
+  texEnvAutoDetectBtn: string;
+  texEnvShellEscapeTitle: string;
+  texEnvShellEscapeToggle: string;
+  texEnvShellEscapeWarn: string;
+  texEnvShellEscapeCorpusLocked: string;
+  texEnvPackagesTitle: string;
+  texEnvPackagesSearchPlaceholder: string;
+  texEnvReindexBtn: string;
+  texEnvInstallInputPlaceholder: string;
+  texEnvInstallBtn: string;
+  texEnvInstallingBtn: string;
+  diagInstallNowBtn: string;
+  diagInstallingNowBtn: string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
@@ -256,6 +277,30 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     tableHeadersLabel: "En-têtes :",
     tableStyleLabel: "Style :",
     tableInsertBtn: "Insérer le tableau",
+    texEnvBtnTitle: "Distribution TeX Live / MiKTeX, paquets & -shell-escape",
+    texEnvModalTitle: "Environnement TeX Live & MiKTeX",
+    texEnvDistroLabel: "Distribution active :",
+    texEnvToolsTitle: "Outils détectés",
+    texEnvNativeFallbackNotice:
+      "Mode multi-passes natif actif (repli automatique sans latexmk/Perl : gère MiKTeX, biber, bibtex et makeindex).",
+    texEnvCustomBinLabel: "Dossier binaire personnalisé (optionnel)",
+    texEnvCustomBinPlaceholder: "Ex. /usr/local/texlive/2025/bin/x86_64-linux ou C:\\Program Files\\MiKTeX\\miktex\\bin\\x64",
+    texEnvApplyRescanBtn: "Appliquer & rescanner",
+    texEnvAutoDetectBtn: "Auto",
+    texEnvShellEscapeTitle: "Sécurité compilation externe (-shell-escape)",
+    texEnvShellEscapeToggle: "Autoriser -shell-escape pour ce projet (minted, svg, gnuplot, tikz externalize)",
+    texEnvShellEscapeWarn:
+      "N'activez cette option que pour des projets de confiance : elle autorise TeX à exécuter des commandes système.",
+    texEnvShellEscapeCorpusLocked:
+      "Désactivé sur le dossier protégé corpus/ pour préserver le bac à sable en lecture seule.",
+    texEnvPackagesTitle: "Paquets locaux (.sty / .cls)",
+    texEnvPackagesSearchPlaceholder: "Rechercher un paquet ou une classe (ex. booktabs, minted, beamer)…",
+    texEnvReindexBtn: "Réindexer",
+    texEnvInstallInputPlaceholder: "Nom du paquet manquant (ex. minted)…",
+    texEnvInstallBtn: "Installer",
+    texEnvInstallingBtn: "Installation…",
+    diagInstallNowBtn: "Installer (1 clic)",
+    diagInstallingNowBtn: "Installation…",
   },
   en: {
     brandName: "Wathiqa",
@@ -365,6 +410,30 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     tableHeadersLabel: "Headers:",
     tableStyleLabel: "Style:",
     tableInsertBtn: "Insert Table",
+    texEnvBtnTitle: "TeX Live / MiKTeX distribution, packages & -shell-escape",
+    texEnvModalTitle: "TeX Live & MiKTeX Environment",
+    texEnvDistroLabel: "Active distribution:",
+    texEnvToolsTitle: "Detected binaries",
+    texEnvNativeFallbackNotice:
+      "Native multi-pass orchestrator active (automatic fallback without latexmk/Perl: runs MiKTeX, biber, bibtex and makeindex).",
+    texEnvCustomBinLabel: "Custom TeX bin directory (optional)",
+    texEnvCustomBinPlaceholder: "e.g. /usr/local/texlive/2025/bin/x86_64-linux or C:\\Program Files\\MiKTeX\\miktex\\bin\\x64",
+    texEnvApplyRescanBtn: "Apply & rescan",
+    texEnvAutoDetectBtn: "Auto",
+    texEnvShellEscapeTitle: "External execution security (-shell-escape)",
+    texEnvShellEscapeToggle: "Allow -shell-escape for this project (minted, svg, gnuplot, tikz externalize)",
+    texEnvShellEscapeWarn:
+      "Enable only on trusted projects: allows LaTeX macros to invoke external system commands.",
+    texEnvShellEscapeCorpusLocked:
+      "Disabled inside the read-only corpus/ sandbox for safety.",
+    texEnvPackagesTitle: "Local packages (.sty / .cls)",
+    texEnvPackagesSearchPlaceholder: "Search installed package or class (e.g. booktabs, minted, beamer)…",
+    texEnvReindexBtn: "Reindex",
+    texEnvInstallInputPlaceholder: "Missing package name (e.g. minted)…",
+    texEnvInstallBtn: "Install",
+    texEnvInstallingBtn: "Installing…",
+    diagInstallNowBtn: "Install (1-click)",
+    diagInstallingNowBtn: "Installing…",
   },
   ar: {
     brandName: "وثيقة",
@@ -474,6 +543,30 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     tableHeadersLabel: "صفوف الترويسة:",
     tableStyleLabel: "النمط:",
     tableInsertBtn: "إدراج الجدول",
+    texEnvBtnTitle: "إعدادات TeX Live / MiKTeX والحزم وخيار -shell-escape",
+    texEnvModalTitle: "بيئة TeX Live و MiKTeX",
+    texEnvDistroLabel: "التوزيعة النشطة:",
+    texEnvToolsTitle: "الأدوات المكتشفة",
+    texEnvNativeFallbackNotice:
+      "المنسّق متعدّد المراحل الأصلي نشط (بديل تلقائي دون latexmk/Perl يدعم MiKTeX و biber و bibtex و makeindex).",
+    texEnvCustomBinLabel: "مجلد تنفيذي مخصّص لتوزيعة TeX (اختياري)",
+    texEnvCustomBinPlaceholder: "مثال: /usr/local/texlive/2025/bin/x86_64-linux",
+    texEnvApplyRescanBtn: "تطبيق وإعادة الفحص",
+    texEnvAutoDetectBtn: "تلقائي",
+    texEnvShellEscapeTitle: "أمان التنفيذ الخارجي (-shell-escape)",
+    texEnvShellEscapeToggle: "السماح بخيار -shell-escape لهذا المشروع (minted و svg و gnuplot)",
+    texEnvShellEscapeWarn:
+      "فعّل هذا الخيار للمشاريع الموثوقة فقط: يسمح لـ LaTeX بتشغيل أوامر نظام خارجية.",
+    texEnvShellEscapeCorpusLocked:
+      "معطّل داخل مجلد corpus/ المحمي حفاظاً على وضع القراءة فقط.",
+    texEnvPackagesTitle: "الحزم المحلية (.sty / .cls)",
+    texEnvPackagesSearchPlaceholder: "ابحث عن حزمة أو صنف مثبّت (مثل booktabs أو minted أو beamer)…",
+    texEnvReindexBtn: "إعادة الفهرسة",
+    texEnvInstallInputPlaceholder: "اسم الحزمة الناقصة (مثل minted)…",
+    texEnvInstallBtn: "تثبيت",
+    texEnvInstallingBtn: "جارٍ التثبيت…",
+    diagInstallNowBtn: "تثبيت بنقرة واحدة",
+    diagInstallingNowBtn: "جارٍ التثبيت…",
   },
 };
 

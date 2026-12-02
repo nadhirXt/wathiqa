@@ -266,6 +266,14 @@ interface PdfPreviewPaneProps {
   onJumpToLine: (line: number) => void;
   onApplyDiagnosticFix: (fix: QuickFix, line: number | null) => void;
   onResizeFigureWidth: (includeLine: number, newFraction: number) => void;
+  onInstallPackage?: (styName: string) => void;
+  installingPackage?: string | null;
+  installFeedback?: {
+    pkg: string;
+    success: boolean;
+    message: string;
+    commandDisplay?: string;
+  } | null;
 }
 
 export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
@@ -280,6 +288,9 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
       onJumpToLine,
       onApplyDiagnosticFix,
       onResizeFigureWidth,
+      onInstallPackage,
+      installingPackage = null,
+      installFeedback = null,
     },
     ref,
   ) {
@@ -789,6 +800,9 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
             uiLang={uiLang}
             onJumpToLine={onJumpToLine}
             onApplyFix={onApplyDiagnosticFix}
+            onInstallPackage={onInstallPackage}
+            installingPackage={installingPackage}
+            installFeedback={installFeedback}
             onClose={() => setShowLogDrawer(false)}
           />
         )}

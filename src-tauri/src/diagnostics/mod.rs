@@ -414,6 +414,32 @@ fn classify_error(
         });
     }
 
+    // Règle 1b : Exécution de code externe requise (`-shell-escape` : `minted`, `svg`, `gnuplot`)
+    if (err_msg.contains("-shell-escape")
+        || context.contains("-shell-escape")
+        || err_msg.contains("shell escape"))
+        && (err_msg.contains("must invoke")
+            || context.contains("must invoke")
+            || err_msg.contains("Package minted")
+            || err_msg.contains("Package svg")
+            || err_msg.contains("gnuplot")
+            || err_msg.contains("shell escape"))
+    {
+        return Some(LatexDiagnostic {
+            code: "SHELL_ESCAPE_REQUIRED".to_string(),
+            severity: DiagnosticSeverity::Error,
+            line: line_opt,
+            raw_message: err_msg.to_string(),
+            title_fr: "Option `-shell-escape` requise pour ce paquet (`minted` / `svg`)".to_string(),
+            explanation_fr: "Ce document utilise un paquet qui exécute un programme externe. Pour des raisons de sécurité, `-shell-escape` est désactivé par défaut : activez-le pour ce projet dans le panneau ⚙ TeX Live / MiKTeX.".to_string(),
+            title_en: "`-shell-escape` option required by this package (`minted` / `svg`)".to_string(),
+            explanation_en: "This document uses a package that invokes an external program. For security, `-shell-escape` is disabled by default: enable it for this project in the ⚙ TeX Live / MiKTeX settings panel.".to_string(),
+            title_ar: "يتطلّب هذا المستند تفعيل خيار `-shell-escape` (`minted` / `svg`)".to_string(),
+            explanation_ar: "تستخدم هذه الحزمة برنامجاً خارجياً. لأسباب أمنية يكون `-shell-escape` معطّلاً افتراضياً: يمكنك تفعيله لهذا المشروع من لوحة ⚙ TeX Live / MiKTeX.".to_string(),
+            fix: None,
+        });
+    }
+
     // Règle 2 : Fichier `.sty` / `.cls` manquant (`File 'xxx.sty' not found`)
     if err_msg.contains("File `") && err_msg.contains("' not found")
         && (err_msg.contains(".sty'") || err_msg.contains(".cls'"))
@@ -426,11 +452,11 @@ fn classify_error(
             line: line_opt,
             raw_message: err_msg.to_string(),
             title_fr: format!("Paquet LaTeX manquant sur l'ordinateur : {file_name}"),
-            explanation_fr: format!("Le fichier `{file_name}` n'est pas installé dans votre distribution TeX Live."),
+            explanation_fr: format!("Le fichier `{file_name}` n'est pas installé dans votre distribution TeX Live / MiKTeX."),
             title_en: format!("Missing LaTeX package on system: {file_name}"),
-            explanation_en: format!("The package file `{file_name}` is not installed in your TeX Live distribution."),
+            explanation_en: format!("The package file `{file_name}` is not installed in your TeX Live / MiKTeX distribution."),
             title_ar: format!("حزمة LaTeX مفقودة على النظام: {file_name}"),
-            explanation_ar: format!("الملف `{file_name}` غير مثبّت في توزيعة TeX Live على جهازك."),
+            explanation_ar: format!("الملف `{file_name}` غير مثبّت في توزيعة TeX Live / MiKTeX على جهازك."),
             fix: Some(QuickFix::InstallPackageHint {
                 sty_name: file_name.to_string(),
                 command: cmd,
@@ -1047,6 +1073,7 @@ mod tests {
                 mode: CompileMode::Full,
                 cursor_line: None,
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(res1.status, CompileStatus::Error);
@@ -1067,6 +1094,7 @@ mod tests {
                 mode: CompileMode::Full,
                 cursor_line: None,
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(res1_fixed.status, CompileStatus::Success);
@@ -1081,6 +1109,7 @@ mod tests {
                 mode: CompileMode::Full,
                 cursor_line: None,
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
         let log2 = std::fs::read_to_string(res2.log_path.unwrap()).unwrap();
@@ -1099,6 +1128,7 @@ mod tests {
                 mode: CompileMode::Full,
                 cursor_line: None,
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(res2_fixed.status, CompileStatus::Success);
@@ -1113,6 +1143,7 @@ mod tests {
                 mode: CompileMode::Full,
                 cursor_line: None,
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
         let log3 = std::fs::read_to_string(res3.log_path.unwrap()).unwrap();
@@ -1130,6 +1161,7 @@ mod tests {
                 mode: CompileMode::Full,
                 cursor_line: None,
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(res3_fixed.status, CompileStatus::Success);
@@ -1331,5 +1363,19 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn detects_shell_escape_required_diagnostic_in_minted_log() {
+        let minted_log = "! Package minted Error: You must invoke LaTeX with the -shell-escape flag.\nl.6 \\begin{minted}{rust}\n";
+        let diags = parse_latex_log(
+            minted_log,
+            "\\documentclass{article}\n\\usepackage{minted}\n\\begin{document}\n\n\n\\begin{minted}{rust}\nfn main() {}\n\\end{minted}\n\\end{document}\n",
+        );
+        assert_eq!(diags[0].code, "SHELL_ESCAPE_REQUIRED");
+        assert!(diags[0].title_fr.contains("-shell-escape"));
+        assert!(diags[0].title_en.contains("-shell-escape"));
+        assert!(has_arabic_letters(&diags[0].title_ar));
+        assert!(has_arabic_letters(&diags[0].explanation_ar));
     }
 }

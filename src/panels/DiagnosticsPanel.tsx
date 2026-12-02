@@ -13,6 +13,7 @@ import {
   UI_TRANSLATIONS,
   type UiLang,
 } from "../i18n/translations.ts";
+import { normalizePackageInstallName } from "../texEnvClient.ts";
 
 interface DiagnosticsPanelProps {
   diagnostics: LatexDiagnostic[];
@@ -21,6 +22,14 @@ interface DiagnosticsPanelProps {
   uiLang?: UiLang;
   onJumpToLine: (line: number) => void;
   onApplyFix: (fix: QuickFix, targetLine: number | null) => void;
+  onInstallPackage?: (styName: string) => void;
+  installingPackage?: string | null;
+  installFeedback?: {
+    pkg: string;
+    success: boolean;
+    message: string;
+    commandDisplay?: string;
+  } | null;
   onClose: () => void;
 }
 
@@ -31,6 +40,9 @@ export function DiagnosticsPanel({
   uiLang = "fr",
   onJumpToLine,
   onApplyFix,
+  onInstallPackage,
+  installingPackage = null,
+  installFeedback = null,
   onClose,
 }: DiagnosticsPanelProps) {
   const [lang, setLang] = useState<DiagnosticUiLang>(uiLang);
@@ -149,18 +161,44 @@ export function DiagnosticsPanel({
                 <p className="wq-diag-expl">{explanation}</p>
 
                 {fix && fix.kind === "install_package_hint" && (
-                  <div className="wq-diag-install-box">
-                    <code dir="ltr">{fix.command}</code>
-                    <button
-                      type="button"
-                      className="wq-btn wq-btn-fix"
-                      onClick={() => void handleCopyCommand(fix.command)}
-                    >
-                      {copiedCmd === fix.command
-                        ? t.copiedExcl
-                        : getQuickFixLabel(fix, lang)}
-                    </button>
-                  </div>
+                  <>
+                    <div className="wq-diag-install-box">
+                      {onInstallPackage && (
+                        <button
+                          type="button"
+                          className="wq-btn wq-btn-fix"
+                          disabled={installingPackage !== null}
+                          onClick={() => onInstallPackage(fix.sty_name)}
+                        >
+                          {installingPackage ===
+                          normalizePackageInstallName(fix.sty_name)
+                            ? t.diagInstallingNowBtn
+                            : t.diagInstallNowBtn}
+                        </button>
+                      )}
+                      <code dir="ltr">{fix.command}</code>
+                      <button
+                        type="button"
+                        className="wq-btn"
+                        onClick={() => void handleCopyCommand(fix.command)}
+                      >
+                        {copiedCmd === fix.command
+                          ? t.copiedExcl
+                          : getQuickFixLabel(fix, lang)}
+                      </button>
+                    </div>
+                    {installFeedback &&
+                      installFeedback.pkg ===
+                        normalizePackageInstallName(fix.sty_name) && (
+                        <div
+                          className={`wq-texenv-install-feedback ${
+                            installFeedback.success ? "is-ok" : "is-err"
+                          }`}
+                        >
+                          <pre dir="ltr">{installFeedback.message}</pre>
+                        </div>
+                      )}
+                  </>
                 )}
 
                 {fix && fix.kind !== "install_package_hint" && (

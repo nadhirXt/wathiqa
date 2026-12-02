@@ -51,5 +51,9 @@ describe("Détection de moteur et libellés deux vitesses (T1.3 & T1.5)", () => 
       formatAccelerationLabel({ acceleration: "full_latexmk", activeSectionTitle: null }),
       "Complet",
     );
+    assert.equal(
+      formatAccelerationLabel({ acceleration: "native_multipass", activeSectionTitle: null }),
+      "Complet (natif)",
+    );
   });
 });

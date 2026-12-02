@@ -8,6 +8,7 @@
 
 use crate::diagnostics::{parse_latex_log, LatexDiagnostic};
 use crate::fs::{is_protected_corpus_path, sha256_bytes};
+use crate::texenv;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -66,9 +67,10 @@ impl TexEngine {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum EngineChoice {
+    #[default]
     Auto,
     PdfLatex,
     LuaLatex,
@@ -96,6 +98,7 @@ pub enum CompileMode {
 #[serde(rename_all = "snake_case")]
 pub enum AccelerationUsed {
     FullLatexmk,
+    NativeMultipass,
     PrecompiledFormat,
     ActiveSection,
     SinglePass,
@@ -109,11 +112,12 @@ pub enum CompileStatus {
     Cancelled,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CompileRequest {
     pub path: Option<String>,
     pub content: String,
+    #[serde(default)]
     pub engine_choice: EngineChoice,
     #[serde(default)]
     pub mode: CompileMode,
@@ -124,6 +128,16 @@ pub struct CompileRequest {
     /// Écrit uniquement dans le dossier temporaire de build (jamais dans `corpus/`).
     #[serde(default)]
     pub ephemeral_theme_tex: Option<String>,
+    /// Option opt-in par projet autorisant `-shell-escape` (`minted`, `svg`, `gnuplot`).
+    /// Toujours bloquée sur le dossier protégé `corpus/`.
+    #[serde(default)]
+    pub allow_shell_escape: bool,
+    /// Dossier binaire personnalisé TeX Live / MiKTeX défini par l'utilisateur.
+    #[serde(default)]
+    pub custom_tex_bin_dir: Option<String>,
+    /// Force l'orchestrateur multi-passes natif (utile sous MiKTeX sans Perl/latexmk et pour les tests).
+    #[serde(default)]
+    pub prefer_native_multipass: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -533,7 +547,19 @@ impl CompilerManager {
             }
         }
 
-        self.compile_full_latexmk(job_id, &cancelled, started, engine, engine_source, &req)
+        let env_info = texenv::detect_tex_environment(req.custom_tex_bin_dir.as_deref());
+        if !req.prefer_native_multipass && env_info.can_use_latexmk {
+            self.compile_full_latexmk(job_id, &cancelled, started, engine, engine_source, &req)
+        } else {
+            self.compile_full_native_multipass(
+                job_id,
+                &cancelled,
+                started,
+                engine,
+                engine_source,
+                &req,
+            )
+        }
     }
 
     /// Mode `Full` : `latexmk` complet (convergence TOC, références, bibliographie + copie du PDF).
@@ -551,6 +577,8 @@ impl CompilerManager {
             &req.content,
             false,
             req.ephemeral_theme_tex.as_deref(),
+            req.allow_shell_escape,
+            req.custom_tex_bin_dir.as_deref(),
         )?;
         let cmd = build_latexmk_command(engine, &prep);
 
@@ -580,6 +608,151 @@ impl CompilerManager {
         )
     }
 
+    /// Mode `Full` natif sans `latexmk`/Perl (MiKTeX / multi-passes `biber` / `bibtex` / `makeindex`).
+    fn compile_full_native_multipass(
+        &self,
+        job_id: u64,
+        cancelled: &Arc<AtomicBool>,
+        started: Instant,
+        engine: TexEngine,
+        engine_source: EngineSource,
+        req: &CompileRequest,
+    ) -> Result<CompileResult, CompilerError> {
+        let prep = prepare_workspace(
+            req.path.as_deref(),
+            &req.content,
+            false,
+            req.ephemeral_theme_tex.as_deref(),
+            req.allow_shell_escape,
+            req.custom_tex_bin_dir.as_deref(),
+        )?;
+
+        let Some(mut last_out) =
+            self.run_tracked_command(job_id, cancelled, build_single_pass_engine_command(engine, &prep))?
+        else {
+            return Ok(cancelled_result(
+                job_id,
+                engine,
+                engine_source,
+                CompileMode::Full,
+                AccelerationUsed::NativeMultipass,
+                started,
+            ));
+        };
+
+        if !last_out.status.success() {
+            return finalize_output(
+                job_id,
+                started,
+                engine,
+                engine_source,
+                CompileMode::Full,
+                AccelerationUsed::NativeMultipass,
+                None,
+                &req.content,
+                &prep,
+                last_out,
+                true,
+            );
+        }
+
+        let mut ran_aux = false;
+        let bcf_path = prep.out_dir.join(format!("{}.bcf", prep.stem));
+        let aux_path = prep.out_dir.join(format!("{}.aux", prep.stem));
+        let idx_path = prep.out_dir.join(format!("{}.idx", prep.stem));
+
+        if bcf_path.is_file() && fs::metadata(&bcf_path).map(|m| m.len() > 0).unwrap_or(false) {
+            if let Some(biber_cmd) = build_biber_command(&prep) {
+                let Some(_) = self.run_tracked_command(job_id, cancelled, biber_cmd)? else {
+                    return Ok(cancelled_result(
+                        job_id,
+                        engine,
+                        engine_source,
+                        CompileMode::Full,
+                        AccelerationUsed::NativeMultipass,
+                        started,
+                    ));
+                };
+                ran_aux = true;
+            }
+        } else if aux_path.is_file() {
+            let aux_txt = fs::read_to_string(&aux_path).unwrap_or_default();
+            if aux_txt.contains("\\bibdata{") {
+                if let Some(bibtex_cmd) = build_bibtex_command(&prep) {
+                    let Some(_) = self.run_tracked_command(job_id, cancelled, bibtex_cmd)? else {
+                        return Ok(cancelled_result(
+                            job_id,
+                            engine,
+                            engine_source,
+                            CompileMode::Full,
+                            AccelerationUsed::NativeMultipass,
+                            started,
+                        ));
+                    };
+                    ran_aux = true;
+                }
+            }
+        }
+
+        if idx_path.is_file() && fs::metadata(&idx_path).map(|m| m.len() > 0).unwrap_or(false) {
+            if let Some(idx_cmd) = build_makeindex_command(&prep) {
+                let Some(_) = self.run_tracked_command(job_id, cancelled, idx_cmd)? else {
+                    return Ok(cancelled_result(
+                        job_id,
+                        engine,
+                        engine_source,
+                        CompileMode::Full,
+                        AccelerationUsed::NativeMultipass,
+                        started,
+                    ));
+                };
+                ran_aux = true;
+            }
+        }
+
+        let built_log = prep.out_dir.join(format!("{}.log", prep.stem));
+        for _pass in 0..3 {
+            let log_text = read_lossy_log(&built_log, &last_out.stdout, &last_out.stderr);
+            if !ran_aux && !needs_rerun_from_log(&log_text) {
+                break;
+            }
+            ran_aux = false;
+            let Some(next_out) = self.run_tracked_command(
+                job_id,
+                cancelled,
+                build_single_pass_engine_command(engine, &prep),
+            )?
+            else {
+                return Ok(cancelled_result(
+                    job_id,
+                    engine,
+                    engine_source,
+                    CompileMode::Full,
+                    AccelerationUsed::NativeMultipass,
+                    started,
+                ));
+            };
+            last_out = next_out;
+            if !last_out.status.success() {
+                break;
+            }
+        }
+
+        finalize_output(
+            job_id,
+            started,
+            engine,
+            engine_source,
+            CompileMode::Full,
+            AccelerationUsed::NativeMultipass,
+            None,
+            &req.content,
+            &prep,
+            last_out,
+            true,
+        )
+    }
+
     /// Mode `Live` sous `pdflatex` : préambule précompilé `mylatexformat` (`.fmt` dans `.wathiqa/cache/`) -> `< 1 s`.
     fn compile_live_pdflatex(
         &self,
@@ -589,11 +762,24 @@ impl CompilerManager {
         engine_source: EngineSource,
         req: &CompileRequest,
     ) -> Result<CompileResult, CompilerError> {
+        if req.allow_shell_escape {
+            return self.compile_live_unicode_engine(
+                job_id,
+                cancelled,
+                started,
+                TexEngine::PdfLatex,
+                engine_source,
+                req,
+            );
+        }
+
         let prep = prepare_workspace(
             req.path.as_deref(),
             &req.content,
             false,
             req.ephemeral_theme_tex.as_deref(),
+            req.allow_shell_escape,
+            req.custom_tex_bin_dir.as_deref(),
         )?;
 
         if let Some(preamble) = extract_preamble(&req.content) {
@@ -664,15 +850,27 @@ impl CompilerManager {
             }
         }
 
-        // Repli transparent vers `latexmk` si le document n'a pas de préambule standard
-        self.compile_full_latexmk(
-            job_id,
-            cancelled,
-            started,
-            TexEngine::PdfLatex,
-            engine_source,
-            req,
-        )
+        // Repli transparent si le document n'a pas de préambule standard
+        let env_info = texenv::detect_tex_environment(req.custom_tex_bin_dir.as_deref());
+        if !req.prefer_native_multipass && env_info.can_use_latexmk {
+            self.compile_full_latexmk(
+                job_id,
+                cancelled,
+                started,
+                TexEngine::PdfLatex,
+                engine_source,
+                req,
+            )
+        } else {
+            self.compile_full_native_multipass(
+                job_id,
+                cancelled,
+                started,
+                TexEngine::PdfLatex,
+                engine_source,
+                req,
+            )
+        }
     }
 
     /// Mode `Live` sous `lualatex` / `xelatex` : compilation mono-passe de la section courante (`< 2 s`).
@@ -708,6 +906,8 @@ impl CompilerManager {
             &effective_content,
             use_live_stem,
             req.ephemeral_theme_tex.as_deref(),
+            req.allow_shell_escape,
+            req.custom_tex_bin_dir.as_deref(),
         )?;
         let cmd = build_single_pass_engine_command(engine, &prep);
 
@@ -832,6 +1032,9 @@ struct PreparedWorkspace {
     stem: String,
     mirror_pdf_to: Option<PathBuf>,
     extra_texinputs_dir: Option<PathBuf>,
+    is_protected_corpus: bool,
+    allow_shell_escape: bool,
+    custom_tex_bin_dir: Option<String>,
 }
 
 fn sync_ephemeral_theme_in_dir(
@@ -876,8 +1079,14 @@ fn prepare_workspace(
     content: &str,
     live_suffix: bool,
     ephemeral_theme_tex: Option<&str>,
+    allow_shell_escape: bool,
+    custom_tex_bin_dir: Option<&str>,
 ) -> Result<PreparedWorkspace, CompilerError> {
     let cleaned_opt = source_path.map(str::trim).filter(|p| !p.is_empty());
+    let clean_custom_bin = custom_tex_bin_dir
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
 
     if let Some(raw_p) = cleaned_opt {
         let src_path = PathBuf::from(raw_p);
@@ -923,6 +1132,9 @@ fn prepare_workspace(
                 stem: safe_stem,
                 mirror_pdf_to: None,
                 extra_texinputs_dir: None,
+                is_protected_corpus: true,
+                allow_shell_escape: false,
+                custom_tex_bin_dir: clean_custom_bin,
             });
         }
 
@@ -955,6 +1167,9 @@ fn prepare_workspace(
             stem: safe_stem,
             mirror_pdf_to,
             extra_texinputs_dir,
+            is_protected_corpus: false,
+            allow_shell_escape,
+            custom_tex_bin_dir: clean_custom_bin,
         });
     }
 
@@ -985,43 +1200,54 @@ fn prepare_workspace(
         stem,
         mirror_pdf_to: None,
         extra_texinputs_dir: None,
+        is_protected_corpus: false,
+        allow_shell_escape,
+        custom_tex_bin_dir: clean_custom_bin,
     })
 }
 
-fn configure_tex_environment(cmd: &mut Command, extra_texinputs_dir: Option<&Path>) {
+fn prepend_kpathsea_env(cmd: &mut Command, var_name: &str, dirs: &[&Path]) {
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let mut value = format!(".{sep}");
+    for dir in dirs {
+        value.push_str(&format!("{}{sep}", dir.display()));
+    }
+    if let Ok(existing) = std::env::var(var_name) {
+        if !existing.is_empty() {
+            value.push_str(&existing);
+            if !existing.ends_with(sep) {
+                value.push_str(sep);
+            }
+        }
+    }
+    cmd.env(var_name, value);
+}
+
+fn configure_tex_environment(cmd: &mut Command, prep: &PreparedWorkspace) {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    if let Some(dir) = extra_texinputs_dir {
-        let sep = if cfg!(windows) { ";" } else { ":" };
-        let new_texinputs = match std::env::var("TEXINPUTS") {
-            Ok(existing) if !existing.is_empty() => {
-                if existing.ends_with(sep) {
-                    format!(".{sep}{}{sep}{existing}", dir.display())
-                } else {
-                    format!(".{sep}{}{sep}{existing}{sep}", dir.display())
-                }
-            }
-            _ => format!(".{sep}{}{sep}", dir.display()),
-        };
-        cmd.env("TEXINPUTS", new_texinputs);
+    if let Some(ref extra_dir) = prep.extra_texinputs_dir {
+        prepend_kpathsea_env(cmd, "TEXINPUTS", &[prep.cwd.as_path(), extra_dir.as_path()]);
+    }
+    prepend_kpathsea_env(cmd, "BIBINPUTS", &[prep.cwd.as_path(), prep.out_dir.as_path()]);
+    prepend_kpathsea_env(cmd, "BSTINPUTS", &[prep.cwd.as_path(), prep.out_dir.as_path()]);
+
+    let aug_path = texenv::build_augmented_path(prep.custom_tex_bin_dir.as_deref());
+    if !aug_path.is_empty() {
+        cmd.env("PATH", aug_path);
     }
 
     if let Ok(home) = std::env::var("HOME") {
-        let local_bin = Path::new(&home).join(".local/bin");
-        if local_bin.is_dir() {
-            let current_path = std::env::var("PATH").unwrap_or_default();
-            if !current_path.split(':').any(|p| Path::new(p) == local_bin) {
-                cmd.env("PATH", format!("{}:{current_path}", local_bin.display()));
-            }
-        }
         if std::env::var_os("TEXMFVAR").is_none() && !is_dir_writable(Path::new(&home)) {
             let fallback_var = std::env::temp_dir().join("wathiqa-texmfvar");
             let _ = fs::create_dir_all(&fallback_var);
             cmd.env("TEXMFVAR", fallback_var);
         }
     }
+
+    texenv::apply_no_window_flag(cmd);
 
     #[cfg(unix)]
     {
@@ -1030,22 +1256,30 @@ fn configure_tex_environment(cmd: &mut Command, extra_texinputs_dir: Option<&Pat
     }
 }
 
+fn resolved_tool_or_bare(name: &str, prep: &PreparedWorkspace) -> PathBuf {
+    texenv::resolve_tool(name, prep.custom_tex_bin_dir.as_deref())
+        .unwrap_or_else(|| PathBuf::from(name))
+}
+
 fn build_latexmk_command(engine: TexEngine, prep: &PreparedWorkspace) -> Command {
-    let mut cmd = Command::new("latexmk");
+    let mut cmd = Command::new(resolved_tool_or_bare("latexmk", prep));
     cmd.current_dir(&prep.cwd)
         .arg(engine.latexmk_flag())
         .arg("-synctex=1")
         .arg("-interaction=nonstopmode")
         .arg("-halt-on-error")
-        .arg("-file-line-error")
-        .arg(format!("-outdir={}", prep.out_dir.display()))
+        .arg("-file-line-error");
+    if prep.allow_shell_escape && !prep.is_protected_corpus {
+        cmd.arg("-shell-escape");
+    }
+    cmd.arg(format!("-outdir={}", prep.out_dir.display()))
         .arg(&prep.staged_tex_path);
-    configure_tex_environment(&mut cmd, prep.extra_texinputs_dir.as_deref());
+    configure_tex_environment(&mut cmd, prep);
     cmd
 }
 
 fn build_mylatexformat_ini_command(prep: &PreparedWorkspace, fmt_jobname: &str) -> Command {
-    let mut cmd = Command::new("pdftex");
+    let mut cmd = Command::new(resolved_tool_or_bare("pdftex", prep));
     cmd.current_dir(&prep.cwd)
         .arg("-ini")
         .arg("-interaction=nonstopmode")
@@ -1055,12 +1289,12 @@ fn build_mylatexformat_ini_command(prep: &PreparedWorkspace, fmt_jobname: &str) 
         .arg("&pdflatex")
         .arg("mylatexformat.ltx")
         .arg(&prep.staged_tex_path);
-    configure_tex_environment(&mut cmd, prep.extra_texinputs_dir.as_deref());
+    configure_tex_environment(&mut cmd, prep);
     cmd
 }
 
 fn build_pdflatex_fmt_command(prep: &PreparedWorkspace, fmt_base: &Path) -> Command {
-    let mut cmd = Command::new("pdflatex");
+    let mut cmd = Command::new(resolved_tool_or_bare("pdflatex", prep));
     cmd.current_dir(&prep.cwd)
         .arg(format!("-fmt={}", fmt_base.display()))
         .arg("-synctex=1")
@@ -1069,21 +1303,70 @@ fn build_pdflatex_fmt_command(prep: &PreparedWorkspace, fmt_base: &Path) -> Comm
         .arg("-file-line-error")
         .arg(format!("-output-directory={}", prep.out_dir.display()))
         .arg(&prep.staged_tex_path);
-    configure_tex_environment(&mut cmd, prep.extra_texinputs_dir.as_deref());
+    configure_tex_environment(&mut cmd, prep);
     cmd
 }
 
 fn build_single_pass_engine_command(engine: TexEngine, prep: &PreparedWorkspace) -> Command {
-    let mut cmd = Command::new(engine.binary_name());
+    let mut cmd = Command::new(resolved_tool_or_bare(engine.binary_name(), prep));
     cmd.current_dir(&prep.cwd)
         .arg("-synctex=1")
         .arg("-interaction=nonstopmode")
         .arg("-halt-on-error")
-        .arg("-file-line-error")
-        .arg(format!("-output-directory={}", prep.out_dir.display()))
+        .arg("-file-line-error");
+    if prep.allow_shell_escape && !prep.is_protected_corpus {
+        cmd.arg("-shell-escape");
+    }
+    cmd.arg(format!("-output-directory={}", prep.out_dir.display()))
         .arg(&prep.staged_tex_path);
-    configure_tex_environment(&mut cmd, prep.extra_texinputs_dir.as_deref());
+    configure_tex_environment(&mut cmd, prep);
     cmd
+}
+
+fn build_biber_command(prep: &PreparedWorkspace) -> Option<Command> {
+    let bin = texenv::resolve_tool("biber", prep.custom_tex_bin_dir.as_deref())?;
+    let mut cmd = Command::new(bin);
+    cmd.current_dir(&prep.cwd)
+        .arg("--input-directory")
+        .arg(&prep.out_dir)
+        .arg("--output-directory")
+        .arg(&prep.out_dir)
+        .arg(&prep.stem);
+    configure_tex_environment(&mut cmd, prep);
+    Some(cmd)
+}
+
+fn build_bibtex_command(prep: &PreparedWorkspace) -> Option<Command> {
+    let bin = texenv::resolve_tool("bibtex", prep.custom_tex_bin_dir.as_deref())?;
+    let mut cmd = Command::new(bin);
+    cmd.current_dir(&prep.out_dir).arg(&prep.stem);
+    configure_tex_environment(&mut cmd, prep);
+    Some(cmd)
+}
+
+fn build_makeindex_command(prep: &PreparedWorkspace) -> Option<Command> {
+    let bin = texenv::resolve_tool("makeindex", prep.custom_tex_bin_dir.as_deref())?;
+    let mut cmd = Command::new(bin);
+    cmd.current_dir(&prep.out_dir)
+        .arg(format!("{}.idx", prep.stem));
+    configure_tex_environment(&mut cmd, prep);
+    Some(cmd)
+}
+
+fn needs_rerun_from_log(log: &str) -> bool {
+    [
+        "Rerun to get cross-references right",
+        "Rerun to get citations correct",
+        "Label(s) may have changed",
+        "Please (re)run Biber",
+        "Please rerun LaTeX",
+        "Rerun LaTeX",
+        "Table widths have changed",
+        "There were undefined references",
+        "There were undefined citations",
+    ]
+    .iter()
+    .any(|marker| log.contains(marker))
 }
 
 fn is_dir_writable(dir: &Path) -> bool {
@@ -1292,6 +1575,7 @@ mod tests {
                 mode: CompileMode::Live,
                 cursor_line: Some(30),
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(warm.status, CompileStatus::Success);
@@ -1317,6 +1601,7 @@ mod tests {
                 mode: CompileMode::Live,
                 cursor_line: Some(30),
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(fast_pdf.status, CompileStatus::Success);
@@ -1342,6 +1627,7 @@ mod tests {
                 mode: CompileMode::Live,
                 cursor_line: Some(38),
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
 
@@ -1353,6 +1639,7 @@ mod tests {
                 mode: CompileMode::Live,
                 cursor_line: Some(38),
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(
@@ -1394,6 +1681,7 @@ Lent
                 mode: CompileMode::Full,
                 cursor_line: None,
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap()
         });
@@ -1410,6 +1698,7 @@ Lent
                 mode: CompileMode::Full,
                 cursor_line: None,
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
 
@@ -1464,6 +1753,7 @@ Lent
                             mode: CompileMode::Full,
                             cursor_line: None,
                             ephemeral_theme_tex: None,
+                            ..Default::default()
                         })
                         .unwrap();
                     assert_eq!(
@@ -1493,6 +1783,7 @@ Lent
                 mode: CompileMode::Full,
                 cursor_line: None,
                 ephemeral_theme_tex: None,
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(
@@ -1567,6 +1858,7 @@ Lent
                 mode: CompileMode::Full,
                 cursor_line: None,
                 ephemeral_theme_tex: Some(eph_theme),
+                ..Default::default()
             })
             .unwrap();
 
@@ -1595,6 +1887,8 @@ Lent
             &content,
             false,
             Some(eph_theme),
+            false,
+            None,
         )
         .unwrap();
 
@@ -1611,8 +1905,101 @@ Lent
             &content,
             false,
             None,
+            false,
+            None,
         )
         .unwrap();
         assert!(!prep_clean.out_dir.join("wathiqa-theme.tex").exists());
+    }
+
+    #[test]
+    fn native_multipass_compiles_cross_references_and_bibtex_without_latexmk() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let proj_dir = std::env::temp_dir().join(format!("wathiqa-t28-multipass-{nanos}"));
+        fs::create_dir_all(&proj_dir).unwrap();
+
+        let bib_content = [
+            "@article{wathiqa2026,",
+            "  author = {Equipe Wathiqa},",
+            "  title = {Universal TeX Orchestration},",
+            "  journal = {TeX Journal},",
+            "  year = {2026}",
+            "}",
+            "",
+        ]
+        .join("\n");
+        fs::write(proj_dir.join("refs.bib"), bib_content).unwrap();
+
+        let tex_content = [
+            "\\documentclass{article}",
+            "\\begin{document}",
+            "Voir section~\\ref{sec:bib} et \\cite{wathiqa2026}.",
+            "\\section{References}\\label{sec:bib}",
+            "Texte de validation.",
+            "\\bibliographystyle{plain}",
+            "\\bibliography{refs}",
+            "\\end{document}",
+            "",
+        ]
+        .join("\n");
+        let main_tex = proj_dir.join("main.tex");
+        fs::write(&main_tex, &tex_content).unwrap();
+
+        let res = CompilerManager::new()
+            .compile(CompileRequest {
+                path: Some(main_tex.display().to_string()),
+                content: tex_content,
+                engine_choice: EngineChoice::PdfLatex,
+                mode: CompileMode::Full,
+                prefer_native_multipass: true,
+                ..Default::default()
+            })
+            .unwrap();
+
+        assert_eq!(
+            res.status,
+            CompileStatus::Success,
+            "échec multi-passes natif + BibTeX : {}",
+            res.log_excerpt
+        );
+        assert_eq!(res.acceleration, AccelerationUsed::NativeMultipass);
+        assert!(res.pdf_size_bytes.unwrap_or(0) > 1024);
+
+        let full_log = fs::read_to_string(res.log_path.unwrap()).unwrap();
+        assert!(
+            !full_log.contains("There were undefined references"),
+            "références non convergées : {full_log}"
+        );
+        assert!(
+            !full_log.contains("There were undefined citations"),
+            "citations BibTeX non résolues : {full_log}"
+        );
+
+        let _ = fs::remove_dir_all(&proj_dir);
+    }
+
+    #[test]
+    fn shell_escape_is_blocked_on_protected_corpus_even_if_requested() {
+        let corpus_file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("corpus/02-article-scientifique-maths.tex");
+        let content = fs::read_to_string(&corpus_file).unwrap();
+
+        let prep = prepare_workspace(
+            Some(&corpus_file.display().to_string()),
+            &content,
+            false,
+            None,
+            true,
+            None,
+        )
+        .unwrap();
+
+        assert!(prep.is_protected_corpus);
+        assert!(!prep.allow_shell_escape);
     }
 }

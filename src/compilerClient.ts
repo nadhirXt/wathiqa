@@ -11,6 +11,7 @@ export type EngineSource =
 export type CompileMode = "full" | "live";
 export type AccelerationUsed =
   | "full_latexmk"
+  | "native_multipass"
   | "precompiled_fmt"
   | "active_section"
   | "single_pass";
@@ -23,6 +24,8 @@ export interface CompileRequest {
   mode?: CompileMode;
   cursorLine?: number;
   ephemeralThemeTex?: string | null;
+  allowShellEscape?: boolean;
+  customTexBinDir?: string | null;
 }
 
 export interface CompileResult {
@@ -57,6 +60,8 @@ export function formatAccelerationLabel(res: Pick<CompileResult, "acceleration" 
       return "Direct";
     case "full_latexmk":
       return "Complet";
+    case "native_multipass":
+      return "Complet (natif)";
   }
 }
 

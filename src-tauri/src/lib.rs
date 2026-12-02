@@ -4,6 +4,7 @@ pub mod compiler;
 pub mod diagnostics;
 pub mod fs;
 pub mod synctex;
+pub mod texenv;
 pub mod theme;
 
 use compiler::{CompileRequest, CompileResult, CompilerError, CompilerManager};
@@ -15,6 +16,7 @@ use synctex::{
     BackwardSyncRequest, ForwardSyncRequest, PdfSyncRect, SourceSyncLocation, SyncTexError,
 };
 use tauri::State;
+use texenv::{LocalPackageIndex, PackageInstallResult, TexEnvManager, TexEnvironmentInfo};
 use theme::{LoadedProjectTheme, SavedProjectTheme, SystemFontsCatalog, ThemeError};
 
 #[tauri::command]
@@ -113,10 +115,54 @@ fn save_project_theme(
     theme::save_project_theme(&project_tex_path, &theme_json, &theme_tex, force_overwrite)
 }
 
+#[tauri::command]
+fn detect_tex_environment(custom_bin_dir: Option<String>) -> TexEnvironmentInfo {
+    texenv::detect_tex_environment(custom_bin_dir.as_deref())
+}
+
+#[tauri::command]
+async fn index_local_packages(
+    tex_env: State<'_, Arc<TexEnvManager>>,
+    custom_bin_dir: Option<String>,
+    project_tex_path: Option<String>,
+    force_refresh: Option<bool>,
+) -> Result<LocalPackageIndex, String> {
+    let mgr = Arc::clone(&tex_env);
+    let force = force_refresh.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        mgr.get_or_build_package_index(
+            custom_bin_dir.as_deref(),
+            project_tex_path.as_deref(),
+            force,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn install_missing_package(
+    tex_env: State<'_, Arc<TexEnvManager>>,
+    package_name: String,
+    custom_bin_dir: Option<String>,
+) -> Result<PackageInstallResult, String> {
+    let mgr = Arc::clone(&tex_env);
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = texenv::install_missing_package(&package_name, custom_bin_dir.as_deref());
+        if res.success {
+            mgr.invalidate_cache();
+        }
+        res
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(Arc::new(CompilerManager::new()))
+        .manage(Arc::new(TexEnvManager::new()))
         .invoke_handler(tauri::generate_handler![
             open_tex_document,
             save_tex_document,
@@ -131,6 +177,9 @@ pub fn run() {
             list_system_fonts,
             load_project_theme,
             save_project_theme,
+            detect_tex_environment,
+            index_local_packages,
+            install_missing_package,
         ])
         .run(tauri::generate_context!())
         .expect("erreur lors du lancement de l'application Wathiqa");
