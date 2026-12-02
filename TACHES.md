@@ -57,7 +57,7 @@
   - *Critère :* Génération pure et propre (`geometry`, `fontspec`, `xcolor`, `fancyhdr`, `tcolorbox`, `babel` LTR/RTL) validée par Golden Files et compilation sur TeX Live standard.
 - [x] **T2.4 — Studio de Thèmes UI + Profils en 1 clic (Académique, Corporate, Impression N&B, Beamer)**
   - *Critère :* Sélecteur de polices installées sur le système, sliders de marges, palettes de couleurs et dialogue de protection si `wathiqa-theme.tex` a été modifié à la main.
-- [ ] **T2.5 — Transpileur & Éditeur visuel de Tableaux (`tabular` + `booktabs` + `multirow`)**
+- [x] **T2.5 — Transpileur & Éditeur visuel de Tableaux (`tabular` + `booktabs` + `multirow`)**
   - *Critère :* Grille interactive façon tableur, fusion de cellules, alignements et collage direct depuis Excel / LibreOffice / CSV / Word.
 - [ ] **T2.6 — Interface complète et débogueur traduits en Arabe (UI RTL)**
   - *Critère :* Bascule de langue de l'application `FR / EN / AR`, inversion propre des panneaux en mode RTL et traduction arabe des 20 diagnostics LaTeX.

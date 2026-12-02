@@ -42,6 +42,7 @@ import {
   type QuickFix,
 } from "./diagnosticsClient.ts";
 import { ImageToolPanel } from "./panels/ImageToolPanel.tsx";
+import { TableEditorPanel } from "./panels/TableEditorPanel.tsx";
 import { ThemeStudioPanel } from "./panels/ThemeStudioPanel.tsx";
 
 const DEFAULT_TEMPLATE = `% !TEX program = lualatex
@@ -99,6 +100,7 @@ export function App() {
   const [saveAsPath, setSaveAsPath] = useState<string>("");
   const [showSaveAs, setShowSaveAs] = useState<boolean>(false);
   const [showImageTool, setShowImageTool] = useState<boolean>(false);
+  const [showTableEditor, setShowTableEditor] = useState<boolean>(false);
   const [showThemeStudio, setShowThemeStudio] = useState<boolean>(false);
   const [droppedImages, setDroppedImages] = useState<string[]>([]);
   const [isDraggingFiles, setIsDraggingFiles] = useState<boolean>(false);
@@ -440,6 +442,21 @@ export function App() {
     [doc.path, refreshDir],
   );
 
+  const handleInsertTableFromEditor = useCallback(
+    (latexBlock: string, requiredPackages: string[]) => {
+      setShowTableEditor(false);
+      editorRef.current?.insertBlockAtCursor(latexBlock.trimEnd());
+      window.setTimeout(() => {
+        setDoc((prev) => {
+          const withPkgs = ensureLatexPackages(prev.content, requiredPackages);
+          return { ...prev, content: withPkgs };
+        });
+        setStatusMsg("Tableau LaTeX (booktabs) inséré — compilation de l'aperçu…");
+      }, 15);
+    },
+    [],
+  );
+
   const handleResizeFigureOnPdf = useCallback(
     (includeLine: number, newFraction: number) => {
       const updated = updateIncludegraphicsWidthAtLine(
@@ -586,6 +603,15 @@ export function App() {
           <button
             type="button"
             className="wq-btn"
+            onClick={() => setShowTableEditor(true)}
+            title="Créer un tableau booktabs / multirow ou coller depuis Excel / LibreOffice / CSV"
+          >
+            + Tableau
+          </button>
+
+          <button
+            type="button"
+            className="wq-btn"
             onClick={() => setShowThemeStudio(true)}
             title="Configurer les polices, marges, couleurs et profil Impression N&B (Studio de Thèmes)"
           >
@@ -725,6 +751,13 @@ export function App() {
           initialPaths={droppedImages}
           onInsertFigure={handleInsertFigureFromTool}
           onClose={() => setShowImageTool(false)}
+        />
+      )}
+
+      {showTableEditor && (
+        <TableEditorPanel
+          onInsertTable={handleInsertTableFromEditor}
+          onClose={() => setShowTableEditor(false)}
         />
       )}
 
