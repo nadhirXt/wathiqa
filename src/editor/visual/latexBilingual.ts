@@ -16,8 +16,11 @@ export interface DetectedBilingualStats {
   managedDigits: ArabicDigitsMode | null;
   usesThemeInput: boolean;
   hasCustomLangSetup: boolean;
+  hasManualBabelWithoutArabic: boolean;
 }
 
+const WATHIQA_LANG_PASS = "% [wathiqa-lang:pass]";
+const WATHIQA_LANG_PASS_LINE = "\\PassOptionsToPackage{bidi=basic, provide=*}{babel}";
 const WATHIQA_LANG_START = "% [wathiqa-lang:start]";
 const WATHIQA_LANG_END = "% [wathiqa-lang:end]";
 
@@ -124,6 +127,35 @@ function findUncommentedBeginDocument(normalized: string): number {
   return -1;
 }
 
+function detectHeadingsOrTitleScript(codeWithoutComments: string): {
+  hasArabicHeadingOrTitle: boolean;
+  hasLatinHeadingOrTitle: boolean;
+} {
+  let hasArabicHeadingOrTitle = false;
+  let hasLatinHeadingOrTitle = false;
+
+  const titleMatch = /\\title(?:\[[^\]]*\])?\{([^}]*)\}/.exec(
+    codeWithoutComments,
+  );
+  if (titleMatch?.[1]?.trim()) {
+    const dir = detectTextScriptDirection(titleMatch[1]);
+    if (dir === "rtl") hasArabicHeadingOrTitle = true;
+    else hasLatinHeadingOrTitle = true;
+  }
+
+  const firstHeadingMatch =
+    /\\(?:part|chapter|section)\*?(?:\[[^\]]*\])?\{([^}]*)\}/.exec(
+      codeWithoutComments,
+    );
+  if (firstHeadingMatch?.[1]?.trim()) {
+    const dir = detectTextScriptDirection(firstHeadingMatch[1]);
+    if (dir === "rtl") hasArabicHeadingOrTitle = true;
+    else hasLatinHeadingOrTitle = true;
+  }
+
+  return { hasArabicHeadingOrTitle, hasLatinHeadingOrTitle };
+}
+
 /**
  * Analyse la proportion FR/EN/AR dans le document et l'état du préambule bilingue.
  */
@@ -181,12 +213,30 @@ export function analyzeDocumentLanguages(source: string): DetectedBilingualStats
   const usesThemeInput = /\\input\s*\{\s*(?:\.\/)?wathiqa-theme\.tex\s*\}/.test(
     preambleCode,
   );
-  const hasManualLangPkg =
-    /\\usepackage(?:\s*\[[^\]]*\])?\s*\{\s*(?:babel|polyglossia)\s*\}/.test(
+  const hasBabelPkg = /\\usepackage(?:\s*\[[^\]]*\])?\s*\{\s*babel\s*\}/.test(
+    preambleCode,
+  );
+  const hasPolyglossiaOrLegacyArabicPkg =
+    /\\usepackage(?:\s*\[[^\]]*\])?\s*\{[^}]*\b(?:polyglossia|arabluatex|arabxetex|arabi)\b[^}]*\}/.test(
+      preambleCode,
+    ) || /\\set(?:main|other)language\b/.test(preambleCode);
+  const hasArabicInManualPreamble =
+    /\\usepackage\s*\[[^\]]*\barabic\b[^\]]*\]\s*\{\s*babel\s*\}/.test(
       preambleCode,
     ) ||
-    /\\babelprovide\b/.test(preambleCode) ||
-    /\\set(?:main|other)language\b/.test(preambleCode);
+    /\\babelprovide(?:\s*\[[^\]]*\])?\s*\{\s*arabic\s*\}/.test(preambleCode) ||
+    /\\babelfont\s*\[\s*arabic\s*\]/.test(preambleCode);
+
+  const hasManualLangPkg =
+    hasBabelPkg ||
+    hasPolyglossiaOrLegacyArabicPkg ||
+    /\\babelprovide\b/.test(preambleCode);
+
+  const hasManualBabelWithoutArabic =
+    !usesThemeInput &&
+    hasBabelPkg &&
+    !hasPolyglossiaOrLegacyArabicPkg &&
+    !hasArabicInManualPreamble;
 
   const prose = stripNonProseForLangCount(body);
   let arabicChars = 0;
@@ -215,10 +265,26 @@ export function analyzeDocumentLanguages(source: string): DetectedBilingualStats
     .split("\n")
     .map((l) => stripUnescapedComment(l))
     .join("\n");
+  const fullCodeWithoutComments = `${preambleCode}\n${bodyCode}`;
   const hasArabic = arabicChars > 0 || ARABIC_CHAR_RE.test(bodyCode);
 
-  const dominantLang: BilingualLanguageCode =
-    arabicChars > latinChars ? "arabic" : guessLatinLanguage(prose);
+  const { hasArabicHeadingOrTitle, hasLatinHeadingOrTitle } =
+    detectHeadingsOrTitleScript(fullCodeWithoutComments);
+
+  let dominantLang: BilingualLanguageCode;
+  if (arabicChars > 0 && latinChars === 0) {
+    dominantLang = "arabic";
+  } else if (hasArabicHeadingOrTitle && arabicChars > latinChars) {
+    dominantLang = "arabic";
+  } else if (
+    !hasLatinHeadingOrTitle &&
+    arabicChars >= 60 &&
+    arabicChars >= latinChars * 3
+  ) {
+    dominantLang = "arabic";
+  } else {
+    dominantLang = guessLatinLanguage(prose);
+  }
 
   let effectiveMainLang: BilingualLanguageCode = managedMainLang ?? dominantLang;
   if (!managedMainLang && hasManualLangPkg) {
@@ -249,6 +315,7 @@ export function analyzeDocumentLanguages(source: string): DetectedBilingualStats
     managedDigits,
     usesThemeInput,
     hasCustomLangSetup: usesThemeInput || hasManualLangPkg,
+    hasManualBabelWithoutArabic,
   };
 }
 
@@ -259,6 +326,9 @@ function buildManagedBilingualBlock(opts: {
   latinFont: string;
   digits: ArabicDigitsMode;
   defineLatinFont: boolean;
+  babelAlreadyLoaded: boolean;
+  fontspecAlreadyLoaded: boolean;
+  makeArabicMainWithExistingBabel: boolean;
 }): string {
   const safeAr = sanitizeTexFontName(opts.arabicFont, "Amiri");
   const safeLat = sanitizeTexFontName(opts.latinFont, "FreeSerif");
@@ -277,24 +347,37 @@ function buildManagedBilingualBlock(opts: {
     WATHIQA_LANG_START,
     "\\usepackage{iftex}",
     "\\ifTUTeX",
-    "  \\usepackage{fontspec}",
-    "  \\ifLuaTeX",
-    "    \\usepackage[bidi=basic]{babel}",
-    "  \\else",
-    "    \\usepackage[bidi=default]{babel}",
-    "  \\fi",
-    formatProvide(opts.mainLang, true),
   ];
 
-  for (const sec of opts.secondaryLangs) {
-    lines.push(formatProvide(sec, false));
+  if (!opts.fontspecAlreadyLoaded) {
+    lines.push("  \\usepackage{fontspec}");
+  }
+
+  if (opts.babelAlreadyLoaded) {
+    lines.push(formatProvide("arabic", opts.makeArabicMainWithExistingBabel));
+  } else {
+    lines.push(
+      "  \\ifLuaTeX",
+      "    \\usepackage[bidi=basic]{babel}",
+      "  \\else",
+      "    \\usepackage[bidi=default]{babel}",
+      "  \\fi",
+      formatProvide(opts.mainLang, true),
+    );
+    for (const sec of opts.secondaryLangs) {
+      lines.push(formatProvide(sec, false));
+    }
   }
 
   if (opts.defineLatinFont) {
     lines.push(`  \\babelfont{rm}{${safeLat}}`);
     lines.push("  \\babelfont{sf}{FreeSans}");
   }
-  if (opts.mainLang === "arabic" || opts.secondaryLangs.includes("arabic")) {
+  if (
+    opts.babelAlreadyLoaded ||
+    opts.mainLang === "arabic" ||
+    opts.secondaryLangs.includes("arabic")
+  ) {
     lines.push(`  \\babelfont[arabic]{rm}[Renderer=HarfBuzz]{${safeAr}}`);
     lines.push(`  \\babelfont[arabic]{sf}[Renderer=HarfBuzz]{${safeAr}}`);
   }
@@ -305,11 +388,93 @@ function buildManagedBilingualBlock(opts: {
   return lines.join("\n");
 }
 
+function injectPassOptionsAfterDocumentclass(preamble: string): string {
+  if (preamble.includes(WATHIQA_LANG_PASS)) {
+    return preamble;
+  }
+  const lines = preamble.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const code = stripUnescapedComment(lines[i]!);
+    if (/\\usepackage(?:\s*\[[^\]]*\])?\s*\{\s*babel\s*\}/.test(code)) {
+      if (/\bbidi\s*=/.test(code)) {
+        return preamble;
+      }
+      break;
+    }
+    if (/\\PassOptionsToPackage\s*\{[^}]*\bbidi\s*=[^}]*\}\s*\{\s*babel\s*\}/.test(code)) {
+      return preamble;
+    }
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const code = stripUnescapedComment(lines[i]!);
+    if (/\\documentclass(?:\s*\[[^\]]*\])?\s*\{[^}]+\}/.test(code)) {
+      lines.splice(i + 1, 0, WATHIQA_LANG_PASS, WATHIQA_LANG_PASS_LINE);
+      return lines.join("\n");
+    }
+  }
+  return `${WATHIQA_LANG_PASS}\n${WATHIQA_LANG_PASS_LINE}\n${preamble}`;
+}
+
+/**
+ * Retire proprement les directives gérées par Wathiqa (`% [wathiqa-lang:pass]` et
+ * `% [wathiqa-lang:start] ... % [wathiqa-lang:end]`) avant `\begin{document}`.
+ */
+export function stripManagedBilingualPreamble(source: string): string {
+  if (
+    !source.includes(WATHIQA_LANG_START) &&
+    !source.includes(WATHIQA_LANG_PASS)
+  ) {
+    return source;
+  }
+  const hasBom = source.startsWith("\uFEFF");
+  const nl = source.includes("\r\n") ? "\r\n" : "\n";
+  const withoutBom = hasBom ? source.slice(1) : source;
+  const normalized = withoutBom.replace(/\r\n/g, "\n");
+
+  const beginDocIdx = findUncommentedBeginDocument(normalized);
+  let preamble =
+    beginDocIdx !== -1 ? normalized.slice(0, beginDocIdx) : normalized;
+  const rest = beginDocIdx !== -1 ? normalized.slice(beginDocIdx) : "";
+
+  const startIdx = preamble.indexOf(WATHIQA_LANG_START);
+  const endIdx =
+    startIdx !== -1 ? preamble.indexOf(WATHIQA_LANG_END, startIdx) : -1;
+  if (startIdx !== -1 && endIdx > startIdx) {
+    const before = preamble.slice(0, startIdx).replace(/\n$/, "");
+    let after = preamble.slice(endIdx + WATHIQA_LANG_END.length);
+    if (after.startsWith("\n")) {
+      after = after.slice(1);
+    }
+    preamble = before ? `${before}\n${after}` : after;
+  }
+
+  if (preamble.includes(WATHIQA_LANG_PASS)) {
+    const lines = preamble.split("\n");
+    const filtered: string[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i]?.trim() === WATHIQA_LANG_PASS) {
+        if (lines[i + 1]?.trim() === WATHIQA_LANG_PASS_LINE) {
+          i++;
+        }
+        continue;
+      }
+      filtered.push(lines[i]!);
+    }
+    preamble = filtered.join("\n");
+  }
+
+  const rebuilt = `${preamble}${rest}`;
+  const formatted = nl === "\r\n" ? rebuilt.replace(/\n/g, "\r\n") : rebuilt;
+  return hasBom ? `\uFEFF${formatted}` : formatted;
+}
+
 /**
  * Injecte ou met à jour de manière idempotente le préambule bilingue géré
  * (`% [wathiqa-lang:start] ... % [wathiqa-lang:end]`) juste avant `\begin{document}`.
  * Ne touche jamais aux documents contrôlés par `wathiqa-theme.tex` ou par une
- * configuration manuelle `babel`/`polyglossia`.
+ * configuration manuelle `polyglossia`/arabe existante, tout en enrichissant
+ * sûrement un `.tex` français avec `\usepackage[french]{babel}`.
  */
 export function syncBilingualPreamble(
   source: string,
@@ -332,7 +497,12 @@ export function syncBilingualPreamble(
   }
 
   const stats = analyzeDocumentLanguages(normalized);
-  if (stats.usesThemeInput || (stats.hasCustomLangSetup && !stats.hasManagedBlock)) {
+  if (
+    stats.usesThemeInput ||
+    (stats.hasCustomLangSetup &&
+      !stats.hasManagedBlock &&
+      !stats.hasManualBabelWithoutArabic)
+  ) {
     return source;
   }
 
@@ -347,12 +517,22 @@ export function syncBilingualPreamble(
 
   const secondaryLangs: BilingualLanguageCode[] = [];
   if (mainLang === "arabic") {
-    secondaryLangs.push(stats.latinChars > 0 ? (stats.dominantLang === "english" ? "english" : "french") : "french");
+    secondaryLangs.push(
+      stats.latinChars > 0
+        ? stats.dominantLang === "english"
+          ? "english"
+          : "french"
+        : "french",
+    );
   } else if (needArabicSupport) {
     secondaryLangs.push("arabic");
   }
 
-  const preamble = normalized.slice(0, beginDocIdx);
+  let preamble = normalized.slice(0, beginDocIdx);
+  if (stats.hasManualBabelWithoutArabic && needArabicSupport) {
+    preamble = injectPassOptionsAfterDocumentclass(preamble);
+  }
+
   const startIdx = preamble.indexOf(WATHIQA_LANG_START);
   const endIdx =
     startIdx !== -1 ? preamble.indexOf(WATHIQA_LANG_END, startIdx) : -1;
@@ -361,9 +541,17 @@ export function syncBilingualPreamble(
     startIdx !== -1 && endIdx > startIdx
       ? preamble.slice(0, startIdx) + preamble.slice(endIdx + WATHIQA_LANG_END.length)
       : preamble;
+  const preambleOutsideCode = preambleOutside
+    .split("\n")
+    .map((l) => stripUnescapedComment(l))
+    .join("\n");
   const hasExplicitFontOutside = /\\(?:setmainfont|babelfont\{rm\})/.test(
-    preambleOutside.split("\n").map((l) => stripUnescapedComment(l)).join("\n"),
+    preambleOutsideCode,
   );
+  const fontspecAlreadyLoaded =
+    /\\usepackage(?:\s*\[[^\]]*\])?\s*\{\s*fontspec\s*\}/.test(
+      preambleOutsideCode,
+    );
 
   const block = buildManagedBilingualBlock({
     mainLang,
@@ -372,6 +560,10 @@ export function syncBilingualPreamble(
     latinFont: opts.latinFont || "FreeSerif",
     digits: opts.digits ?? stats.managedDigits ?? "western",
     defineLatinFont: !hasExplicitFontOutside,
+    babelAlreadyLoaded: stats.hasManualBabelWithoutArabic,
+    fontspecAlreadyLoaded,
+    makeArabicMainWithExistingBabel:
+      stats.hasManualBabelWithoutArabic && mainLang === "arabic",
   });
 
   let nextPreamble: string;

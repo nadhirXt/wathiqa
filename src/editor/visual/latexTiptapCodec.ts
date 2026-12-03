@@ -1354,11 +1354,11 @@ function classifyRawBlock(
 
   // 6. Paragraphe standard
   const inlineContent = parseInlineLatexToTiptap(raw);
-  const hasArabic = /[\u0600-\u06FF\u0750-\u077F]/.test(raw);
+  const isRtlParagraph = detectTextScriptDirection(raw) === "rtl";
   return attachPreserveAttrs(
     {
       type: "paragraph",
-      ...(hasArabic ? { attrs: { dir: "rtl" } } : {}),
+      ...(isRtlParagraph ? { attrs: { dir: "rtl" } } : {}),
       ...(inlineContent.length > 0 ? { content: inlineContent } : {}),
     },
     raw,

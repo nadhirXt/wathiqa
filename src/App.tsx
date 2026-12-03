@@ -141,6 +141,16 @@ export function App() {
   const cursorColRef = useRef<number>(1);
   const skipNextLiveDebounceRef = useRef<boolean>(true);
   const activeDocPathRef = useRef<string>("");
+  const lastCompiledSnapshotRef = useRef<{
+    content: string;
+    ephemeralThemeTex: string | null;
+    engineChoice: EngineChoice;
+  } | null>(null);
+  const inFlightSnapshotRef = useRef<{
+    content: string;
+    ephemeralThemeTex: string | null;
+    engineChoice: EngineChoice;
+  } | null>(null);
 
   const [docSessionId, setDocSessionId] = useState<number>(1);
   const [doc, setDoc] = useState<TexDocument>({
@@ -275,6 +285,19 @@ export function App() {
     bilingualStats.managedArabicFont ||
     availableArabicFonts[0] ||
     "Amiri";
+
+  const bilingualRuntimeRef = useRef({
+    bilingualMode,
+    arabicDigits,
+    activeArabicFont,
+    activeDocFont,
+  });
+  bilingualRuntimeRef.current = {
+    bilingualMode,
+    arabicDigits,
+    activeArabicFont,
+    activeDocFont,
+  };
 
   const visualThemeStyle = useMemo(() => {
     const baseVars = buildVisualThemeCssVars(activeThemeConfig);
@@ -442,11 +465,49 @@ export function App() {
       }
       const reqSeq = ++compileReqSeqRef.current;
       const targetPath = overrideDoc ? overrideDoc.path : doc.path;
-      const targetContent = overrideDoc ? overrideDoc.content : doc.content;
+      let targetContent = overrideDoc ? overrideDoc.content : doc.content;
       const effectiveEphemeralThemeTex =
         overrideDoc && "ephemeralThemeTex" in overrideDoc
           ? (overrideDoc.ephemeralThemeTex ?? null)
           : (ephemeralTheme?.themeTex ?? null);
+
+      if (!doc.isReadonlyCorpus) {
+        const preStats = analyzeDocumentLanguages(targetContent);
+        if (
+          preStats.hasArabic &&
+          !preStats.usesThemeInput &&
+          (!preStats.hasCustomLangSetup ||
+            preStats.hasManagedBlock ||
+            preStats.hasManualBabelWithoutArabic)
+        ) {
+          const rt = bilingualRuntimeRef.current;
+          const syncedBeforeCompile = syncBilingualPreamble(targetContent, {
+            mode: rt.bilingualMode,
+            arabicFont: rt.activeArabicFont,
+            latinFont: rt.activeDocFont,
+            digits: rt.arabicDigits,
+          });
+          if (syncedBeforeCompile !== targetContent) {
+            targetContent = syncedBeforeCompile;
+            if (!overrideDoc || overrideDoc.content === doc.content) {
+              skipNextLiveDebounceRef.current = true;
+              setDoc((prev) =>
+                prev.content === targetContent
+                  ? prev
+                  : { ...prev, content: targetContent },
+              );
+            }
+          }
+        }
+      }
+
+      const compileSnapshot = {
+        content: targetContent,
+        ephemeralThemeTex: effectiveEphemeralThemeTex,
+        engineChoice,
+      };
+      inFlightSnapshotRef.current = compileSnapshot;
+
       const effectiveEngine =
         engineChoice === "auto"
           ? previewDetectedEngine(targetContent)
@@ -478,6 +539,7 @@ export function App() {
 
         setLastCompile(res);
         if (res.status === "success") {
+          lastCompiledSnapshotRef.current = compileSnapshot;
           setStatusMsg(
             `${formatAccelerationLabel(res)} prêt en ${(res.durationMs / 1000).toFixed(2)} s (${res.engine})`,
           );
@@ -493,6 +555,7 @@ export function App() {
         }
       } finally {
         if (reqSeq === compileReqSeqRef.current) {
+          inFlightSnapshotRef.current = null;
           setIsCompiling(false);
         }
       }
@@ -540,6 +603,8 @@ export function App() {
       setDoc(loaded);
       setSavedContent(loaded.content);
       setDocSessionId((n) => n + 1);
+      lastCompiledSnapshotRef.current = null;
+      inFlightSnapshotRef.current = null;
       setLastCompile(null);
       setShowSaveAs(false);
       setStatusMsg(
@@ -881,19 +946,64 @@ export function App() {
 
   const handleAppliedTheme = useCallback(
     (payload: AppliedThemePayload) => {
-      const nextEph = payload.persistedToDisk ? null : payload.themeTex;
+      const contentStats = analyzeDocumentLanguages(payload.nextDocContent);
+      let finalConfig = payload.config;
+      let finalThemeTex = payload.themeTex;
+      let finalThemeJson = payload.themeJson;
+
+      if (
+        contentStats.hasArabic &&
+        (finalConfig.languages.autoScriptDetect !== true ||
+          (finalConfig.languages.main !== "arabic" &&
+            !finalConfig.languages.secondary.includes("arabic")))
+      ) {
+        finalConfig = {
+          ...finalConfig,
+          fonts: {
+            ...finalConfig.fonts,
+            arabic: finalConfig.fonts.arabic || activeArabicFont,
+          },
+          languages: {
+            ...finalConfig.languages,
+            secondary:
+              finalConfig.languages.main === "arabic"
+                ? finalConfig.languages.secondary
+                : Array.from(
+                    new Set([
+                      ...finalConfig.languages.secondary,
+                      "arabic" as const,
+                    ]),
+                  ),
+            autoScriptDetect: true,
+            arabicDigits,
+          },
+        };
+        const tr = transpileThemeToLatex(finalConfig);
+        finalThemeTex = tr.texWithHeader;
+        finalThemeJson = serializeThemeConfig(finalConfig);
+        if (payload.persistedToDisk && doc.path && !doc.isReadonlyCorpus && isTauriRuntime()) {
+          void saveProjectTheme({
+            projectTexPath: doc.path,
+            themeJson: finalThemeJson,
+            themeTex: finalThemeTex,
+            forceOverwrite: false,
+          }).catch(() => {});
+        }
+      }
+
+      const nextEph = payload.persistedToDisk ? null : finalThemeTex;
       const prevEph = ephemeralTheme?.themeTex ?? null;
       if (payload.nextDocContent !== doc.content || nextEph !== prevEph) {
         skipNextLiveDebounceRef.current = true;
       }
-      setActiveThemeConfig(payload.config);
+      setActiveThemeConfig(finalConfig);
       if (payload.persistedToDisk) {
         setEphemeralTheme(null);
       } else {
         setEphemeralTheme({
-          config: payload.config,
-          themeJson: payload.themeJson,
-          themeTex: payload.themeTex,
+          config: finalConfig,
+          themeJson: finalThemeJson,
+          themeTex: finalThemeTex,
         });
       }
       setDoc((prev) => ({
@@ -918,7 +1028,16 @@ export function App() {
         ephemeralThemeTex: nextEph,
       });
     },
-    [doc.content, doc.path, ephemeralTheme?.themeTex, refreshDir, runCompilation],
+    [
+      activeArabicFont,
+      arabicDigits,
+      doc.content,
+      doc.isReadonlyCorpus,
+      doc.path,
+      ephemeralTheme?.themeTex,
+      refreshDir,
+      runCompilation,
+    ],
   );
 
   const handleChangeDocumentFont = useCallback(
@@ -942,10 +1061,32 @@ export function App() {
               : "academic",
         );
 
+      const contentHasArabic = analyzeDocumentLanguages(doc.content).hasArabic;
+      const nextSecondary =
+        contentHasArabic && baseConfig.languages.main !== "arabic"
+          ? Array.from(new Set([...baseConfig.languages.secondary, "arabic" as const]))
+          : baseConfig.languages.secondary;
+
       const nextConfig: WathiqaThemeConfig = {
         ...baseConfig,
         documentKind: docKind,
-        fonts: { ...baseConfig.fonts, main: cleanFont },
+        fonts: {
+          ...baseConfig.fonts,
+          main: cleanFont,
+          ...(contentHasArabic
+            ? { arabic: baseConfig.fonts.arabic || activeArabicFont }
+            : {}),
+        },
+        ...(contentHasArabic
+          ? {
+              languages: {
+                ...baseConfig.languages,
+                secondary: nextSecondary,
+                autoScriptDetect: true,
+                arabicDigits,
+              },
+            }
+          : {}),
       };
 
       const transpiled = transpileThemeToLatex(nextConfig);
@@ -995,7 +1136,9 @@ export function App() {
       });
     },
     [
+      activeArabicFont,
       activeThemeConfig,
+      arabicDigits,
       doc.content,
       doc.isReadonlyCorpus,
       doc.path,
@@ -1152,7 +1295,9 @@ export function App() {
     }
     if (
       !bilingualStats.usesThemeInput &&
-      (!bilingualStats.hasCustomLangSetup || bilingualStats.hasManagedBlock) &&
+      (!bilingualStats.hasCustomLangSetup ||
+        bilingualStats.hasManagedBlock ||
+        bilingualStats.hasManualBabelWithoutArabic) &&
       (bilingualStats.hasArabic ||
         bilingualStats.hasManagedBlock ||
         bilingualMode === "arabic")
@@ -1447,15 +1592,40 @@ export function App() {
     (nextView: WorkspaceViewMode) => {
       setWorkspaceView(nextView);
       if (
-        nextView === "pdf-full" &&
-        !lastCompile &&
-        !isCompiling &&
+        (nextView === "pdf-full" || nextView === "code-split") &&
         isTauriRuntime()
       ) {
-        void runCompilation("full");
+        const curEph = ephemeralTheme?.themeTex ?? null;
+        const matchesSnapshot = (
+          snap: {
+            content: string;
+            ephemeralThemeTex: string | null;
+            engineChoice: EngineChoice;
+          } | null,
+        ) =>
+          Boolean(
+            snap &&
+              snap.content === doc.content &&
+              snap.ephemeralThemeTex === curEph &&
+              snap.engineChoice === engineChoice,
+          );
+        const alreadyUpToDate =
+          matchesSnapshot(lastCompiledSnapshotRef.current) ||
+          matchesSnapshot(inFlightSnapshotRef.current);
+
+        if (!alreadyUpToDate && (!isCompiling || !matchesSnapshot(inFlightSnapshotRef.current))) {
+          void runCompilation(lastCompile ? "live" : "full");
+        }
       }
     },
-    [isCompiling, lastCompile, runCompilation],
+    [
+      doc.content,
+      engineChoice,
+      ephemeralTheme?.themeTex,
+      isCompiling,
+      lastCompile,
+      runCompilation,
+    ],
   );
 
   const handleInstallMissingPackage = useCallback(
@@ -1536,6 +1706,8 @@ export function App() {
       isReadonlyCorpus: false,
     });
     setSavedContent("");
+    lastCompiledSnapshotRef.current = null;
+    inFlightSnapshotRef.current = null;
     setLastCompile(null);
     setDocSessionId((n) => n + 1);
     setStatusMsg("Nouveau document prêt.");

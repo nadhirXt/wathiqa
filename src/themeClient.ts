@@ -11,6 +11,7 @@ import {
   type ThemeProtectionReport,
   type WathiqaThemeConfig,
 } from "../packages/transpilers/index.ts";
+import { stripManagedBilingualPreamble } from "./editor/visual/latexBilingual.ts";
 import { isTauriRuntime } from "./fsClient.ts";
 
 export interface SystemFontsCatalog {
@@ -336,10 +337,11 @@ export function prepareDocumentForTheme(
   if (!opts.injectInput) {
     return texSource;
   }
+  const withoutManagedBidi = stripManagedBilingualPreamble(texSource);
   const withoutClash =
     opts.documentKind === "beamer"
-      ? texSource
-      : disableConflictingGeometryInPreamble(texSource);
+      ? withoutManagedBidi
+      : disableConflictingGeometryInPreamble(withoutManagedBidi);
   return ensureThemeInputInDocument(withoutClash);
 }
 

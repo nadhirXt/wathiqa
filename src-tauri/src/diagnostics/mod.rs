@@ -328,6 +328,38 @@ pub fn parse_latex_log(raw_log: &str, tex_source: &str) -> Vec<LatexDiagnostic> 
                     fix: None,
                 });
             }
+        } else if cur.starts_with("Missing character: There is no ") {
+            let duplicate = diagnostics
+                .iter()
+                .any(|d| d.code == "MISSING_GLYPH_IN_FONT");
+            if !duplicate {
+                let is_non_ascii_glyph = !cur.is_ascii();
+                let fix = (!src_lines.is_empty() && !src_lines[0].contains("lualatex")).then(|| {
+                    QuickFix::SetMagicEngine {
+                        label_fr: "Basculer vers LuaLaTeX (% !TEX program = lualatex)".to_string(),
+                        label_en: "Switch to LuaLaTeX (% !TEX program = lualatex)".to_string(),
+                        label_ar: "التبديل إلى محرك LuaLaTeX (% !TEX program = lualatex)".to_string(),
+                        engine: "lualatex".to_string(),
+                    }
+                });
+                diagnostics.push(LatexDiagnostic {
+                    code: "MISSING_GLYPH_IN_FONT".to_string(),
+                    severity: DiagnosticSeverity::Warning,
+                    line: find_nearby_line_number(&lines, i),
+                    raw_message: cur.clone(),
+                    title_fr: "Caractère absent de la police PDF active (Missing character)".to_string(),
+                    explanation_fr: if is_non_ascii_glyph {
+                        "Un ou plusieurs caractères (ex. texte arabe ou symbole Unicode) manquent dans la police actuelle et n'apparaîtront pas dans le PDF. Utilisez LuaLaTeX avec une police arabe (Amiri).".to_string()
+                    } else {
+                        "Un glyphe demandé est absent de la police PDF active et a été omis à l'affichage. Vérifiez la police configurée.".to_string()
+                    },
+                    title_en: "Character missing from active PDF font".to_string(),
+                    explanation_en: "One or more characters (often Arabic script or Unicode symbols) are missing from the current PDF font and will be omitted. Switch to LuaLaTeX and select an Arabic font such as Amiri.".to_string(),
+                    title_ar: "حرف مفقود في خط ملف PDF الحالي".to_string(),
+                    explanation_ar: "يوجد حرف أو أكثر (غالباً نص عربي أو رمز يونيكود) غير متوفر في الخط الحالي ولن يظهر في ملف PDF. استخدم محرك LuaLaTeX واختر خطاً عربياً مثل Amiri.".to_string(),
+                    fix,
+                });
+            }
         }
 
         i += 1;
@@ -1377,5 +1409,22 @@ mod tests {
         assert!(diags[0].title_en.contains("-shell-escape"));
         assert!(has_arabic_letters(&diags[0].title_ar));
         assert!(has_arabic_letters(&diags[0].explanation_ar));
+    }
+
+    #[test]
+    fn detects_missing_character_glyph_warning() {
+        let log_sample = "\
+Missing character: There is no س (U+0633) in font [lmroman12-regular]:mapping=tex-text!
+Missing character: There is no ش (U+0634) in font [lmroman12-regular]:mapping=tex-text!
+";
+        let diags = parse_latex_log(log_sample, "\\documentclass{article}\n\\begin{document}\nسش\n\\end{document}\n");
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].code, "MISSING_GLYPH_IN_FONT");
+        assert_eq!(diags[0].severity, DiagnosticSeverity::Warning);
+        assert!(diags[0].title_fr.contains("Caractère absent"));
+        assert!(diags[0].title_en.contains("missing"));
+        assert!(has_arabic_letters(&diags[0].title_ar));
+        assert!(has_arabic_letters(&diags[0].explanation_ar));
+        assert!(diags[0].fix.is_some());
     }
 }

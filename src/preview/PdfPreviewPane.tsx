@@ -308,6 +308,8 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
     const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
     const [pages, setPages] = useState<PageMetric[]>([]);
     const [scale, setScale] = useState<number>(1.0);
+    const scaleRef = useRef<number>(1.0);
+    scaleRef.current = scale;
     const [fitWidthMode, setFitWidthMode] = useState<boolean>(true);
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [highlightRect, setHighlightRect] = useState<PdfSyncRect | null>(null);
@@ -445,8 +447,8 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
             pendingScrollRestoreRef.current = {
               kind: "reload",
               snapshot: snap,
-              prevScale: scale,
-              nextScale: scale,
+              prevScale: scaleRef.current,
+              nextScale: scaleRef.current,
             };
           }
 
@@ -490,7 +492,6 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
       compileResult?.pdfPath,
       compileResult?.status,
       fitWidthMode,
-      scale,
       takeScrollSnapshot,
     ]);
 

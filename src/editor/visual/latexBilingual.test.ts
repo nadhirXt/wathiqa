@@ -11,8 +11,10 @@ import {
 import {
   analyzeDocumentLanguages,
   detectTextScriptDirection,
+  stripManagedBilingualPreamble,
   syncBilingualPreamble,
 } from "./latexBilingual.ts";
+import { prepareDocumentForTheme } from "../../themeClient.ts";
 import {
   latexToTiptapDoc,
   tiptapDocToLatex,
@@ -51,6 +53,26 @@ Voici une longue introduction en français pour tester la langue dominante avec 
     const statsAr = analyzeDocumentLanguages(arMain);
     assert.equal(statsAr.hasArabic, true);
     assert.equal(statsAr.dominantLang, "arabic");
+
+    const frIntroPlusLongArabic = `\\documentclass{article}
+\\title{Nouveau document Wathiqa}
+\\begin{document}
+\\section{Introduction}
+Écrivez votre contenu ici. سشيشسيسشييسشييسشيسشيسشيسشيسشيسشيسشسشيسشيسشيسشيسشي سشيشسيسشييسشي
+\\end{document}
+`;
+    const statsFrIntro = analyzeDocumentLanguages(frIntroPlusLongArabic);
+    assert.equal(statsFrIntro.hasArabic, true);
+    assert.equal(statsFrIntro.dominantLang, "french");
+
+    const arTitled = `\\documentclass{article}
+\\title{تقرير علمي}
+\\begin{document}
+\\section{مقدمة}
+هذا نص عربي رئيسي مع كلمة France.
+\\end{document}
+`;
+    assert.equal(analyzeDocumentLanguages(arTitled).dominantLang, "arabic");
 
     const commentedOnly = `\\documentclass{article}
 % تعليق باللغة العربية فقط
@@ -124,16 +146,55 @@ Texte français sans arabe actif.
       true,
     );
 
-    const manualDoc = `\\documentclass{article}
-\\usepackage[french]{babel}
+    const manualPolyglossia = `\\documentclass{article}
+\\usepackage{polyglossia}
+\\setmainlanguage{french}
+\\setotherlanguage{arabic}
 \\begin{document}
 مرحبا
 \\end{document}
 `;
     assert.equal(
-      syncBilingualPreamble(manualDoc, { mode: "auto", arabicFont: "Amiri" }),
-      manualDoc,
+      syncBilingualPreamble(manualPolyglossia, { mode: "auto", arabicFont: "Amiri" }),
+      manualPolyglossia,
     );
+
+    const existingFrenchBabel = `\\documentclass[12pt]{article}
+\\usepackage[T1]{fontenc}
+\\usepackage[utf8]{inputenc}
+\\usepackage[french]{babel}
+\\begin{document}
+Bonjour مرحبا
+\\end{document}
+`;
+    const enriched1 = syncBilingualPreamble(existingFrenchBabel, {
+      mode: "auto",
+      arabicFont: "Amiri",
+    });
+    assert.equal(
+      enriched1.includes("\\PassOptionsToPackage{bidi=basic, provide=*}{babel}"),
+      true,
+    );
+    assert.equal(
+      enriched1.includes("\\babelprovide[import, onchar=ids fonts]{arabic}"),
+      true,
+    );
+    assert.equal(
+      (enriched1.match(/\\usepackage[^\n]*\{babel\}/g) ?? []).length,
+      1,
+    );
+    assert.equal(
+      syncBilingualPreamble(enriched1, { mode: "auto", arabicFont: "Amiri" }),
+      enriched1,
+    );
+
+    const themedPrepared = prepareDocumentForTheme(synced1, {
+      injectInput: true,
+      documentKind: "article",
+    });
+    assert.equal(themedPrepared.includes("[wathiqa-lang:start]"), false);
+    assert.equal(themedPrepared.includes("\\input{wathiqa-theme.tex}"), true);
+    assert.equal(stripManagedBilingualPreamble(enriched1).includes("[wathiqa-lang:pass]"), false);
 
     const themedDoc = `\\documentclass{article}
 \\input{wathiqa-theme.tex}
@@ -314,6 +375,68 @@ Introduction française sans arabe pour le moment.
       );
       const pdfBytes = fs.readFileSync(path.join(tmpDir, "bilingual_test.pdf"));
       assert.equal(pdfBytes.subarray(0, 5).toString("ascii"), "%PDF-");
+      const logContent = fs.readFileSync(path.join(tmpDir, "bilingual_test.log"), "utf8");
+      assert.equal(logContent.includes("Missing character:"), false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("laisse un paragraphe mixte FR+AR en LTR dans TipTap et compile un .tex [french]{babel} existant avec arabe via LuaLaTeX", (t) => {
+    const mixedSrc = `\\documentclass{article}
+\\begin{document}
+Écrivez votre contenu ici. مرحبا بكم
+\\end{document}
+`;
+    const parsedMixed = latexToTiptapDoc(mixedSrc);
+    const pNode = parsedMixed.doc.content?.[0];
+    assert.equal(pNode?.type, "paragraph");
+    assert.notEqual(pNode?.attrs?.dir, "rtl");
+
+    const hasLua = spawnSync("lualatex", ["--version"], { encoding: "utf8" });
+    if (hasLua.status !== 0) {
+      t.skip("lualatex indisponible sur cette machine");
+      return;
+    }
+
+    const legacyFrBabel = `\\documentclass[12pt,a4paper]{article}
+\\usepackage[T1]{fontenc}
+\\usepackage[utf8]{inputenc}
+\\usepackage[french]{babel}
+\\begin{document}
+\\section{Introduction}
+Voici une phrase française avec مرحبا au milieu.
+\\end{document}
+`;
+    const enriched = syncBilingualPreamble(legacyFrBabel, {
+      mode: "auto",
+      arabicFont: "Amiri",
+      latinFont: "FreeSerif",
+      digits: "western",
+    });
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wathiqa-legacy-fr-"));
+    try {
+      const texPath = path.join(tmpDir, "legacy_fr.tex");
+      fs.writeFileSync(texPath, enriched, "utf8");
+      const res = spawnSync(
+        "lualatex",
+        ["-interaction=nonstopmode", "-halt-on-error", "legacy_fr.tex"],
+        { cwd: tmpDir, encoding: "utf8", timeout: 60_000 },
+      );
+      assert.equal(
+        res.status,
+        0,
+        `lualatex sur legacy_fr.tex a échoué:\n${res.stdout}\n${res.stderr}`,
+      );
+      const pdfPath = path.join(tmpDir, "legacy_fr.pdf");
+      assert.equal(fs.readFileSync(pdfPath).subarray(0, 5).toString("ascii"), "%PDF-");
+      const logTxt = fs.readFileSync(path.join(tmpDir, "legacy_fr.log"), "utf8");
+      assert.equal(logTxt.includes("Missing character:"), false);
+      const pdftxt = spawnSync("pdftotext", [pdfPath, "-"], { encoding: "utf8" });
+      if (pdftxt.status === 0) {
+        assert.equal(/[\u0600-\u06FF]/.test(pdftxt.stdout), true);
+      }
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
