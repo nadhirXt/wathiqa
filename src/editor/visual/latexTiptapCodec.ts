@@ -5,6 +5,11 @@ import {
   type TableColumnAlign,
   type TableStyleMode,
 } from "../../../packages/transpilers/index.ts";
+import {
+  analyzeDocumentLanguages,
+  detectTextScriptDirection,
+  type BilingualLanguageCode,
+} from "./latexBilingual.ts";
 
 export interface TiptapMarkJson {
   type: string;
@@ -33,6 +38,8 @@ export interface LatexDocumentEnvelope {
     date: string;
   };
   preambleLineCount: number;
+  detectedMainLang: BilingualLanguageCode;
+  supportsBabelBidi: boolean;
 }
 
 export interface ParsedLatexTiptapDoc {
@@ -45,6 +52,8 @@ const META_ATTR_KEYS = new Set([
   "leadingSep",
   "origFingerprint",
   "sourceLine",
+  "dirMode",
+  "blockLang",
 ]);
 
 function normalizeFingerprintValue(val: unknown): unknown {
@@ -1219,6 +1228,47 @@ function classifyRawBlock(
         return attachPreserveAttrs(tblNode, raw, leadingSep, sourceLine);
       }
     }
+    if (envName === "otherlanguage") {
+      const olMatch = /^\\begin\{otherlanguage\}\s*\{(arabic|french|english)\}([\s\S]*)\\end\{otherlanguage\}$/.exec(
+        raw,
+      );
+      if (olMatch) {
+        const blockLang = olMatch[1] as BilingualLanguageCode;
+        const trimmedInner = (olMatch[2] ?? "").trim();
+        if (trimmedInner) {
+          const innerParsed = splitBodyIntoBlocks(
+            trimmedInner,
+            sourceLine,
+            supportsChapters,
+          );
+          if (innerParsed.blocks.length === 1) {
+            const single = innerParsed.blocks[0]!;
+            if (
+              single.type === "paragraph" ||
+              single.type === "heading" ||
+              single.type === "bulletList" ||
+              single.type === "orderedList" ||
+              single.type === "blockquote"
+            ) {
+              const forcedDir = blockLang === "arabic" ? "rtl" : "ltr";
+              return attachPreserveAttrs(
+                {
+                  ...single,
+                  attrs: {
+                    ...(single.attrs ?? {}),
+                    dir: forcedDir,
+                    blockLang,
+                  },
+                },
+                raw,
+                leadingSep,
+                sourceLine,
+              );
+            }
+          }
+        }
+      }
+    }
 
     return attachPreserveAttrs(
       {
@@ -1572,6 +1622,22 @@ export function latexToTiptapDoc(source: string): ParsedLatexTiptapDoc {
     supportsChapters,
   );
   const wasEmptyBody = blocks.length === 0;
+  const langStats = analyzeDocumentLanguages(normalized);
+  const preambleCode = preamblePrefix
+    .split("\n")
+    .map((line) => line.replace(/(^|[^\\])%.*$/, "$1"))
+    .join("\n");
+  const hasManualPolyglossia =
+    hasDocumentEnv &&
+    !langStats.hasManagedBlock &&
+    !langStats.usesThemeInput &&
+    /\\usepackage(?:\s*\[[^\]]*\])?\s*\{\s*polyglossia\s*\}/.test(preambleCode);
+  const supportsBabelBidi = hasDocumentEnv
+    ? !hasManualPolyglossia
+    : langStats.hasArabic &&
+      /\\(?:begin\{otherlanguage\}|usepackage(?:\s*\[[^\]]*\])?\s*\{babel\})/.test(
+        normalized,
+      );
 
   return {
     doc: {
@@ -1588,6 +1654,8 @@ export function latexToTiptapDoc(source: string): ParsedLatexTiptapDoc {
       wasEmptyBody,
       titlePreview: extractPreambleTitleMeta(preamblePrefix),
       preambleLineCount,
+      detectedMainLang: langStats.effectiveMainLang,
+      supportsBabelBidi,
     },
   };
 }
@@ -1841,6 +1909,45 @@ function serializeChangedBlock(node: TiptapJsonNode): string {
   }
 }
 
+const WRAPPABLE_TEXT_BLOCK_TYPES = new Set([
+  "paragraph",
+  "heading",
+  "bulletList",
+  "orderedList",
+  "blockquote",
+]);
+
+function serializeChangedBlockWithBidi(
+  node: TiptapJsonNode,
+  mainLang: BilingualLanguageCode,
+  wrapOpposite: boolean,
+): string {
+  const base = serializeChangedBlock(node);
+  if (!wrapOpposite || !WRAPPABLE_TEXT_BLOCK_TYPES.has(node.type) || !base.trim()) {
+    return base;
+  }
+  const plainText = extractPlainTextFromNodes(node.content);
+  const explicitDir =
+    node.attrs?.dir === "rtl" || node.attrs?.dir === "ltr"
+      ? (node.attrs.dir as "ltr" | "rtl")
+      : null;
+  const blockDir = explicitDir ?? detectTextScriptDirection(plainText);
+  const mainDir = mainLang === "arabic" ? "rtl" : "ltr";
+  if (blockDir === mainDir) {
+    return base;
+  }
+  const rawBlockLang = node.attrs?.blockLang;
+  const targetLang: BilingualLanguageCode =
+    blockDir === "rtl"
+      ? "arabic"
+      : rawBlockLang === "french" || rawBlockLang === "english"
+        ? rawBlockLang
+        : mainLang === "arabic"
+          ? "french"
+          : mainLang;
+  return `\\begin{otherlanguage}{${targetLang}}\n${base}\n\\end{otherlanguage}`;
+}
+
 /**
  * Reconstruit le document `.tex` complet depuis le JSON TipTap + son enveloppe.
  * Tout bloc dont l'empreinte structurelle correspond à `origFingerprint` est réémis
@@ -1849,8 +1956,15 @@ function serializeChangedBlock(node: TiptapJsonNode): string {
 export function tiptapDocToLatex(
   doc: TiptapJsonNode,
   envelope: LatexDocumentEnvelope,
+  options?: {
+    mainDocumentLang?: BilingualLanguageCode;
+    wrapOppositeDirBlocks?: boolean;
+  },
 ): string {
   const blocks = doc.content ?? [];
+  const mainLang = options?.mainDocumentLang ?? envelope.detectedMainLang;
+  const wrapOpposite =
+    options?.wrapOppositeDirBlocks ?? envelope.supportsBabelBidi;
   let assembledBody = "";
 
   const isSingleEmptyPlaceholder =
@@ -1892,7 +2006,11 @@ export function tiptapDocToLatex(
         const sep = storedSep ?? (i === 0 ? (envelope.hasDocumentEnv ? "\n" : "") : "\n\n");
         assembledBody += sep + origRaw;
       } else {
-        const serialized = serializeChangedBlock(node);
+        const serialized = serializeChangedBlockWithBidi(
+          node,
+          mainLang,
+          wrapOpposite,
+        );
         let sep = storedSep ?? (i === 0 ? (envelope.hasDocumentEnv ? "\n" : "") : "\n\n");
         if (i > 0 && (!sep || !sep.includes("\n"))) {
           sep = "\n\n";

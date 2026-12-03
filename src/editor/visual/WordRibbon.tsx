@@ -4,6 +4,12 @@ import { UI_TRANSLATIONS, type UiLang } from "../../i18n/translations.ts";
 import type { BibEntrySummary } from "../../texEnvClient.ts";
 import type { BibItemDefinition, LabelDefinition } from "../intellisense/documentContext.ts";
 import type {
+  ArabicDigitsMode,
+  BilingualDocMode,
+  BilingualLanguageCode,
+} from "./latexBilingual.ts";
+import { detectTextScriptDirection } from "./latexBilingual.ts";
+import type {
   DocumentClassInfo,
   LatexFontSizeOption,
   LatexPaperSizeOption,
@@ -28,12 +34,22 @@ export interface WordRibbonProps {
   chapterCount: number;
   availableFonts: readonly string[];
   activeDocFont: string;
+  availableArabicFonts: readonly string[];
+  activeArabicFont: string;
+  bilingualMode: BilingualDocMode;
+  effectiveMainLang: BilingualLanguageCode;
+  arabicDigits: ArabicDigitsMode;
   activeMarginsCm?: number;
   activeLineSpacing?: "single" | "onehalf" | "double";
   labels: readonly LabelDefinition[];
   bibEntries: readonly BibEntrySummary[];
   bibitems: readonly BibItemDefinition[];
   onChangeDocumentFont: (fontName: string) => void;
+  onChangeArabicFont: (fontName: string) => void;
+  onChangeBilingualSettings: (patch: {
+    mode?: BilingualDocMode;
+    digits?: ArabicDigitsMode;
+  }) => void;
   onChangeDocumentLayout: (patch: DocumentLayoutUpdate) => void;
   onEnsurePackages?: (packages: readonly string[]) => void;
   onOpenImageTool: () => void;
@@ -103,12 +119,19 @@ export function WordRibbon({
   chapterCount,
   availableFonts,
   activeDocFont,
+  availableArabicFonts,
+  activeArabicFont,
+  bilingualMode,
+  effectiveMainLang,
+  arabicDigits,
   activeMarginsCm = 2.5,
   activeLineSpacing = "onehalf",
   labels,
   bibEntries,
   bibitems,
   onChangeDocumentFont,
+  onChangeArabicFont,
+  onChangeBilingualSettings,
   onChangeDocumentLayout,
   onEnsurePackages,
   onOpenImageTool,
@@ -174,15 +197,38 @@ export function WordRibbon({
       .run();
   };
 
-  const applyBlockDir = (dir: "ltr" | "rtl") => {
+  const applyBlockDirMode = (nextMode: "auto" | "ltr" | "rtl") => {
     if (!editor) return;
     const typeName = editor.isActive("heading")
       ? "heading"
       : editor.isActive("blockquote")
         ? "blockquote"
         : "paragraph";
-    editor.chain().focus().updateAttributes(typeName, { dir }).run();
+    if (nextMode === "auto") {
+      const { $from } = editor.state.selection;
+      const text = $from.parent.textContent.trim();
+      const detected = text.length > 0 ? detectTextScriptDirection(text) : null;
+      editor
+        .chain()
+        .focus()
+        .updateAttributes(typeName, { dirMode: "auto", dir: detected })
+        .run();
+    } else {
+      editor
+        .chain()
+        .focus()
+        .updateAttributes(typeName, { dirMode: "manual", dir: nextMode })
+        .run();
+    }
   };
+
+  const activeDirAttrs = editor?.isActive("heading")
+    ? editor.getAttributes("heading")
+    : editor?.isActive("blockquote")
+      ? editor.getAttributes("blockquote")
+      : editor?.getAttributes("paragraph");
+  const isManualDir = activeDirAttrs?.dirMode === "manual";
+  const currentBlockDir = (activeDirAttrs?.dir as "ltr" | "rtl" | null) ?? null;
 
   const handleClassSelect = (nextClass: string) => {
     if (nextClass === "article" && chapterCount > 0) {
@@ -306,6 +352,20 @@ export function WordRibbon({
               {availableFonts.map((f) => (
                 <option key={f} value={f}>
                   {f}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="wq-ribbon-select wq-ribbon-ar-font"
+              aria-label={t.ribbonArabicFontLabel}
+              title={t.ribbonArabicFontLabel}
+              value={activeArabicFont}
+              onChange={(e) => onChangeArabicFont(e.target.value)}
+            >
+              {availableArabicFonts.map((f) => (
+                <option key={f} value={f}>
+                  ع · {f}
                 </option>
               ))}
             </select>
@@ -501,16 +561,24 @@ export function WordRibbon({
             </button>
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive({ dir: "ltr" }) ? "active" : ""}`}
-              onClick={() => applyBlockDir("ltr")}
+              className={`wq-ribbon-btn ${!isManualDir ? "active" : ""}`}
+              onClick={() => applyBlockDirMode("auto")}
+              title={t.ribbonDirAuto}
+            >
+              Auto{currentBlockDir ? ` (${currentBlockDir.toUpperCase()})` : ""}
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${isManualDir && currentBlockDir === "ltr" ? "active" : ""}`}
+              onClick={() => applyBlockDirMode("ltr")}
               title={t.ribbonDirLtr}
             >
               LTR
             </button>
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive({ dir: "rtl" }) ? "active" : ""}`}
-              onClick={() => applyBlockDir("rtl")}
+              className={`wq-ribbon-btn ${isManualDir && currentBlockDir === "rtl" ? "active" : ""}`}
+              onClick={() => applyBlockDirMode("rtl")}
               title={t.ribbonDirRtl}
             >
               RTL
@@ -748,6 +816,42 @@ export function WordRibbon({
                 <option value="single">1.0</option>
                 <option value="onehalf">1.5</option>
                 <option value="double">2.0</option>
+              </select>
+            </label>
+
+            <label className="wq-ribbon-labeled">
+              <span>{t.ribbonLayoutLangLabel}</span>
+              <select
+                className="wq-ribbon-select"
+                value={bilingualMode}
+                onChange={(e) =>
+                  onChangeBilingualSettings({
+                    mode: e.target.value as BilingualDocMode,
+                  })
+                }
+              >
+                <option value="auto">
+                  {t.ribbonLangAuto} ({effectiveMainLang === "arabic" ? "AR" : effectiveMainLang === "english" ? "EN" : "FR"})
+                </option>
+                <option value="french">Français (FR)</option>
+                <option value="arabic">العربية (AR)</option>
+                <option value="english">English (EN)</option>
+              </select>
+            </label>
+
+            <label className="wq-ribbon-labeled">
+              <span>{t.ribbonLayoutDigitsLabel}</span>
+              <select
+                className="wq-ribbon-select"
+                value={arabicDigits}
+                onChange={(e) =>
+                  onChangeBilingualSettings({
+                    digits: e.target.value as ArabicDigitsMode,
+                  })
+                }
+              >
+                <option value="western">{t.ribbonDigitsWestern}</option>
+                <option value="eastern">{t.ribbonDigitsEastern}</option>
               </select>
             </label>
 

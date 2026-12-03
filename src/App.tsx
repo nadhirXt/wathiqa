@@ -49,6 +49,12 @@ import {
 } from "./editor/visual/latexDocumentActions.ts";
 import type { DocumentLayoutUpdate } from "./editor/visual/WordRibbon.tsx";
 import {
+  analyzeDocumentLanguages,
+  type ArabicDigitsMode,
+  type BilingualDocMode,
+  syncBilingualPreamble,
+} from "./editor/visual/latexBilingual.ts";
+import {
   WordVisualEditor,
   type WordVisualEditorHandle,
 } from "./editor/visual/WordVisualEditor.tsx";
@@ -195,6 +201,8 @@ export function App() {
   );
   const [activeThemeConfig, setActiveThemeConfig] =
     useState<WathiqaThemeConfig | null>(null);
+  const [bilingualMode, setBilingualMode] = useState<BilingualDocMode>("auto");
+  const [arabicDigits, setArabicDigits] = useState<ArabicDigitsMode>("western");
   const [ephemeralTheme, setEphemeralTheme] = useState<{
     config: WathiqaThemeConfig;
     themeJson: string;
@@ -222,10 +230,60 @@ export function App() {
   cursorColRef.current = cursor.column;
   activeDocPathRef.current = doc.path;
 
-  const visualThemeStyle = useMemo(
-    () => buildVisualThemeCssVars(activeThemeConfig) as CSSProperties,
-    [activeThemeConfig],
+  const bilingualStats = useMemo(
+    () => analyzeDocumentLanguages(doc.content),
+    [doc.content],
   );
+
+  const effectiveMainLang =
+    bilingualMode === "auto" ? bilingualStats.effectiveMainLang : bilingualMode;
+
+  const availableFonts = useMemo(
+    () =>
+      buildFontOptionsList(
+        fontsCatalog?.allFonts ?? ["FreeSerif", "FreeSans", "DejaVu Sans", "Liberation Serif", "Amiri"],
+        activeThemeConfig?.fonts.main || "FreeSerif",
+      ),
+    [activeThemeConfig?.fonts.main, fontsCatalog?.allFonts],
+  );
+
+  const activeDocFont =
+    activeThemeConfig?.fonts.main || availableFonts[0] || "FreeSerif";
+
+  const availableArabicFonts = useMemo(
+    () =>
+      buildFontOptionsList(
+        fontsCatalog?.arabicFonts ?? [
+          "Amiri",
+          "Noto Naskh Arabic",
+          "Scheherazade New",
+          "DejaVu Sans",
+        ],
+        activeThemeConfig?.fonts.arabic ||
+          bilingualStats.managedArabicFont ||
+          "Amiri",
+      ),
+    [
+      activeThemeConfig?.fonts.arabic,
+      bilingualStats.managedArabicFont,
+      fontsCatalog?.arabicFonts,
+    ],
+  );
+
+  const activeArabicFont =
+    activeThemeConfig?.fonts.arabic ||
+    bilingualStats.managedArabicFont ||
+    availableArabicFonts[0] ||
+    "Amiri";
+
+  const visualThemeStyle = useMemo(() => {
+    const baseVars = buildVisualThemeCssVars(activeThemeConfig);
+    const safeAr = activeArabicFont.replace(/["\\{}\r\n]/g, "") || "Amiri";
+    return {
+      ...baseVars,
+      "--wq-doc-font-arabic": `"${safeAr}", "Amiri", "Noto Naskh Arabic", serif`,
+    } as CSSProperties;
+  }, [activeArabicFont, activeThemeConfig]);
 
   const isDirty = useMemo(
     () => doc.path === "" || doc.content !== savedContent,
@@ -261,18 +319,6 @@ export function App() {
     () => countChaptersInSource(doc.content),
     [doc.content],
   );
-
-  const availableFonts = useMemo(
-    () =>
-      buildFontOptionsList(
-        fontsCatalog?.allFonts ?? ["FreeSerif", "FreeSans", "DejaVu Sans", "Liberation Serif", "Amiri"],
-        activeThemeConfig?.fonts.main || "FreeSerif",
-      ),
-    [activeThemeConfig?.fonts.main, fontsCatalog?.allFonts],
-  );
-
-  const activeDocFont =
-    activeThemeConfig?.fonts.main || availableFonts[0] || "FreeSerif";
 
   const folderImages = useMemo(
     () => entries.filter((e) => e.isImage),
@@ -481,10 +527,13 @@ export function App() {
     setErrorMsg(null);
     try {
       const loaded = await openTexDocument(filePath);
+      const loadedLang = analyzeDocumentLanguages(loaded.content);
       skipNextLiveDebounceRef.current = true;
       activeDocPathRef.current = loaded.path;
       setEphemeralTheme(null);
       setActiveThemeConfig(null);
+      setBilingualMode("auto");
+      setArabicDigits(loadedLang.managedDigits ?? "western");
       setAllowShellEscape(
         loaded.isReadonlyCorpus ? false : loadProjectShellEscape(loaded.path),
       );
@@ -507,7 +556,14 @@ export function App() {
               projTheme.themeJson.trim().length > 0
             ) {
               try {
-                setActiveThemeConfig(parseThemeConfig(projTheme.themeJson));
+                const parsedTheme = parseThemeConfig(projTheme.themeJson);
+                setActiveThemeConfig(parsedTheme);
+                if (parsedTheme.languages.arabicDigits) {
+                  setArabicDigits(parsedTheme.languages.arabicDigits);
+                }
+                if (parsedTheme.languages.autoScriptDetect === false) {
+                  setBilingualMode(parsedTheme.languages.main);
+                }
               } catch {
                 // Thème JSON invalide ignoré pour l'aperçu CSS initial
               }
@@ -1061,6 +1117,322 @@ export function App() {
     ],
   );
 
+  const persistBilingualThemeConfig = useCallback(
+    async (nextConfig: WathiqaThemeConfig): Promise<string | null> => {
+      const transpiled = transpileThemeToLatex(nextConfig);
+      const themeJson = serializeThemeConfig(nextConfig);
+      setActiveThemeConfig(nextConfig);
+      if (doc.path && !doc.isReadonlyCorpus && isTauriRuntime()) {
+        try {
+          await saveProjectTheme({
+            projectTexPath: doc.path,
+            themeJson,
+            themeTex: transpiled.texWithHeader,
+            forceOverwrite: false,
+          });
+          setEphemeralTheme(null);
+          return null;
+        } catch {
+          // Bascule éphémère ci-dessous
+        }
+      }
+      setEphemeralTheme({
+        config: nextConfig,
+        themeJson,
+        themeTex: transpiled.texWithHeader,
+      });
+      return transpiled.texWithHeader;
+    },
+    [doc.isReadonlyCorpus, doc.path],
+  );
+
+  useEffect(() => {
+    if (doc.isReadonlyCorpus) {
+      return;
+    }
+    if (
+      !bilingualStats.usesThemeInput &&
+      (!bilingualStats.hasCustomLangSetup || bilingualStats.hasManagedBlock) &&
+      (bilingualStats.hasArabic ||
+        bilingualStats.hasManagedBlock ||
+        bilingualMode === "arabic")
+    ) {
+      const synced = syncBilingualPreamble(doc.content, {
+        mode: bilingualMode,
+        arabicFont: activeArabicFont,
+        latinFont: activeDocFont,
+        digits: arabicDigits,
+      });
+      if (synced !== doc.content) {
+        setDoc((prev) =>
+          prev.content === doc.content ? { ...prev, content: synced } : prev,
+        );
+      }
+      return;
+    }
+
+    if (
+      bilingualStats.usesThemeInput &&
+      activeThemeConfig &&
+      bilingualStats.hasArabic
+    ) {
+      const targetMain =
+        bilingualMode === "auto" ? bilingualStats.dominantLang : bilingualMode;
+      const curLang = activeThemeConfig.languages;
+      const hasArabicInTheme =
+        curLang.main === "arabic" || curLang.secondary.includes("arabic");
+      const targetSecondary =
+        targetMain === "arabic"
+          ? Array.from(
+              new Set([
+                ...curLang.secondary.filter((l) => l !== "arabic"),
+                bilingualStats.latinChars > 0 &&
+                bilingualStats.dominantLang === "english"
+                  ? ("english" as const)
+                  : ("french" as const),
+              ]),
+            )
+          : Array.from(
+              new Set([
+                ...curLang.secondary.filter((l) => l !== targetMain),
+                "arabic" as const,
+              ]),
+            );
+
+      const alreadySynced =
+        curLang.autoScriptDetect === true &&
+        hasArabicInTheme &&
+        curLang.main === targetMain &&
+        (curLang.arabicDigits ?? "western") === arabicDigits &&
+        targetSecondary.length === curLang.secondary.length &&
+        targetSecondary.every((l) => curLang.secondary.includes(l));
+
+      if (!alreadySynced) {
+        void persistBilingualThemeConfig({
+          ...activeThemeConfig,
+          languages: {
+            main: targetMain,
+            secondary: targetSecondary,
+            autoScriptDetect: true,
+            arabicDigits,
+          },
+        });
+      }
+    }
+  }, [
+    activeArabicFont,
+    activeDocFont,
+    activeThemeConfig,
+    arabicDigits,
+    bilingualMode,
+    bilingualStats,
+    doc.content,
+    doc.isReadonlyCorpus,
+    persistBilingualThemeConfig,
+  ]);
+
+  const resolveThemeBaseConfig = useCallback((): WathiqaThemeConfig => {
+    const docKind: ThemeDocumentKind =
+      docClassInfo.docClass === "report" ||
+      docClassInfo.docClass === "book" ||
+      docClassInfo.docClass === "beamer"
+        ? docClassInfo.docClass
+        : "article";
+    const baseConfig =
+      activeThemeConfig ??
+      createThemePreset(
+        docKind === "report" || docKind === "book"
+          ? "corporate"
+          : docKind === "beamer"
+            ? "beamer"
+            : "academic",
+      );
+    return {
+      ...baseConfig,
+      documentKind: docKind,
+    };
+  }, [activeThemeConfig, docClassInfo.docClass]);
+
+  const handleChangeArabicFont = useCallback(
+    async (fontName: string) => {
+      const cleanFont = fontName.trim();
+      if (!cleanFont) return;
+
+      if (activeThemeConfig || bilingualStats.usesThemeInput) {
+        const baseConfig = resolveThemeBaseConfig();
+        const nextSecondary =
+          baseConfig.languages.main === "arabic"
+            ? baseConfig.languages.secondary
+            : Array.from(
+                new Set([...baseConfig.languages.secondary, "arabic" as const]),
+              );
+        const nextEph = await persistBilingualThemeConfig({
+          ...baseConfig,
+          fonts: { ...baseConfig.fonts, arabic: cleanFont },
+          languages: {
+            ...baseConfig.languages,
+            secondary: nextSecondary,
+            autoScriptDetect: true,
+            arabicDigits,
+          },
+        });
+        setStatusMsg(`Police arabe appliquée : ${cleanFont}`);
+        void runCompilation("live", {
+          path: doc.path,
+          content: doc.content,
+          ephemeralThemeTex: nextEph,
+        });
+        return;
+      }
+
+      const nextContent = doc.isReadonlyCorpus
+        ? doc.content
+        : syncBilingualPreamble(doc.content, {
+            mode: bilingualMode,
+            arabicFont: cleanFont,
+            latinFont: activeDocFont,
+            digits: arabicDigits,
+            forceInject: true,
+          });
+      if (nextContent !== doc.content) {
+        skipNextLiveDebounceRef.current = true;
+        setDoc((prev) => ({ ...prev, content: nextContent }));
+      }
+      setStatusMsg(`Police arabe appliquée : ${cleanFont}`);
+      void runCompilation("live", {
+        path: doc.path,
+        content: nextContent,
+        ephemeralThemeTex: ephemeralTheme?.themeTex ?? null,
+      });
+    },
+    [
+      activeDocFont,
+      activeThemeConfig,
+      arabicDigits,
+      bilingualMode,
+      bilingualStats.usesThemeInput,
+      doc.content,
+      doc.isReadonlyCorpus,
+      doc.path,
+      ephemeralTheme?.themeTex,
+      persistBilingualThemeConfig,
+      resolveThemeBaseConfig,
+      runCompilation,
+    ],
+  );
+
+  const handleChangeBilingualSettings = useCallback(
+    async (patch: { mode?: BilingualDocMode; digits?: ArabicDigitsMode }) => {
+      const nextMode = patch.mode ?? bilingualMode;
+      const nextDigits = patch.digits ?? arabicDigits;
+      if (patch.mode !== undefined) {
+        setBilingualMode(nextMode);
+      }
+      if (patch.digits !== undefined) {
+        setArabicDigits(nextDigits);
+      }
+      const effectiveAfter =
+        nextMode === "auto" ? bilingualStats.dominantLang : nextMode;
+
+      if (activeThemeConfig || bilingualStats.usesThemeInput) {
+        const baseConfig = resolveThemeBaseConfig();
+        const needArabic =
+          bilingualStats.hasArabic ||
+          effectiveAfter === "arabic" ||
+          nextDigits === "eastern";
+        const nextSecondary =
+          effectiveAfter === "arabic"
+            ? Array.from(
+                new Set([
+                  ...baseConfig.languages.secondary.filter(
+                    (l) => l !== "arabic",
+                  ),
+                  bilingualStats.latinChars > 0 &&
+                  bilingualStats.dominantLang === "english"
+                    ? ("english" as const)
+                    : ("french" as const),
+                ]),
+              )
+            : needArabic
+              ? Array.from(
+                  new Set([
+                    ...baseConfig.languages.secondary.filter(
+                      (l) => l !== effectiveAfter,
+                    ),
+                    "arabic" as const,
+                  ]),
+                )
+              : baseConfig.languages.secondary.filter(
+                  (l) => l !== effectiveAfter,
+                );
+
+        const nextEph = await persistBilingualThemeConfig({
+          ...baseConfig,
+          languages: {
+            main: effectiveAfter,
+            secondary: nextSecondary,
+            autoScriptDetect: nextMode === "auto" || needArabic,
+            arabicDigits: nextDigits,
+          },
+        });
+        setStatusMsg(
+          `Langue : ${nextMode === "auto" ? `Auto (${effectiveAfter})` : effectiveAfter} · Chiffres ${nextDigits === "eastern" ? "١٢٣" : "123"}`,
+        );
+        void runCompilation("live", {
+          path: doc.path,
+          content: doc.content,
+          ephemeralThemeTex: nextEph,
+        });
+        return;
+      }
+
+      const nextContent = doc.isReadonlyCorpus
+        ? doc.content
+        : syncBilingualPreamble(doc.content, {
+            mode: nextMode,
+            arabicFont: activeArabicFont,
+            latinFont: activeDocFont,
+            digits: nextDigits,
+            forceInject:
+              nextMode !== "auto" ||
+              nextDigits === "eastern" ||
+              bilingualStats.hasArabic ||
+              bilingualStats.hasManagedBlock,
+          });
+      if (nextContent !== doc.content) {
+        skipNextLiveDebounceRef.current = true;
+        setDoc((prev) => ({ ...prev, content: nextContent }));
+      }
+      setStatusMsg(
+        `Langue : ${nextMode === "auto" ? `Auto (${effectiveAfter})` : effectiveAfter} · Chiffres ${nextDigits === "eastern" ? "١٢٣" : "123"}`,
+      );
+      void runCompilation("live", {
+        path: doc.path,
+        content: nextContent,
+        ephemeralThemeTex: ephemeralTheme?.themeTex ?? null,
+      });
+    },
+    [
+      activeArabicFont,
+      activeDocFont,
+      activeThemeConfig,
+      arabicDigits,
+      bilingualMode,
+      bilingualStats.dominantLang,
+      bilingualStats.hasArabic,
+      bilingualStats.hasManagedBlock,
+      bilingualStats.latinChars,
+      bilingualStats.usesThemeInput,
+      doc.content,
+      doc.isReadonlyCorpus,
+      doc.path,
+      ephemeralTheme?.themeTex,
+      persistBilingualThemeConfig,
+      resolveThemeBaseConfig,
+      runCompilation,
+    ],
+  );
+
   const handleUpdateTitleMeta = useCallback(
     (meta: { title?: string; author?: string; date?: string }) => {
       setDoc((prev) => ({
@@ -1149,6 +1521,8 @@ export function App() {
     }
     setEphemeralTheme(null);
     setActiveThemeConfig(null);
+    setBilingualMode("auto");
+    setArabicDigits("western");
     setAllowShellEscape(loadProjectShellEscape(null));
     setDoc({
       path: "",
@@ -1653,6 +2027,11 @@ export function App() {
                 outline={latexOutline}
                 availableFonts={availableFonts}
                 activeDocFont={activeDocFont}
+                availableArabicFonts={availableArabicFonts}
+                activeArabicFont={activeArabicFont}
+                bilingualMode={bilingualMode}
+                effectiveMainLang={effectiveMainLang}
+                arabicDigits={arabicDigits}
                 activeMarginsCm={activeThemeConfig?.marginsCm.top ?? 2.5}
                 activeLineSpacing={activeThemeConfig?.lineSpacing ?? "onehalf"}
                 bibEntries={projectAssets.bibEntries}
@@ -1665,6 +2044,10 @@ export function App() {
                 }
                 onEnsurePackages={handleEnsurePackages}
                 onChangeDocumentFont={(font) => void handleChangeDocumentFont(font)}
+                onChangeArabicFont={(font) => void handleChangeArabicFont(font)}
+                onChangeBilingualSettings={(patch) =>
+                  void handleChangeBilingualSettings(patch)
+                }
                 onChangeDocumentLayout={(patch) => void handleChangeDocumentLayout(patch)}
                 onUpdateTitleMeta={handleUpdateTitleMeta}
                 onOpenThemeTab={() => setSidebarTab("theme")}
@@ -1722,6 +2105,20 @@ export function App() {
           >
             {formatDistroBadge(texEnvInfo, localPackageIndex?.packages.length ?? null)}
           </button>
+          <span
+            className="wq-status-bidi"
+            title={`Langue active : ${effectiveMainLang} (${bilingualMode === "auto" ? "détection auto" : "verrouillée"})`}
+          >
+            {(bilingualStats.hasArabic && bilingualStats.latinChars > 0
+              ? effectiveMainLang === "arabic"
+                ? "AR+FR"
+                : `${effectiveMainLang === "english" ? "EN" : "FR"}+AR`
+              : effectiveMainLang === "arabic"
+                ? "AR"
+                : effectiveMainLang === "english"
+                  ? "EN"
+                  : "FR") + (bilingualMode === "auto" ? " · Auto" : "")}
+          </span>
           <span className="wq-status-mode">
             {workspaceView === "code-split"
               ? t.viewCodePdf

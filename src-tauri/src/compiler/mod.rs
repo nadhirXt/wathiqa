@@ -235,7 +235,25 @@ pub fn detect_tex_engine(source: &str) -> (TexEngine, EngineSource) {
         }
     }
 
+    if contains_arabic_script(source) {
+        return (TexEngine::LuaLatex, EngineSource::AutoFontspec);
+    }
+
     (TexEngine::PdfLatex, EngineSource::Default)
+}
+
+fn is_arabic_codepoint(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF
+    )
+}
+
+fn contains_arabic_script(source: &str) -> bool {
+    source
+        .lines()
+        .map(strip_comment)
+        .any(|code| code.chars().any(is_arabic_codepoint))
 }
 
 pub fn resolve_engine(choice: EngineChoice, content: &str) -> (TexEngine, EngineSource) {
@@ -1509,6 +1527,27 @@ mod tests {
         assert_eq!(
             detect_tex_engine(conditional),
             (TexEngine::PdfLatex, EngineSource::Default)
+        );
+
+        // Texte arabe dans le corps -> LuaLaTeX automatique
+        let with_arabic = "\\documentclass{article}\n\\begin{document}\nBonjour مرحبا\n\\end{document}";
+        assert_eq!(
+            detect_tex_engine(with_arabic),
+            (TexEngine::LuaLatex, EngineSource::AutoFontspec)
+        );
+
+        // Uniquement en commentaire % -> reste pdfLaTeX
+        let arabic_only_comment = "\\documentclass{article}\n% مرحبا تعليق\n\\begin{document}\nHello\\end{document}";
+        assert_eq!(
+            detect_tex_engine(arabic_only_comment),
+            (TexEngine::PdfLatex, EngineSource::Default)
+        );
+
+        // Directive explicite % !TEX garde la priorité sur l'auto-détection arabe
+        let explicit_pdf = "% !TEX program = pdflatex\n\\documentclass{article}\n\\begin{document}\nمرحبا\\end{document}";
+        assert_eq!(
+            detect_tex_engine(explicit_pdf),
+            (TexEngine::PdfLatex, EngineSource::MagicComment)
         );
     }
 

@@ -36,6 +36,41 @@ export interface WordVisualEditorHandle {
   focus: () => void;
 }
 
+import type {
+  ArabicDigitsMode,
+  BilingualDocMode,
+  BilingualLanguageCode,
+} from "./latexBilingual.ts";
+
+function extractDocBodySlice(source: string): string | null {
+  const normalized = source.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+  const lines = normalized.split("\n");
+  let offset = 0;
+  for (const line of lines) {
+    let commentStart = line.length;
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === "%") {
+        let bs = 0;
+        let j = i - 1;
+        while (j >= 0 && line[j] === "\\") {
+          bs++;
+          j--;
+        }
+        if (bs % 2 === 0) {
+          commentStart = i;
+          break;
+        }
+      }
+    }
+    const idx = line.slice(0, commentStart).indexOf("\\begin{document}");
+    if (idx !== -1) {
+      return normalized.slice(offset + idx);
+    }
+    offset += line.length + 1;
+  }
+  return null;
+}
+
 export interface WordVisualEditorProps {
   docSessionId: number;
   value: string;
@@ -47,6 +82,11 @@ export interface WordVisualEditorProps {
   outline: LatexOutline;
   availableFonts: readonly string[];
   activeDocFont: string;
+  availableArabicFonts: readonly string[];
+  activeArabicFont: string;
+  bilingualMode: BilingualDocMode;
+  effectiveMainLang: BilingualLanguageCode;
+  arabicDigits: ArabicDigitsMode;
   activeMarginsCm?: number;
   activeLineSpacing?: "single" | "onehalf" | "double";
   bibEntries: readonly BibEntrySummary[];
@@ -55,6 +95,11 @@ export interface WordVisualEditorProps {
   onCursorLineChange?: (line: number) => void;
   onEnsurePackages?: (packages: readonly string[]) => void;
   onChangeDocumentFont: (fontName: string) => void;
+  onChangeArabicFont: (fontName: string) => void;
+  onChangeBilingualSettings: (patch: {
+    mode?: BilingualDocMode;
+    digits?: ArabicDigitsMode;
+  }) => void;
   onChangeDocumentLayout: (patch: DocumentLayoutUpdate) => void;
   onUpdateTitleMeta: (meta: { title?: string; author?: string; date?: string }) => void;
   onOpenThemeTab?: () => void;
@@ -136,6 +181,11 @@ export const WordVisualEditor = forwardRef<
     outline,
     availableFonts,
     activeDocFont,
+    availableArabicFonts,
+    activeArabicFont,
+    bilingualMode,
+    effectiveMainLang,
+    arabicDigits,
     activeMarginsCm,
     activeLineSpacing,
     bibEntries,
@@ -144,6 +194,8 @@ export const WordVisualEditor = forwardRef<
     onCursorLineChange,
     onEnsurePackages,
     onChangeDocumentFont,
+    onChangeArabicFont,
+    onChangeBilingualSettings,
     onChangeDocumentLayout,
     onUpdateTitleMeta,
     onOpenThemeTab,
@@ -159,8 +211,10 @@ export const WordVisualEditor = forwardRef<
   const lastEmittedLatexRef = useRef<string>(value);
   const onChangeRef = useRef(onChange);
   const onCursorLineChangeRef = useRef(onCursorLineChange);
+  const effectiveMainLangRef = useRef<BilingualLanguageCode>(effectiveMainLang);
   onChangeRef.current = onChange;
   onCursorLineChangeRef.current = onCursorLineChange;
+  effectiveMainLangRef.current = effectiveMainLang;
 
   const initialParsed = useMemo(() => latexToTiptapDoc(value), [docSessionId]);
   const envelopeRef = useRef<LatexDocumentEnvelope>(initialParsed.envelope);
@@ -264,7 +318,9 @@ export const WordVisualEditor = forwardRef<
       },
       onUpdate({ editor: ed }) {
         const json = ed.getJSON() as TiptapJsonNode;
-        const nextLatex = tiptapDocToLatex(json, envelopeRef.current);
+        const nextLatex = tiptapDocToLatex(json, envelopeRef.current, {
+          mainDocumentLang: effectiveMainLangRef.current,
+        });
         lastEmittedLatexRef.current = nextLatex;
         onChangeRef.current(nextLatex);
       },
@@ -349,7 +405,24 @@ export const WordVisualEditor = forwardRef<
     if (value === lastEmittedLatexRef.current) {
       return;
     }
+    const nextBodySlice = extractDocBodySlice(value);
+    const prevBodySlice = extractDocBodySlice(lastEmittedLatexRef.current);
     const parsed = latexToTiptapDoc(value);
+    if (nextBodySlice !== null && nextBodySlice === prevBodySlice) {
+      envelopeRef.current = {
+        ...envelopeRef.current,
+        hasBom: parsed.envelope.hasBom,
+        lineEnding: parsed.envelope.lineEnding,
+        preamblePrefix: parsed.envelope.preamblePrefix,
+        preambleLineCount: parsed.envelope.preambleLineCount,
+        titlePreview: parsed.envelope.titlePreview,
+        detectedMainLang: parsed.envelope.detectedMainLang,
+        supportsBabelBidi: parsed.envelope.supportsBabelBidi,
+      };
+      setEnvelopeMeta(envelopeRef.current);
+      lastEmittedLatexRef.current = value;
+      return;
+    }
     envelopeRef.current = parsed.envelope;
     setEnvelopeMeta(parsed.envelope);
     lastEmittedLatexRef.current = value;
@@ -787,12 +860,19 @@ export const WordVisualEditor = forwardRef<
         chapterCount={chapterCount}
         availableFonts={availableFonts}
         activeDocFont={activeDocFont}
+        availableArabicFonts={availableArabicFonts}
+        activeArabicFont={activeArabicFont}
+        bilingualMode={bilingualMode}
+        effectiveMainLang={effectiveMainLang}
+        arabicDigits={arabicDigits}
         activeMarginsCm={activeMarginsCm}
         activeLineSpacing={activeLineSpacing}
         labels={docLatexCtx.labels}
         bibEntries={bibEntries}
         bibitems={docLatexCtx.bibitems}
         onChangeDocumentFont={onChangeDocumentFont}
+        onChangeArabicFont={onChangeArabicFont}
+        onChangeBilingualSettings={onChangeBilingualSettings}
         onChangeDocumentLayout={onChangeDocumentLayout}
         onEnsurePackages={onEnsurePackages}
         onOpenImageTool={onOpenImageTool}

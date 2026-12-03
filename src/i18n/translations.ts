@@ -251,6 +251,13 @@ export interface UiMessages {
   ribbonInsertCite: string;
   ribbonInsertBibliography: string;
   ribbonInsertAppendix: string;
+  ribbonArabicFontLabel: string;
+  ribbonDirAuto: string;
+  ribbonLayoutLangLabel: string;
+  ribbonLangAuto: string;
+  ribbonLayoutDigitsLabel: string;
+  ribbonDigitsWestern: string;
+  ribbonDigitsEastern: string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
@@ -474,6 +481,13 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     ribbonInsertCite: "+ Citation (\\cite)",
     ribbonInsertBibliography: "+ Bibliographie",
     ribbonInsertAppendix: "+ Annexes",
+    ribbonArabicFontLabel: "Arabe :",
+    ribbonDirAuto: "Auto",
+    ribbonLayoutLangLabel: "Langue :",
+    ribbonLangAuto: "Auto (détectée)",
+    ribbonLayoutDigitsLabel: "Chiffres :",
+    ribbonDigitsWestern: "123",
+    ribbonDigitsEastern: "١٢٣",
   },
   en: {
     brandName: "Wathiqa",
@@ -694,6 +708,13 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     ribbonInsertCite: "+ Citation (\\cite)",
     ribbonInsertBibliography: "+ Bibliography",
     ribbonInsertAppendix: "+ Appendices",
+    ribbonArabicFontLabel: "Arabic:",
+    ribbonDirAuto: "Auto",
+    ribbonLayoutLangLabel: "Language:",
+    ribbonLangAuto: "Auto (detected)",
+    ribbonLayoutDigitsLabel: "Digits:",
+    ribbonDigitsWestern: "123",
+    ribbonDigitsEastern: "١٢٣",
   },
   ar: {
     brandName: "وثيقة",
@@ -914,6 +935,13 @@ export const UI_TRANSLATIONS: Record<UiLang, UiMessages> = {
     ribbonInsertCite: "+ اقتباس مرجعي",
     ribbonInsertBibliography: "+ قائمة المراجع",
     ribbonInsertAppendix: "+ بداية الملاحق",
+    ribbonArabicFontLabel: "الخط العربي:",
+    ribbonDirAuto: "تلقائي",
+    ribbonLayoutLangLabel: "اللغة:",
+    ribbonLangAuto: "تلقائي (كشف آلي)",
+    ribbonLayoutDigitsLabel: "الأرقام:",
+    ribbonDigitsWestern: "غربية (123)",
+    ribbonDigitsEastern: "عربية (١٢٣)",
   },
 };
 

@@ -2800,6 +2800,19 @@ body,
   content: "Partie " counter(wq-h1) " — ";
 }
 
+.wq-tiptap-prosemirror [dir="rtl"] {
+  font-family: var(--wq-doc-font-arabic, "Amiri", "Noto Naskh Arabic", serif);
+  text-align: right;
+}
+
+.wq-tiptap-prosemirror h1[dir="rtl"][data-latex-cmd="chapter"]:not([data-starred="true"])::before {
+  content: "الفصل " counter(wq-h1) " — ";
+}
+
+.wq-tiptap-prosemirror h1[dir="rtl"][data-latex-cmd="part"]:not([data-starred="true"])::before {
+  content: "الجزء " counter(wq-h1) " — ";
+}
+
 .wq-tiptap-prosemirror h2 {
   font-size: 1.24em;
   counter-reset: wq-h3;
@@ -3464,5 +3477,22 @@ body,
   border-radius: 6px;
   color: #1e40af;
   font-size: 12px;
+  font-weight: 600;
+}
+
+.wq-ribbon-ar-font {
+  max-width: 145px;
+}
+
+.wq-status-bidi {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #93c5fd;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
   font-weight: 600;
 }

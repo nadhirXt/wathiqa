@@ -1,7 +1,9 @@
 import { Extension, Mark, Node, ReactNodeViewRenderer, mergeAttributes } from "@tiptap/react";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
+import { detectTextScriptDirection } from "./latexBilingual.ts";
 import {
   FigureBlockView,
   InlineLatexRawView,
@@ -144,8 +146,13 @@ export const WathiqaBlockPreserveExtension = Extension.create({
         attributes: {
           dir: {
             default: null,
-            keepOnSplit: true,
+            keepOnSplit: false,
             renderHTML: (attrs) => (attrs.dir ? { dir: String(attrs.dir) } : {}),
+          },
+          dirMode: {
+            default: "auto",
+            keepOnSplit: false,
+            renderHTML: () => ({}),
           },
         },
       },
@@ -394,6 +401,116 @@ export const SmartBlockNode = Node.create({
   },
 });
 
+const AUTO_BIDI_KEY = new PluginKey("wathiqaAutoBidiDirection");
+
+/**
+ * Détecte automatiquement `rtl` / `ltr` en direct à la frappe sur chaque paragraphe et titre
+ * tant que son mode direction est `auto` (sans jamais polluer l'historique Ctrl+Z).
+ */
+export const AutoBidiDirectionExtension = Extension.create({
+  name: "wathiqaAutoBidiDirection",
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: AUTO_BIDI_KEY,
+        appendTransaction(transactions, _oldState, newState) {
+          const docSize = newState.doc.content.size;
+          const visitedPositions = new Set<number>();
+          let hasUserDocChange = false;
+
+          for (let tIdx = 0; tIdx < transactions.length; tIdx++) {
+            const tr = transactions[tIdx]!;
+            if (!tr.docChanged || tr.getMeta("addToHistory") === false) {
+              continue;
+            }
+            hasUserDocChange = true;
+            for (let sIdx = 0; sIdx < tr.mapping.maps.length; sIdx++) {
+              const stepMap = tr.mapping.maps[sIdx]!;
+              stepMap.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+                let mappedFrom = newStart;
+                let mappedTo = newEnd;
+                for (let k = sIdx + 1; k < tr.mapping.maps.length; k++) {
+                  mappedFrom = tr.mapping.maps[k]!.map(mappedFrom, -1);
+                  mappedTo = tr.mapping.maps[k]!.map(mappedTo, 1);
+                }
+                for (let tNext = tIdx + 1; tNext < transactions.length; tNext++) {
+                  const nextTr = transactions[tNext]!;
+                  mappedFrom = nextTr.mapping.map(mappedFrom, -1);
+                  mappedTo = nextTr.mapping.map(mappedTo, 1);
+                }
+                const safeFrom = Math.max(0, Math.min(docSize, mappedFrom));
+                const safeTo = Math.max(safeFrom, Math.min(docSize, mappedTo));
+
+                const $from = newState.doc.resolve(safeFrom);
+                for (let d = $from.depth; d >= 1; d--) {
+                  const anc = $from.node(d);
+                  if (
+                    anc.type.name === "paragraph" ||
+                    anc.type.name === "heading"
+                  ) {
+                    visitedPositions.add($from.before(d));
+                    break;
+                  }
+                }
+
+                if (safeTo > safeFrom) {
+                  newState.doc.nodesBetween(safeFrom, safeTo, (node, pos) => {
+                    if (
+                      node.type.name === "paragraph" ||
+                      node.type.name === "heading"
+                    ) {
+                      visitedPositions.add(pos);
+                      return false;
+                    }
+                    return true;
+                  });
+                }
+              });
+            }
+          }
+
+          if (!hasUserDocChange || visitedPositions.size === 0) {
+            return null;
+          }
+
+          const outTr = newState.tr;
+          let changed = false;
+
+          for (const pos of visitedPositions) {
+            const node = newState.doc.nodeAt(pos);
+            if (
+              !node ||
+              (node.type.name !== "paragraph" && node.type.name !== "heading")
+            ) {
+              continue;
+            }
+            if (node.attrs.dirMode === "manual") {
+              continue;
+            }
+            const trimmed = node.textContent.trim();
+            const targetDir =
+              trimmed.length > 0 ? detectTextScriptDirection(trimmed) : null;
+            if ((node.attrs.dir ?? null) !== targetDir) {
+              outTr.setNodeMarkup(pos, undefined, {
+                ...node.attrs,
+                dir: targetDir,
+              });
+              changed = true;
+            }
+          }
+
+          if (!changed) {
+            return null;
+          }
+          outTr.setMeta("addToHistory", false);
+          return outTr;
+        },
+      }),
+    ];
+  },
+});
+
 export function createWathiqaTiptapExtensions() {
   return [
     StarterKit.configure({
@@ -415,6 +532,7 @@ export function createWathiqaTiptapExtensions() {
     SubscriptMark,
     LatexTextStyleMark,
     WathiqaBlockPreserveExtension,
+    AutoBidiDirectionExtension,
     InlineMathNode,
     InlineLatexRawNode,
     MathBlockNode,

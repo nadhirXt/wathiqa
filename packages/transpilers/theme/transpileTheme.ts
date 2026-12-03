@@ -52,6 +52,8 @@ export interface ThemeCalloutConfig {
 export interface ThemeLanguageConfig {
   main: ThemeLanguageCode;
   secondary: ThemeLanguageCode[];
+  autoScriptDetect?: boolean;
+  arabicDigits?: "western" | "eastern";
 }
 
 export interface WathiqaThemeConfig {
@@ -244,7 +246,7 @@ export function sanitizeHeaderFooterText(raw: string): string {
 
 export function normalizeLanguages(
   cfg: ThemeLanguageConfig,
-): { main: ThemeLanguageCode; secondary: ThemeLanguageCode[]; hasArabic: boolean } {
+): ThemeLanguageConfig & { hasArabic: boolean } {
   const main: ThemeLanguageCode = VALID_LANGUAGES.includes(cfg.main)
     ? cfg.main
     : "french";
@@ -256,11 +258,18 @@ export function normalizeLanguages(
       secondary.push(lang);
     }
   }
-  return {
+  const out: ThemeLanguageConfig & { hasArabic: boolean } = {
     main,
     secondary,
     hasArabic: main === "arabic" || secondary.includes("arabic"),
   };
+  if (typeof cfg.autoScriptDetect === "boolean") {
+    out.autoScriptDetect = cfg.autoScriptDetect;
+  }
+  if (cfg.arabicDigits === "western" || cfg.arabicDigits === "eastern") {
+    out.arabicDigits = cfg.arabicDigits;
+  }
+  return out;
 }
 
 /**
@@ -651,6 +660,12 @@ export function parseThemeConfig(rawJson: string): WathiqaThemeConfig {
     main: rawMainLang,
     secondary: rawSecLangs,
   });
+  if (typeof rawLangs.autoScriptDetect === "boolean") {
+    normalizedLangs.autoScriptDetect = rawLangs.autoScriptDetect;
+  }
+  if (rawLangs.arabicDigits === "western" || rawLangs.arabicDigits === "eastern") {
+    normalizedLangs.arabicDigits = rawLangs.arabicDigits;
+  }
 
   const beamerTheme =
     typeof parsed.beamerTheme === "string"
@@ -748,21 +763,40 @@ export function transpileThemeToLatex(
   packages.add("fontspec");
 
   if (langs.hasArabic) {
+    const autoOnchar = config.languages.autoScriptDetect === true;
+    const easternDigits = config.languages.arabicDigits === "eastern";
+    const formatProvide = (langCode: ThemeLanguageCode, isMain: boolean): string => {
+      const opts: string[] = ["import"];
+      if (isMain) opts.push("main");
+      if (autoOnchar) {
+        opts.push("onchar=ids fonts");
+        if (langCode === "arabic" && easternDigits) {
+          opts.push("maparabic");
+        }
+      }
+      return `\\babelprovide[${opts.join(", ")}]{${langCode}}`;
+    };
+
     lines.push("\\usepackage{fontspec}");
     lines.push("\\ifLuaTeX");
     lines.push("  \\usepackage[bidi=basic]{babel}");
     lines.push("\\else");
     lines.push("  \\usepackage[bidi=default]{babel}");
     lines.push("\\fi");
-    lines.push(`\\babelprovide[import, main]{${langs.main}}`);
+    lines.push(formatProvide(langs.main, true));
     for (const sec of langs.secondary) {
-      lines.push(`\\babelprovide[import]{${sec}}`);
+      lines.push(formatProvide(sec, false));
     }
     lines.push(`\\babelfont{rm}{${mainFont}}`);
     lines.push(`\\babelfont{sf}{${sansFont}}`);
     lines.push(`\\babelfont{tt}{${monoFont}}`);
-    lines.push(`\\babelfont[arabic]{rm}{${arabicFont}}`);
-    lines.push(`\\babelfont[arabic]{sf}{${arabicFont}}`);
+    if (autoOnchar) {
+      lines.push(`\\babelfont[arabic]{rm}[Renderer=HarfBuzz]{${arabicFont}}`);
+      lines.push(`\\babelfont[arabic]{sf}[Renderer=HarfBuzz]{${arabicFont}}`);
+    } else {
+      lines.push(`\\babelfont[arabic]{rm}{${arabicFont}}`);
+      lines.push(`\\babelfont[arabic]{sf}{${arabicFont}}`);
+    }
     lines.push("\\providecommand{\\ar}[1]{\\foreignlanguage{arabic}{#1}}");
     if (langs.main === "french" || langs.secondary.includes("french")) {
       lines.push("\\providecommand{\\fr}[1]{\\foreignlanguage{french}{#1}}");
