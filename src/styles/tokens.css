@@ -1,0 +1,58 @@
+:root {
+  --bg-app: #0f172a;
+  --bg-panel: #111c33;
+  --bg-editor: #fcfdff;
+  --bg-preview: #e8eef5;
+  --border-subtle: #24324d;
+  --border-light: #d0dae7;
+  --text-light: #f1f5f9;
+  --text-muted: #94a3b8;
+  --text-editor: #0f172a;
+  --brand-navy: #003a70;
+  --brand-gold: #d49b15;
+  --danger-bg: #7f1d1d;
+  --danger-text: #fecaca;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg-app);
+  color: var(--text-light);
+}
+
+
+/* Sélecteur de langue FR / EN / عربي et support UI RTL (T2.6) */
+.wq-ui-lang-switch {
+  display: inline-flex;
+  background: #0b1220;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.wq-shell[dir="rtl"],
+.wq-img-modal-backdrop[dir="rtl"],
+.wq-diag-drawer[dir="rtl"] {
+  font-family: "Noto Sans Arabic", "Amiri", "DejaVu Sans", system-ui, sans-serif;
+}
+
+/* Garder les extraits de code source et journaux bruts lisibles de gauche à droite en mode RTL */
+.wq-shell[dir="rtl"] pre,
+.wq-img-modal-backdrop[dir="rtl"] pre,
+.wq-diag-drawer[dir="rtl"] .wq-diag-raw-log,
+.wq-diag-drawer[dir="rtl"] .wq-diag-install-box code {
+  direction: ltr;
+  text-align: left;
+}
+

@@ -1,0 +1,493 @@
+/* ==========================================================================
+   WATHIQA EDITORIAL STUDIO DESIGN SYSTEM
+   Calm graphite chrome · Warm stone desk · Pure ivory A4 paper hero
+   4px spacing grid · 1px hairlines · WCAG AA contrast · Zero visual slop
+   ========================================================================== */
+
+:root {
+  --bg-app: #111215;
+  --bg-panel: #16181d;
+  --bg-surface: #1d2027;
+  --bg-surface-hover: #252932;
+  --bg-editor: #ffffff;
+  --bg-preview: #e6e8ec;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-light: #e2e5eb;
+  --text-light: #f3f4f6;
+  --text-secondary: #a1a7b3;
+  --text-muted: #717784;
+  --text-editor: #181a1f;
+  --accent-primary: #3b6fd9;
+  --accent-primary-hover: #315fc0;
+  --accent-soft: rgba(59, 111, 217, 0.14);
+  --border-solid: #2c313b;
+  --danger-soft: #f2a9a9;
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --brand-navy: #1d4ed8;
+  --brand-gold: #c9942e;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --transition-ui: 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+html,
+body,
+#root {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--bg-app);
+  color: var(--text-light);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+/* 1. Topbar — Quiet, structured 3-zone editorial header (48px height) */
+.wq-topbar {
+  min-height: 48px;
+  padding: 6px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+  gap: 12px;
+}
+
+.wq-brand {
+  gap: 8px;
+}
+
+.wq-brand strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-light);
+}
+
+.wq-brand-mark {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--accent-primary);
+  border: 1.5px solid var(--brand-gold);
+}
+
+.wq-file-pill {
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  max-width: 220px;
+}
+
+.wq-topbar-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border-subtle);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.wq-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wq-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background var(--transition-ui),
+    color var(--transition-ui),
+    border-color var(--transition-ui);
+  white-space: nowrap;
+}
+
+.wq-btn:hover {
+  background: var(--bg-surface);
+  color: var(--text-light);
+  border-color: var(--border-subtle);
+}
+
+.wq-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(59, 111, 217, 0.55);
+}
+
+.wq-btn.active {
+  background: var(--bg-surface-hover);
+  color: var(--text-light);
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+
+.wq-btn-subtle {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-light);
+}
+
+.wq-btn-subtle:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+/* Primary CTA on dark chrome: calm off-white surface with dark ink */
+.wq-btn-compile {
+  background: #f4f5f7;
+  border-color: #f4f5f7;
+  color: #111215;
+  font-weight: 600;
+  padding: 0 12px;
+}
+
+.wq-btn-compile:hover {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #090a0c;
+}
+
+.wq-btn-compile.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.wq-btn-primary {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  color: var(--text-light);
+  font-weight: 500;
+}
+
+.wq-btn-primary:hover {
+  background: var(--bg-surface-hover);
+  color: #ffffff;
+}
+
+.wq-btn-accent {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.wq-btn-accent:hover {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-light);
+}
+
+/* Keycap signature */
+.wq-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  background: rgba(17, 18, 21, 0.1);
+  border: 1px solid rgba(17, 18, 21, 0.16);
+  color: inherit;
+}
+
+.wq-btn-compile.active .wq-kbd {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+/* Language segmented pill */
+.wq-ui-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+
+.wq-ui-lang-switch .wq-mode-btn {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition-ui), color var(--transition-ui);
+}
+
+.wq-ui-lang-switch .wq-mode-btn:hover {
+  color: var(--text-light);
+}
+
+.wq-ui-lang-switch .wq-mode-btn.active {
+  background: var(--bg-surface-hover);
+  color: var(--text-light);
+}
+
+/* 2. Left Sidebar — Calm graphite studio panel */
+.wq-sidebar {
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.wq-sidebar-tabs {
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 8px 10px 0;
+  gap: 4px;
+}
+
+.wq-sidebar-tab {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  padding: 6px 10px 8px;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  transition: color var(--transition-ui), border-color var(--transition-ui);
+}
+
+.wq-sidebar-tab:hover {
+  color: var(--text-light);
+}
+
+.wq-sidebar-tab.active {
+  color: var(--text-light);
+  border-bottom-color: var(--accent-primary);
+  background: transparent;
+}
+
+.wq-sidebar select,
+.wq-sidebar input[type="text"],
+.wq-sidebar input[type="number"],
+.wq-sidebar textarea {
+  background: var(--bg-surface) !important;
+  color: var(--text-light) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: var(--radius-sm) !important;
+  font-size: 12.5px;
+}
+
+.wq-sidebar select:focus,
+.wq-sidebar input:focus,
+.wq-sidebar textarea:focus {
+  outline: none;
+  border-color: var(--accent-primary) !important;
+  box-shadow: 0 0 0 2px rgba(59, 111, 217, 0.25);
+}
+
+/* 3. Word Ribbon — Crisp, airy, light editorial toolbar */
+.wq-word-ribbon {
+  background: #fafafb;
+  border-bottom: 1px solid #e2e5eb;
+  color: #1f2430;
+  padding: 0 12px;
+}
+
+.wq-ribbon-tabs {
+  border-bottom: 1px solid #eceef2;
+  padding: 4px 0 0;
+  gap: 4px;
+}
+
+.wq-ribbon-tab {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #5b6270;
+  padding: 6px 12px;
+  border-radius: 6px 6px 0 0;
+  border-bottom: 2px solid transparent;
+  transition: color var(--transition-ui), background var(--transition-ui);
+}
+
+.wq-ribbon-tab:hover {
+  color: #181a1f;
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.wq-ribbon-tab.active {
+  color: var(--accent-primary);
+  border-bottom-color: var(--accent-primary);
+  background: transparent;
+  font-weight: 600;
+}
+
+.wq-ribbon-class-pill {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #64748b;
+  background: #f1f3f7;
+  border: 1px solid #e2e5eb;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.wq-ribbon-row {
+  padding: 6px 0;
+  gap: 8px;
+}
+
+.wq-ribbon-group {
+  gap: 4px;
+  padding-inline-end: 8px;
+  border-inline-end: 1px solid #e5e7eb;
+}
+
+.wq-ribbon-group:last-child {
+  border-inline-end: none;
+}
+
+.wq-ribbon-btn {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: #272c38;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background var(--transition-ui), color var(--transition-ui), border-color var(--transition-ui);
+}
+
+.wq-ribbon-btn:hover {
+  background: #eef0f5;
+  color: #111215;
+}
+
+.wq-ribbon-btn.is-active,
+.wq-ribbon-btn[aria-pressed="true"] {
+  background: rgba(59, 111, 217, 0.1);
+  color: var(--accent-primary);
+  border-color: rgba(59, 111, 217, 0.25);
+}
+
+.wq-ribbon-select {
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #d5dae3;
+  background: #ffffff;
+  color: #181a1f;
+  font-size: 12px;
+  padding: 0 8px;
+}
+
+/* 4. Warm Stone Desk + Pure Ivory A4 Paper Hero */
+.wq-word-shell {
+  background: var(--bg-preview);
+}
+
+.wq-word-scroll {
+  background: var(--bg-preview);
+  padding: 28px 24px 72px;
+}
+
+.wq-word-page {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 3px;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 14px 36px rgba(15, 23, 42, 0.09);
+}
+
+/* 5. Quiet Editorial Status Bar (28px) */
+.wq-statusbar {
+  height: 28px;
+  padding: 0 14px;
+  background: var(--bg-app);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 6. Code LaTeX Drawer & PDF Drawer — matching graphite ramp */
+.wq-codewin,
+.wq-pdf-drawer,
+.wq-codewin-header,
+.wq-pdf-drawer-bar {
+  background: var(--bg-panel);
+  border-color: var(--border-subtle);
+}
+
+.wq-codewin-btn {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  transition: background var(--transition-ui), color var(--transition-ui);
+}
+
+.wq-codewin-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-light);
+}
+
+/* Visual Cover Banner on Paper — subtle, quiet, non-sloppy */
+.wq-vis-cover-pill {
+  background: #f8fafc;
+  border: 1px solid #d8dee9;
+  border-left: 3px solid var(--accent-primary);
+  color: #1e293b;
+  border-radius: var(--radius-sm);
+}
+
+/* ---- Ink & Paper refinements ---- */
+.wq-brand strong { font-family: var(--font-serif); font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.wq-badge { font-weight: 500; border-radius: 999px; padding: 2px 8px; }
+.wq-badge-warn { background: rgba(201, 148, 46, 0.12); color: #e3c27e; border-color: rgba(201, 148, 46, 0.3); }
+.wq-badge-info { background: var(--accent-soft); color: #a9c1f2; border-color: rgba(59, 111, 217, 0.3); }
+.wq-btn-danger { background: transparent; border-color: rgba(242, 169, 169, 0.3); color: var(--danger-soft); }
+.wq-btn-danger:hover { background: rgba(242, 169, 169, 0.08); }
+.wq-banner-error { background: #2a1717; color: var(--danger-soft); border-bottom: 1px solid rgba(242, 169, 169, 0.2); font-size: 12.5px; }
+.wq-sidebar h2, .wq-sidebar h3, .wq-sidebar summary { font-size: 12.5px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text-light); }
+.wq-sidebar label { color: var(--text-secondary); font-size: 12px; }
+.wq-sidebar input[type="checkbox"], .wq-sidebar input[type="radio"] { accent-color: var(--accent-primary); width: 14px; height: 14px; margin: 0 8px 0 0; vertical-align: middle; }
+.wq-word-page h1, .wq-word-page h2, .wq-word-page h3 { font-family: var(--wq-doc-font-main, var(--font-serif)); }
+.wq-vis-mini-btn { height: 26px; padding: 0 9px; border-radius: var(--radius-sm); border: 1px solid var(--border-solid); background: var(--bg-surface); color: var(--text-light); font-size: 11.5px; font-weight: 500; cursor: pointer; transition: background var(--transition-ui); }
+.wq-vis-mini-btn:hover { background: var(--bg-surface-hover); }
+.wq-vis-mini-btn.is-primary { background: var(--accent-primary); border-color: var(--accent-primary); color: #fff; }
+.wq-vis-mini-btn.is-primary:hover { background: var(--accent-primary-hover); }
+.wq-modal, .wq-modal-backdrop + * { font-family: var(--font-ui); }
+.wq-modal-backdrop, [class*="-backdrop"] { background: rgba(10, 11, 13, 0.72) !important; backdrop-filter: blur(2px); }
+.wq-modal, [class*="-modal"]:not([class*="-backdrop"]) { border-radius: var(--radius-lg); border-color: var(--border-subtle); }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid rgba(59, 111, 217, 0.6); outline-offset: 1px; }

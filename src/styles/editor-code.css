@@ -1,0 +1,863 @@
+/* Panneau CodeMirror 6 (Mode Code + RTL ligne par ligne) */
+.wq-editor-pane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-editor);
+  border-inline-end: 1px solid var(--border-light);
+  color: var(--text-editor);
+}
+
+.wq-cm-host {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wq-cm-host .cm-editor {
+  height: 100%;
+  background: var(--bg-editor);
+  color: var(--text-editor);
+  font-size: 14px;
+}
+
+.wq-cm-host .cm-editor.cm-focused {
+  outline: none;
+}
+
+.wq-cm-host .cm-scroller {
+  font-family: "DejaVu Sans Mono", "Amiri", "Noto Naskh Arabic", ui-monospace, monospace;
+  line-height: 1.65;
+  overflow: auto;
+}
+
+.wq-cm-host .cm-gutters {
+  background: #f1f5f9;
+  color: #64748b;
+  border-right: 1px solid #e2e8f0;
+  user-select: none;
+}
+
+.wq-cm-host .cm-activeLineGutter {
+  background: #e2e8f0;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.wq-cm-host .cm-activeLine {
+  background: rgba(15, 82, 186, 0.05);
+}
+
+/* Surlignage temporaire SyncTeX dans l'éditeur (PDF -> Code) */
+.wq-cm-host .cm-line.cm-synctex-flash {
+  background: rgba(212, 155, 21, 0.28) !important;
+  box-shadow: inset 3px 0 0 #d49b15;
+  transition: background-color 0.35s ease;
+}
+
+.wq-cm-host .cm-foldPlaceholder {
+  background: #e0f2fe;
+  border: 1px solid #7dd3fc;
+  color: #0369a1;
+  padding: 0 6px;
+  margin: 0 4px;
+  border-radius: 3px;
+}
+
+/* Direction automatique ligne par ligne (T1.2) */
+.wq-cm-host .cm-line.cm-rtl-line {
+  direction: rtl;
+  text-align: right;
+  padding-right: 14px;
+  padding-left: 10px;
+}
+
+.wq-cm-host .cm-line.cm-ltr-line {
+  direction: ltr;
+  text-align: left;
+  padding-left: 10px;
+  padding-right: 14px;
+}
+
+/* Barre de recherche & remplacement CodeMirror 6 */
+.wq-cm-host .cm-panels {
+  background: #f8fafc;
+  border-bottom: 1px solid #cbd5e1;
+  color: #0f172a;
+}
+
+.wq-cm-host .cm-search {
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+.wq-cm-host .cm-textfield {
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+  padding: 3px 7px;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.wq-cm-host .cm-button {
+  background: #e2e8f0;
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+  padding: 3px 8px;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.wq-preview-pane {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: #d8e1eb;
+  color: #1e293b;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wq-pdf-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.wq-pdf-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: #162238;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-light);
+  font-size: 12px;
+  gap: 8px;
+}
+
+.wq-pdf-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wq-pdf-page-indicator {
+  font-weight: 600;
+  color: #e2e8f0;
+  margin-right: 4px;
+}
+
+.wq-pdf-live-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(212, 155, 21, 0.25);
+  color: #fde68a;
+}
+
+.wq-btn-inline.active {
+  background: var(--brand-navy);
+  border-color: #0b5394;
+}
+
+.wq-pdf-scroller {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+}
+
+.wq-pdf-pages-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.wq-pdf-page-slot {
+  position: relative;
+  background: #ffffff;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.18);
+  flex-shrink: 0;
+}
+
+.wq-pdf-canvas {
+  display: block;
+}
+
+/* Surlignage temporaire SyncTeX sur le PDF (Code -> PDF) */
+.wq-synctex-pdf-box {
+  position: absolute;
+  background: rgba(212, 155, 21, 0.28);
+  border: 2px solid #d49b15;
+  border-radius: 3px;
+  pointer-events: none;
+  box-shadow: 0 0 0 3px rgba(212, 155, 21, 0.16);
+}
+
+.wq-pdf-page-tag {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #f8fafc;
+  pointer-events: none;
+}
+
+.wq-diag-drawer {
+  height: 245px;
+  display: flex;
+  flex-direction: column;
+  background: #0f172a;
+  border-top: 2px solid #334155;
+  color: #f1f5f9;
+}
+
+.wq-diag-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: #162238;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+  gap: 8px;
+}
+
+.wq-diag-header-left,
+.wq-diag-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wq-diag-summary {
+  color: #cbd5e1;
+  font-size: 11.5px;
+}
+
+.wq-lang-switch {
+  display: flex;
+  gap: 3px;
+}
+
+.wq-diag-raw-log {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.wq-diag-empty {
+  padding: 16px;
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+
+.wq-diag-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wq-diag-card {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-inline-start: 4px solid #ef4444;
+  border-radius: 5px;
+  padding: 8px 10px;
+}
+
+.wq-diag-card.is-warn {
+  border-inline-start-color: #f59e0b;
+}
+
+.wq-diag-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wq-diag-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.wq-diag-line-btn {
+  background: #334155;
+  border: 1px solid #475569;
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wq-diag-expl {
+  margin: 5px 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+
+.wq-diag-actions,
+.wq-diag-install-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wq-diag-install-box code {
+  background: #0f172a;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: #bae6fd;
+}
+
+.wq-btn-fix {
+  background: #0b6e4f;
+  border-color: #10b981;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+}
+
+.wq-btn-fix:hover {
+  background: #095c42;
+}
+
+.wq-preview-placeholder {
+  margin: auto;
+  max-width: 300px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.wq-compile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 14px;
+  font-size: 13px;
+}
+
+.wq-compile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wq-status-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.wq-status-pill.ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.wq-status-pill.err {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.wq-pdf-ready-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  padding: 10px;
+}
+
+.wq-pdf-ready-box p {
+  margin: 0 0 6px;
+}
+
+.wq-muted-note {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.wq-log-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wq-log-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.wq-log-box pre {
+  margin: 0;
+  padding: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 5px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.wq-preview-placeholder h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: #0f172a;
+}
+
+.wq-meta-path {
+  word-break: break-all;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+
+/* Mode Visuel CodeMirror 6 (T2.2 — décorations sans perte + Blocs bruts gris + CSS thème live T2.7) */
+.wq-cm-host .cm-editor.cm-wathiqa-visual .cm-scroller {
+  font-family: var(--wq-doc-font-main, "Georgia", "Amiri", "Noto Naskh Arabic", "Liberation Serif", serif);
+  font-size: 15.5px;
+  line-height: var(--wq-doc-line-height, 1.75);
+  color: var(--wq-doc-text, var(--text-editor));
+}
+
+.wq-cm-host .cm-editor.cm-wathiqa-visual .cm-content {
+  padding: var(--wq-doc-pad-y, 16px) var(--wq-doc-pad-x, 24px) 48px;
+}
+
+.wq-cm-host .cm-editor.cm-wathiqa-visual .cm-line.cm-rtl-line {
+  font-family: var(--wq-doc-font-arabic, "Amiri", "Noto Sans Arabic", serif);
+}
+
+.wq-cm-host .cm-editor.cm-wathiqa-visual .cm-gutters {
+  background: #f8fafc;
+  color: #94a3b8;
+  border-right: 1px solid #e2e8f0;
+  font-family: "DejaVu Sans Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+}
+
+/* Préambule replié */
+.cm-vis-preamble-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  margin: 4px 0 10px;
+  background: var(--wq-doc-surface, #f1f5f9);
+  border: 1px solid var(--wq-doc-border, #cbd5e1);
+  border-inline-start: 3px solid var(--wq-doc-primary, var(--brand-navy));
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  user-select: none;
+}
+
+.cm-vis-preamble-pill:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+}
+
+.cm-vis-preamble-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--wq-doc-primary, var(--brand-navy));
+}
+
+.cm-vis-preamble-meta {
+  font-size: 11.5px;
+  color: var(--wq-doc-muted, #475569);
+}
+
+/* Balises structurelles discrètes */
+.cm-vis-struct-divider {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--wq-doc-muted, #94a3b8);
+  border-bottom: 1px dashed var(--wq-doc-border, #e2e8f0);
+  padding: 2px 0;
+  margin: 6px 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cm-vis-struct-header {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--wq-doc-primary, var(--brand-navy));
+  margin: 8px 0 2px;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Titres de sections */
+.cm-line.cm-vis-heading-line {
+  padding-top: 8px;
+  padding-bottom: 4px;
+}
+
+.cm-line.cm-vis-h1-line {
+  margin-top: 10px;
+  border-bottom: var(--wq-doc-h1-border, 1px solid #dbe4f0);
+}
+
+.cm-vis-heading {
+  font-family: var(--wq-doc-font-sans, system-ui, -apple-system, "Segoe UI", "Amiri", sans-serif);
+  color: var(--wq-doc-primary, var(--brand-navy));
+  font-weight: 700;
+}
+
+.cm-vis-h1 {
+  font-size: 1.45em;
+  line-height: 1.35;
+}
+
+.cm-vis-h2 {
+  font-size: 1.24em;
+  color: var(--wq-doc-accent, #1e3a5f);
+}
+
+.cm-vis-h3 {
+  font-size: 1.1em;
+  color: #334155;
+}
+
+.cm-vis-h4 {
+  font-size: 1em;
+  color: var(--wq-doc-muted, #475569);
+}
+
+/* Mise en forme en ligne */
+.cm-vis-bold {
+  font-weight: 700;
+}
+
+.cm-vis-italic {
+  font-style: italic;
+}
+
+.cm-vis-underline {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cm-vis-code {
+  font-family: var(--wq-doc-font-mono, "DejaVu Sans Mono", ui-monospace, monospace);
+  font-size: 0.88em;
+  background: var(--wq-doc-surface, #f1f5f9);
+  color: var(--wq-doc-text, #0f172a);
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--wq-doc-border, #e2e8f0);
+}
+
+.cm-vis-smallcaps {
+  font-variant: small-caps;
+}
+
+.cm-vis-sans {
+  font-family: var(--wq-doc-font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+}
+
+.cm-vis-serif {
+  font-family: var(--wq-doc-font-main, "Georgia", "Amiri", serif);
+}
+
+.cm-vis-sup {
+  vertical-align: super;
+  font-size: 0.78em;
+}
+
+.cm-vis-sub {
+  vertical-align: sub;
+  font-size: 0.78em;
+}
+
+/* Listes */
+.cm-line.cm-vis-list-line {
+  padding-inline-start: 24px !important;
+}
+
+.cm-vis-list-bullet {
+  display: inline-block;
+  min-width: 18px;
+  font-family: var(--wq-doc-font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  font-weight: 700;
+  color: var(--wq-doc-primary, var(--brand-navy));
+  margin-inline-end: 6px;
+  cursor: pointer;
+}
+
+.cm-vis-list-label {
+  display: inline-block;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.88em;
+  font-weight: 700;
+  color: #0f172a;
+  background: #e2e8f0;
+  padding: 0 6px;
+  border-radius: 4px;
+  margin-inline-end: 6px;
+  cursor: pointer;
+}
+
+/* Citations & Résumés */
+.cm-line.cm-vis-quote-line {
+  background: var(--wq-doc-surface, #f8fafc);
+  border-inline-start: 3px solid var(--wq-doc-accent, var(--brand-gold));
+  padding-inline-start: 16px !important;
+  font-style: italic;
+  color: var(--wq-doc-muted, #334155);
+}
+
+.cm-line.cm-vis-abstract-line {
+  background: var(--wq-doc-surface, #f1f5f9);
+  border-inline-start: 3px solid var(--wq-doc-primary, var(--brand-navy));
+  padding-inline-start: 16px !important;
+  color: var(--wq-doc-text, #1e293b);
+}
+
+/* Équations KaTeX */
+.cm-vis-math-inline {
+  display: inline-block;
+  padding: 0 3px;
+  border-radius: 4px;
+  cursor: pointer;
+  vertical-align: baseline;
+  transition: background-color 0.12s ease;
+}
+
+.cm-vis-math-inline:hover {
+  background: rgba(15, 118, 110, 0.1);
+}
+
+.cm-vis-math-display {
+  display: block;
+  margin: 8px 0;
+  padding: 10px 14px;
+  text-align: center;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  cursor: pointer;
+  overflow-x: auto;
+}
+
+.cm-vis-math-display:hover {
+  border-color: #0f766e;
+  background: #f0fdfa;
+}
+
+.cm-vis-math-fallback {
+  font-family: "DejaVu Sans Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+  color: #991b1b;
+}
+
+/* Blocs bruts gris éditables au clic (Principe 2 — zéro perte) */
+.cm-vis-raw-block {
+  margin: 8px 0;
+  background: #eef2f6;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #64748b;
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: pointer;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cm-vis-raw-block:hover {
+  background: #e2e8f0;
+  border-color: #64748b;
+}
+
+.cm-vis-raw-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #e2e8f0;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.cm-vis-raw-block-tag {
+  font-family: "DejaVu Sans Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.cm-vis-raw-block-hint {
+  font-size: 11px;
+  color: #475569;
+}
+
+.cm-vis-raw-block-preview {
+  margin: 0;
+  padding: 8px 10px;
+  font-family: "DejaVu Sans Mono", ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #334155;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Puce grise pour macro utilisateur inconnue */
+.cm-vis-raw-chip {
+  display: inline-block;
+  font-family: "DejaVu Sans Mono", ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.35;
+  background: #e2e8f0;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 1px 6px;
+  margin: 0 2px;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+
+.cm-vis-raw-chip:hover {
+  background: #cbd5e1;
+  color: #0f172a;
+}
+
+/* Surbrillance légère lorsqu'un bloc brut ou une formule est ouvert en cours d'édition */
+.cm-line.cm-vis-raw-editing-line {
+  background: #f1f5f9;
+  font-family: "DejaVu Sans Mono", "Amiri", ui-monospace, monospace;
+  font-size: 13.5px;
+  border-inline-start: 3px solid #64748b;
+}
+
+.cm-line.cm-vis-math-editing-line {
+  background: #f0fdfa;
+  font-family: "DejaVu Sans Mono", ui-monospace, monospace;
+  font-size: 13.5px;
+  border-inline-start: 3px solid #0f766e;
+}
+
+.cm-vis-comment {
+  color: #94a3b8;
+  font-size: 0.88em;
+  font-style: italic;
+}
+
+
+/* Autocomplétion & IntelliSense LaTeX CodeMirror 6 (T2.9) */
+.cm-tooltip.cm-tooltip-autocomplete {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.42);
+  color: #e2e8f0;
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Arabic", sans-serif;
+  overflow: hidden;
+  z-index: 60;
+}
+
+.cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-height: 240px;
+  min-width: 240px;
+  max-width: 440px;
+  font-family: "DejaVu Sans Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+}
+
+.cm-tooltip-autocomplete ul li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 10px;
+  color: #e2e8f0;
+  direction: ltr;
+  text-align: left;
+}
+
+.cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--brand-navy);
+  color: #ffffff;
+  box-shadow: inset 3px 0 0 var(--brand-gold);
+}
+
+.cm-completionLabel {
+  font-weight: 600;
+  unicode-bidi: plaintext;
+}
+
+.cm-completionMatchedText {
+  color: #fde68a;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.cm-completionDetail {
+  margin-left: auto;
+  font-size: 11px;
+  font-style: normal;
+  opacity: 0.78;
+  color: #93c5fd;
+  white-space: nowrap;
+}
+
+.cm-tooltip.cm-completionInfo {
+  background: #111c33;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  color: #e2e8f0;
+  padding: 7px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  max-width: 290px;
+  unicode-bidi: plaintext;
+}
+

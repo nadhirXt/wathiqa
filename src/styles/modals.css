@@ -1,0 +1,498 @@
+/* Modal Outil Images (T1.8) */
+.wq-img-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 20px;
+}
+
+.wq-img-modal {
+  width: 100%;
+  max-width: 680px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #111c33;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.5);
+  color: var(--text-light);
+}
+
+.wq-img-modal-header,
+.wq-img-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.wq-img-modal-footer {
+  border-bottom: none;
+  border-top: 1px solid var(--border-subtle);
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.wq-img-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.wq-img-modal-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wq-img-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.wq-img-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.wq-img-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.wq-img-grid input[type="text"],
+.wq-img-grid select {
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid #475569;
+  background: #0f172a;
+  color: var(--text-light);
+  font-size: 12.5px;
+}
+
+.wq-img-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.wq-img-code-preview pre {
+  margin: 4px 0 0;
+  padding: 10px;
+  background: #0b1220;
+  border: 1px solid #24324d;
+  border-radius: 5px;
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-x: auto;
+}
+
+
+/* Éditeur visuel de Tableaux (T2.5 — S08) */
+.wq-table-modal {
+  width: 100%;
+  max-width: 960px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  background: #111c33;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.55);
+  color: var(--text-light);
+  overflow: hidden;
+}
+
+.wq-table-body {
+  padding: 12px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.wq-table-paste-box {
+  background: #0f172a;
+  border: 1px solid #24324d;
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wq-table-paste-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.wq-table-paste-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #86efac;
+  background: rgba(22, 163, 74, 0.18);
+  border: 1px solid rgba(22, 163, 74, 0.4);
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.wq-table-paste-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.wq-table-paste-row textarea {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px solid #334155;
+  background: #162238;
+  color: var(--text-light);
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 11.5px;
+  resize: vertical;
+}
+
+.wq-table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  background: #0b1220;
+  border: 1px solid #24324d;
+  border-radius: 6px;
+}
+
+.wq-table-toolgroup {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.wq-table-inline-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+}
+
+.wq-table-inline-select select {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: var(--text-light);
+  font-size: 11.5px;
+}
+
+.wq-table-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.wq-table-grid-wrap {
+  overflow: auto;
+  max-height: 280px;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.wq-table-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  color: #0f172a;
+}
+
+.wq-table-corner,
+.wq-table-row-head,
+.wq-table-col-head {
+  background: #e2e8f0;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  font-size: 11px;
+  user-select: none;
+}
+
+.wq-table-corner,
+.wq-table-row-head {
+  width: 34px;
+  text-align: center;
+  padding: 4px;
+}
+
+.wq-table-col-head {
+  padding: 4px 6px;
+  min-width: 110px;
+}
+
+.wq-table-col-title {
+  margin-right: 6px;
+  font-weight: 700;
+}
+
+.wq-table-align-pills {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.wq-align-pill {
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid #94a3b8;
+  border-radius: 3px;
+  background: #f8fafc;
+  color: #334155;
+  cursor: pointer;
+}
+
+.wq-align-pill.active {
+  background: var(--brand-navy);
+  border-color: var(--brand-navy);
+  color: #ffffff;
+}
+
+.wq-table-grid tr.is-header-row {
+  background: #f1f5f9;
+}
+
+.wq-table-cell {
+  border: 1px solid #cbd5e1;
+  padding: 0;
+  vertical-align: middle;
+}
+
+.wq-table-cell.is-selected {
+  background: #dbeafe;
+  outline: 1px solid #2563eb;
+}
+
+.wq-table-cell.is-anchor {
+  outline: 2px solid var(--brand-navy);
+  outline-offset: -2px;
+}
+
+.wq-table-cell input {
+  width: 100%;
+  min-width: 90px;
+  border: none;
+  background: transparent;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  color: #0f172a;
+  outline: none;
+}
+
+.wq-table-cell input.is-bold {
+  font-weight: 700;
+}
+
+.wq-table-cell input.is-italic {
+  font-style: italic;
+}
+
+
+/* Panneau TeX Live / MiKTeX & Installateur paquets (T2.8) */
+.wq-btn-shell-warn {
+  background: #92400e;
+  border-color: #d49b15;
+  color: #fef3c7;
+  font-weight: 600;
+}
+
+.wq-texenv-modal {
+  width: 100%;
+  max-width: 780px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #111c33;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.55);
+  color: var(--text-light);
+  overflow: hidden;
+}
+
+.wq-texenv-section {
+  background: #0f172a;
+  border: 1px solid #24324d;
+  border-radius: 7px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.wq-texenv-bin-pill {
+  background: #162238;
+  border: 1px solid #334155;
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  color: #bae6fd;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wq-texenv-tools-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wq-texenv-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  border: 1px solid #334155;
+}
+
+.wq-texenv-tool.is-ok {
+  background: rgba(22, 163, 74, 0.16);
+  border-color: rgba(22, 163, 74, 0.45);
+  color: #86efac;
+}
+
+.wq-texenv-tool.is-missing {
+  background: rgba(148, 163, 184, 0.08);
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+.wq-texenv-path-form {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.wq-texenv-path-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wq-texenv-path-row input,
+.wq-texenv-search-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid #475569;
+  background: #162238;
+  color: var(--text-light);
+  font-size: 12.5px;
+}
+
+.wq-texenv-pkg-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 6px;
+  background: #0b1220;
+  border: 1px solid #24324d;
+  border-radius: 5px;
+}
+
+.wq-texenv-pkg-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wq-texenv-pkg-pill:hover {
+  background: #283548;
+  border-color: #60a5fa;
+}
+
+.wq-texenv-pkg-ext {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.wq-texenv-pkg-more {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 2px 6px;
+}
+
+.wq-texenv-install-feedback {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wq-texenv-install-feedback.is-ok {
+  background: rgba(22, 163, 74, 0.14);
+  border: 1px solid rgba(22, 163, 74, 0.45);
+  color: #bbf7d0;
+}
+
+.wq-texenv-install-feedback.is-err {
+  background: rgba(220, 38, 38, 0.14);
+  border: 1px solid rgba(220, 38, 38, 0.45);
+  color: #fecaca;
+}
+
+.wq-texenv-install-feedback pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 110px;
+  overflow-y: auto;
+  font-size: 11px;
+}
+
