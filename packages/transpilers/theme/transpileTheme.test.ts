@@ -6,16 +6,21 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { verifyGeneratedLatex } from "../hash/guard.ts";
 import {
+  ACADEMIC_PRESET_IDS,
   THEME_PRESET_IDS,
   checkThemeFileProtection,
   createThemePreset,
+  defaultHeadingLevelStyle,
   ensureThemeInputInDocument,
+  injectInlineThemeInPreamble,
   normalizeHexColor,
   parseThemeConfig,
+  removeInlineThemeFromPreamble,
   sanitizeHeaderFooterText,
   sanitizeIdentifierName,
   serializeThemeConfig,
   transpileThemeToLatex,
+  type ThemeExtensionHook,
   type WathiqaThemeConfig,
 } from "./transpileTheme.ts";
 
@@ -282,5 +287,381 @@ describe("Transpileur pur theme.json -> wathiqa-theme.tex + wathiqa-hash (T2.3 �
       ].join("\n"),
     );
     assert.ok(compileTempLatexProject("lualatex", bilingualTex, bilingualMain) > 1024);
+  });
+
+  it("génère du LaTeX minimal pour les 4 nouvelles bases académiques et compile en pdflatex/lualatex", () => {
+    assert.deepEqual([...ACADEMIC_PRESET_IDS], [
+      "latex-classic",
+      "thesis",
+      "ieee-acm",
+      "book-academic",
+      "beamer",
+    ]);
+
+    for (const id of ACADEMIC_PRESET_IDS) {
+      const preset = createThemePreset(id);
+      const roundtrip = parseThemeConfig(serializeThemeConfig(preset));
+      assert.deepEqual(roundtrip, preset, `Roundtrip JSON échoué sur ${id}`);
+    }
+
+    // 1. Article LaTeX Classique : n'impose ni fontspec, ni geometry, ni fancyhdr, ni tcolorbox
+    const classic = createThemePreset("latex-classic");
+    const classicOut = transpileThemeToLatex(classic);
+    assert.equal(classicOut.requiresUnicodeEngine, false);
+    assert.equal(classicOut.texBody.includes("\\usepackage{fontspec}"), false);
+    assert.equal(classicOut.texBody.includes("\\usepackage{tcolorbox}"), false);
+    assert.equal(classicOut.texBody.includes("\\usepackage{fancyhdr}"), false);
+    assert.equal(classicOut.texBody.includes("\\usepackage[a4paper"), false);
+
+    const classicMain = ensureThemeInputInDocument(
+      [
+        "\\documentclass[11pt,a4paper]{article}",
+        "\\begin{document}",
+        "\\section{Introduction}",
+        "Texte classique avec formule $E = mc^2$.",
+        "\\end{document}",
+        "",
+      ].join("\n"),
+    );
+    assert.ok(compileTempLatexProject("pdflatex", classicOut.texWithHeader, classicMain) > 1024);
+    assert.ok(compileTempLatexProject("lualatex", classicOut.texWithHeader, classicMain) > 1024);
+
+    // 2. IEEE/ACM : TeX Gyre Termes + unicode-math + caption
+    const ieee = createThemePreset("ieee-acm");
+    const ieeeOut = transpileThemeToLatex(ieee);
+    assert.equal(ieeeOut.requiresUnicodeEngine, true);
+    assert.ok(ieeeOut.texBody.includes("\\usepackage{unicode-math}"));
+    assert.ok(ieeeOut.texBody.includes("\\setmathfont{TeX Gyre Termes Math}"));
+    assert.ok(ieeeOut.texBody.includes("\\usepackage[font=footnotesize, labelfont=bf, labelsep=period]{caption}"));
+    const ieeeMain = ensureThemeInputInDocument(
+      [
+        "\\documentclass[10pt,a4paper]{article}",
+        "\\begin{document}",
+        "\\section{Méthodologie}",
+        "Équation : $\\int_0^1 x^2\\,dx = \\frac{1}{3}$.",
+        "\\begin{theorem}Théorème de convergence.\\end{theorem}",
+        "\\end{document}",
+        "",
+      ].join("\n"),
+    );
+    assert.ok(compileTempLatexProject("lualatex", ieeeOut.texWithHeader, ieeeMain) > 1024);
+
+    // 3. Thèse (`report`) + amsthm
+    const thesis = createThemePreset("thesis");
+    const thesisOut = transpileThemeToLatex(thesis);
+    assert.ok(thesisOut.texBody.includes("\\usepackage{amsthm}"));
+    const thesisMain = ensureThemeInputInDocument(
+      [
+        "\\documentclass[12pt,a4paper,twoside]{report}",
+        "\\begin{document}",
+        "\\chapter{État de l'art}",
+        "\\section{Contexte}",
+        "\\begin{definition}Définition formelle.\\end{definition}",
+        "\\end{document}",
+        "",
+      ].join("\n"),
+    );
+    assert.ok(compileTempLatexProject("lualatex", thesisOut.texWithHeader, thesisMain) > 1024);
+
+    // 4. Livre universitaire (`book`) + tcolorbox théorèmes
+    const book = createThemePreset("book-academic");
+    const bookOut = transpileThemeToLatex(book);
+    assert.ok(bookOut.texBody.includes("leftrule="));
+    const bookMain = ensureThemeInputInDocument(
+      [
+        "\\documentclass[11pt,a4paper]{book}",
+        "\\begin{document}",
+        "\\chapter{Analyse}",
+        "\\begin{theorem}Énoncé principal.\\end{theorem}",
+        "\\end{document}",
+        "",
+      ].join("\n"),
+    );
+    assert.ok(compileTempLatexProject("lualatex", bookOut.texWithHeader, bookMain) > 1024);
+  });
+
+  it("gère la personnalisation totale (couleurs par élément, titres granulaires, 6 zones, typographie) et l'injection inline", () => {
+    const customCfg: WathiqaThemeConfig = {
+      ...createThemePreset("latex-classic"),
+      name: "Personnalisation Complète",
+      documentKind: "article",
+      customMarginsEnabled: true,
+      fonts: {
+        main: "TeX Gyre Pagella",
+        sans: "TeX Gyre Heros",
+        mono: "TeX Gyre Cursor",
+        arabic: "Amiri",
+        headings: "TeX Gyre Heros",
+        math: "TeX Gyre Pagella Math",
+      },
+      colorOverrides: {
+        pageBackground: "#FFFDF7",
+        bodyText: "#1E293B",
+        sectionHeading: "#7C2D12",
+        subsectionHeading: "#0F52BA",
+        headingRule: "#D97706",
+        linksEnabled: true,
+        linkColor: "#0F52BA",
+        citeColor: "#14532D",
+        urlColor: "#7C2D12",
+        headerFooterText: "#475569",
+        headerFooterRule: "#CBD5E1",
+      },
+      headingsGranular: {
+        mode: "granular",
+        levels: {
+          section: {
+            ...defaultHeadingLevelStyle("section"),
+            fontRole: "custom",
+            customFont: "TeX Gyre Heros",
+            numbering: "roman",
+            align: "center",
+            rule: "top-bottom",
+            ruleWidthPt: 0.8,
+          },
+          subsection: {
+            ...defaultHeadingLevelStyle("subsection"),
+            fontRole: "sans",
+            italic: true,
+            smallCaps: true,
+            rule: "left-bar",
+            ruleWidthPt: 1,
+          },
+          subsubsection: {
+            ...defaultHeadingLevelStyle("subsubsection"),
+            numbering: "none",
+          },
+        },
+      },
+      headerFooter: {
+        enabled: true,
+        headerLeft: "Université",
+        headerCenter: "\\leftmark",
+        headerRight: "2026",
+        footerLeft: "Confidentiel",
+        footerCenter: "\\thepage",
+        footerRight: "Wathiqa",
+        headRulePt: 0.5,
+        footRulePt: 0.4,
+        twoside: true,
+      },
+      theorems: {
+        mode: "amsthm-classic",
+        numberWithin: "section",
+      },
+      typography: {
+        paragraphMode: "parskip",
+        parSkipPt: 6,
+        customLineStretch: 1.25,
+        captions: {
+          enabled: true,
+          fontSize: "small",
+          labelFormat: "smallcaps",
+          separator: "endash",
+          align: "centering",
+        },
+        lists: {
+          enabled: true,
+          compact: true,
+          bullet: "diamond",
+        },
+      },
+    };
+
+    const parsedRoundtrip = parseThemeConfig(serializeThemeConfig(customCfg));
+    assert.deepEqual(parsedRoundtrip, customCfg);
+
+    const out = transpileThemeToLatex(customCfg);
+    assert.ok(out.texBody.includes("\\pagecolor{WathiqaPageBg}"));
+    assert.ok(out.texBody.includes("\\hypersetup{colorlinks=true"));
+    assert.ok(out.texBody.includes("\\renewcommand{\\thesection}{\\Roman{section}}"));
+    assert.ok(out.texBody.includes("\\wathiqaHeadFontSection"));
+    assert.ok(out.texBody.includes("\\fancyfoot[R]"));
+    assert.ok(out.texBody.includes("\\usepackage{parskip}"));
+    assert.ok(out.texBody.includes("\\usepackage{enumitem}"));
+    assert.equal(out.texBody.includes("\\titleformat{\\chapter}"), false);
+
+    // Injection directe dans le préambule + bascule propre vers fichier externe
+    const rawDoc = [
+      "\\documentclass[11pt,a4paper]{article}",
+      "\\begin{document}",
+      "\\section{Premier Chapitre}",
+      "Un paragraphe avec référence \\ref{sec:next} et liste :",
+      "\\begin{itemize}",
+      "  \\item Élément 1",
+      "  \\item Élément 2",
+      "\\end{itemize}",
+      "\\subsection{Sous-section}\\label{sec:next}",
+      "\\subsubsection{Sans numéro}",
+      "\\begin{theorem}Preuve directe.\\end{theorem}",
+      "\\end{document}",
+      "",
+    ].join("\n");
+
+    const inlineDoc = injectInlineThemeInPreamble(rawDoc, out.texBody);
+    assert.ok(inlineDoc.includes("% [wathiqa-theme:start]"));
+    assert.ok(inlineDoc.includes("% [wathiqa-theme:end]"));
+    assert.equal(inlineDoc.includes("\\input{wathiqa-theme.tex}"), false);
+
+    // Compiler le fichier unique avec thème intégré en inline !
+    assert.ok(compileTempLatexProject("lualatex", "% inutilisé", inlineDoc) > 1024);
+
+    // Bascule retour vers fichier externe retire le bloc inline
+    const externalAgain = ensureThemeInputInDocument(inlineDoc);
+    assert.ok(externalAgain.includes("\\input{wathiqa-theme.tex}"));
+    assert.equal(externalAgain.includes("% [wathiqa-theme:start]"), false);
+    assert.equal(removeInlineThemeFromPreamble(inlineDoc).includes("% [wathiqa-theme:start]"), false);
+  });
+
+  it("personnalise Parties, Chapitres (6 styles visuels) et Paragraphes (indentfirst, ragged2e, \\paragraph) et compile en pdflatex", () => {
+    const styles = [
+      "classic",
+      "giant-number",
+      "color-banner",
+      "double-rule",
+      "academic-frame",
+      "left-bar",
+    ] as const;
+
+    for (const vStyle of styles) {
+      const cfg: WathiqaThemeConfig = {
+        ...createThemePreset("latex-classic"),
+        documentKind: "report",
+        headingsGranular: {
+          mode: "granular",
+          levels: {
+            part: {
+              ...defaultHeadingLevelStyle("part"),
+              visualStyle: vStyle,
+              prefixLabel: "Partie",
+              numberColor: "#B45309",
+            },
+            chapter: {
+              ...defaultHeadingLevelStyle("chapter"),
+              visualStyle: vStyle,
+              prefixLabel: "Chapitre",
+              numberColor: "#1E3A5F",
+            },
+            paragraph: {
+              ...defaultHeadingLevelStyle("paragraph"),
+              paragraphHeadingMode: vStyle === "classic" ? "hang" : "accent",
+            },
+          },
+        },
+        typography: {
+          paragraphMode: "indent",
+          parIndentEm: 1.75,
+          parSkipPt: 4,
+          paragraphAlign: "left",
+          indentFirst: true,
+        },
+      };
+      const parsed = parseThemeConfig(serializeThemeConfig(cfg));
+      assert.equal(parsed.headingsGranular?.levels.chapter?.visualStyle, vStyle);
+      assert.equal(parsed.typography?.indentFirst, true);
+      assert.equal(parsed.typography?.paragraphAlign, "left");
+
+      const out = transpileThemeToLatex(cfg);
+      assert.ok(out.texBody.includes("\\titleformat{\\part}"));
+      assert.ok(out.texBody.includes("\\titleformat{\\chapter}"));
+      assert.ok(out.texBody.includes("\\titleformat{\\paragraph}"));
+      assert.ok(out.texBody.includes("\\usepackage{indentfirst}"));
+      assert.ok(out.texBody.includes("\\usepackage{ragged2e}"));
+    }
+
+    // Compilation réelle pdflatex avec bandeau coloré + numéro géant + indentfirst + paragraph accentué
+    const compileCfg: WathiqaThemeConfig = {
+      ...createThemePreset("latex-classic"),
+      documentKind: "report",
+      headingsGranular: {
+        mode: "granular",
+        levels: {
+          part: {
+            ...defaultHeadingLevelStyle("part"),
+            visualStyle: "double-rule",
+            prefixLabel: "Partie",
+            numberColor: "#B45309",
+          },
+          chapter: {
+            ...defaultHeadingLevelStyle("chapter"),
+            visualStyle: "giant-number",
+            prefixLabel: "Chapitre",
+            numberColor: "#1E3A5F",
+          },
+          paragraph: {
+            ...defaultHeadingLevelStyle("paragraph"),
+            paragraphHeadingMode: "accent",
+          },
+        },
+      },
+      typography: {
+        paragraphMode: "indent",
+        parIndentEm: 1.5,
+        parSkipPt: 4,
+        paragraphAlign: "justified",
+        indentFirst: true,
+      },
+    };
+    const out = transpileThemeToLatex(compileCfg);
+    const reportMain = ensureThemeInputInDocument(
+      [
+        "\\documentclass[12pt,a4paper]{report}",
+        "\\usepackage[utf8]{inputenc}",
+        "\\usepackage[T1]{fontenc}",
+        "\\begin{document}",
+        "\\part{Fondements}",
+        "\\chapter{Analyse}",
+        "\\section{Cadre}",
+        "\\paragraph{Remarque}Texte du paragraphe.",
+        "\\end{document}",
+        "",
+      ].join("\n"),
+    );
+    assert.ok(compileTempLatexProject("pdflatex", out.texWithHeader, reportMain) > 2048);
+  });
+
+  it("exécute les hooks extensibles (slots toc T3.6 / pageFrame T3.7) sans grossir l'assembleur", () => {
+    const cfg: WathiqaThemeConfig = {
+      ...createThemePreset("latex-classic"),
+      toc: { enabled: true, style: "dotted" },
+      pageFrame: { enabled: true, border: "classic" },
+    };
+    const roundTripped = parseThemeConfig(serializeThemeConfig(cfg));
+    assert.deepEqual(roundTripped.toc, { enabled: true, style: "dotted" });
+    assert.deepEqual(roundTripped.pageFrame, { enabled: true, border: "classic" });
+
+    const tocHook: ThemeExtensionHook = {
+      id: "toc",
+      slot: "after-headings",
+      emit(ctx, lines) {
+        if (ctx.config.toc?.enabled) {
+          ctx.packages.add("tocloft");
+          lines.push("% --- Extension TOC (test) ---");
+          lines.push("\\usepackage{tocloft}");
+          lines.push("");
+        }
+      },
+    };
+    const pageFrameHook: ThemeExtensionHook = {
+      id: "pageFrame",
+      slot: "after-components",
+      emit(ctx, lines) {
+        if (ctx.config.pageFrame?.enabled) {
+          ctx.packages.add("eso-pic");
+          lines.push("% --- Extension PageFrame (test) ---");
+          lines.push("\\usepackage{eso-pic}");
+          lines.push("");
+        }
+      },
+    };
+
+    const out = transpileThemeToLatex(roundTripped, ".wathiqa/theme.json", {
+      extensions: [tocHook, pageFrameHook],
+    });
+    assert.ok(out.texBody.includes("\\usepackage{tocloft}"));
+    assert.ok(out.texBody.includes("\\usepackage{eso-pic}"));
+    assert.ok(out.packagesUsed.includes("tocloft"));
+    assert.ok(out.packagesUsed.includes("eso-pic"));
+    assert.ok(verifyGeneratedLatex(out.texWithHeader).isUntouched);
   });
 });
