@@ -32,6 +32,7 @@ export function parseTikzNumberingConfig(
     if (!isPlainRecord(candidate)) return undefined;
     const shape: TikzBadgeShape =
       candidate.shape === "circle" ||
+      candidate.shape === "square" ||
       candidate.shape === "rounded" ||
       candidate.shape === "diamond" ||
       candidate.shape === "pill"
@@ -50,11 +51,15 @@ export function parseTikzNumberingConfig(
   };
 
   const enumB = parseBadge(raw.enumerateBadge);
+  const itemB = parseBadge(raw.itemizeBadge);
+  const descB = parseBadge(raw.descriptionBadge);
   const pageB = parseBadge(raw.pageNumberBadge);
   const exoB = parseBadge(raw.exerciseBadge);
-  if (enumB || pageB || exoB) {
+  if (enumB || itemB || descB || pageB || exoB) {
     return {
       ...(enumB ? { enumerateBadge: enumB } : {}),
+      ...(itemB ? { itemizeBadge: itemB } : {}),
+      ...(descB ? { descriptionBadge: descB } : {}),
       ...(pageB ? { pageNumberBadge: pageB } : {}),
       ...(exoB ? { exerciseBadge: exoB } : {}),
     };

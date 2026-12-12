@@ -169,6 +169,7 @@ export const AR_MESSAGES: UiMessages = {
   ribbonDirRtl: "اتجاه من اليمين لليسار (RTL)",
   ribbonBulletList: "قائمة نقطية",
   ribbonOrderedList: "قائمة مرقّمة",
+  ribbonDescriptionList: "قائمة تعريفات (description)",
   ribbonQuote: "اقتباس",
   ribbonInsertTable: "+ جدول",
   ribbonInsertImage: "+ صورة",

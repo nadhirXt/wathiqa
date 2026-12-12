@@ -383,6 +383,34 @@ export function WordRibbon({
             >
               1.
             </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("descriptionList") ? "active" : ""}`}
+              onClick={() =>
+                editor
+                  ?.chain()
+                  .focus()
+                  .insertContent({
+                    type: "descriptionList",
+                    content: [
+                      {
+                        type: "descriptionItem",
+                        content: [
+                          { type: "descriptionTerm", content: [{ type: "text", text: "Terme" }] },
+                          {
+                            type: "descriptionDetails",
+                            content: [{ type: "text", text: "Définition." }],
+                          },
+                        ],
+                      },
+                    ],
+                  })
+                  .run()
+              }
+              title={t.ribbonDescriptionList}
+            >
+              Dt:
+            </button>
           </div>
 
           <div className="wq-ribbon-group">
@@ -838,6 +866,34 @@ export function WordRibbon({
               title={t.ribbonOrderedList}
             >
               1.
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("descriptionList") ? "active" : ""}`}
+              onClick={() =>
+                editor
+                  ?.chain()
+                  .focus()
+                  .insertContent({
+                    type: "descriptionList",
+                    content: [
+                      {
+                        type: "descriptionItem",
+                        content: [
+                          { type: "descriptionTerm", content: [{ type: "text", text: "Terme" }] },
+                          {
+                            type: "descriptionDetails",
+                            content: [{ type: "text", text: "Définition." }],
+                          },
+                        ],
+                      },
+                    ],
+                  })
+                  .run()
+              }
+              title={t.ribbonDescriptionList}
+            >
+              Dt:
             </button>
             <button
               type="button"

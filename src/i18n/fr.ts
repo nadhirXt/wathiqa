@@ -171,6 +171,7 @@ export const FR_MESSAGES: UiMessages = {
   ribbonDirRtl: "Sens droite à gauche (RTL / Arabe)",
   ribbonBulletList: "Liste à puces",
   ribbonOrderedList: "Liste numérotée",
+  ribbonDescriptionList: "Liste de définitions (description)",
   ribbonQuote: "Citation",
   ribbonInsertTable: "+ Tableau",
   ribbonInsertImage: "+ Image",

@@ -158,6 +158,7 @@ export interface UiMessages {
   ribbonDirRtl: string;
   ribbonBulletList: string;
   ribbonOrderedList: string;
+  ribbonDescriptionList: string;
   ribbonQuote: string;
   ribbonInsertTable: string;
   ribbonInsertImage: string;

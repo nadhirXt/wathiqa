@@ -18,6 +18,7 @@ const PRESERVED_BLOCK_TYPES = [
   "paragraph",
   "bulletList",
   "orderedList",
+  "descriptionList",
   "blockquote",
   "table",
   "mathBlock",
@@ -81,6 +82,12 @@ export const LatexTextStyleMark = Mark.create({
     else if (ff === "sans") styles.push("font-family: var(--wq-doc-font-sans, system-ui, sans-serif)");
     else if (ff === "mono") styles.push("font-family: var(--wq-doc-font-mono, ui-monospace, monospace)");
     else if (ff === "smallcaps") styles.push("font-variant: small-caps");
+    else if (typeof ff === "string" && ff.trim()) {
+      const safeFf = ff.replace(/["\\;{}\r\n]/g, "").trim();
+      if (safeFf) {
+        styles.push(`font-family: "${safeFf}", var(--wq-doc-font-main, Georgia, serif)`);
+      }
+    }
 
     const fsKey = String(HTMLAttributes.fontSize ?? "");
     if (fsKey && LATEX_SIZE_CSS_MAP[fsKey]) {
@@ -333,6 +340,13 @@ export const FigureBlockNode = Node.create({
       caption: { default: "" },
       label: { default: "" },
       placement: { default: "htbp" },
+      layoutMode: { default: "fixed" },
+      alignment: { default: "center" },
+      wrapSide: { default: "r" },
+      gridItemsJson: { default: "" },
+      freeXCm: { default: 3 },
+      freeYCm: { default: 5 },
+      freeLayer: { default: "front" },
     };
   },
 
@@ -511,6 +525,130 @@ export const AutoBidiDirectionExtension = Extension.create({
   },
 });
 
+export const DescriptionTermNode = Node.create({
+  name: "descriptionTerm",
+  content: "inline*",
+  defining: true,
+  parseHTML() {
+    return [{ tag: "dt" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["dt", mergeAttributes(HTMLAttributes, { class: "wq-desc-term" }), 0];
+  },
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const { state, view } = this.editor;
+        const { $from } = state.selection;
+        if ($from.parent.type.name !== "descriptionTerm") {
+          return false;
+        }
+        const afterTermPos = $from.after();
+        if (afterTermPos + 1 <= state.doc.content.size) {
+          this.editor.commands.setTextSelection(afterTermPos + 1);
+          view.focus();
+          return true;
+        }
+        return false;
+      },
+    };
+  },
+});
+
+export const DescriptionDetailsNode = Node.create({
+  name: "descriptionDetails",
+  content: "inline*",
+  defining: true,
+  parseHTML() {
+    return [{ tag: "dd" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["dd", mergeAttributes(HTMLAttributes, { class: "wq-desc-details" }), 0];
+  },
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const { state } = this.editor;
+        const { $from } = state.selection;
+        if ($from.parent.type.name !== "descriptionDetails") {
+          return false;
+        }
+        const itemDepth = $from.depth - 1;
+        if (itemDepth < 1 || $from.node(itemDepth).type.name !== "descriptionItem") {
+          return false;
+        }
+        const itemNode = $from.node(itemDepth);
+        const listDepth = itemDepth - 1;
+        const termEmpty = (itemNode.firstChild?.textContent.trim().length ?? 0) === 0;
+        const detailsEmpty = $from.parent.textContent.trim().length === 0;
+
+        if (termEmpty && detailsEmpty && listDepth >= 1) {
+          const afterList = $from.after(listDepth);
+          const itemStart = $from.before(itemDepth);
+          const itemEnd = $from.after(itemDepth);
+          const listNode = $from.node(listDepth);
+          if (listNode.childCount <= 1) {
+            return this.editor
+              .chain()
+              .deleteRange({ from: $from.before(listDepth), to: afterList })
+              .insertContentAt($from.before(listDepth), { type: "paragraph" })
+              .focus()
+              .run();
+          }
+          return this.editor
+            .chain()
+            .deleteRange({ from: itemStart, to: itemEnd })
+            .insertContentAt(afterList - (itemEnd - itemStart), { type: "paragraph" })
+            .focus()
+            .run();
+        }
+
+        const insertAt = $from.after(itemDepth);
+        return this.editor
+          .chain()
+          .insertContentAt(insertAt, {
+            type: "descriptionItem",
+            content: [
+              { type: "descriptionTerm" },
+              { type: "descriptionDetails" },
+            ],
+          })
+          .setTextSelection(insertAt + 2)
+          .focus()
+          .run();
+      },
+    };
+  },
+});
+
+export const DescriptionItemNode = Node.create({
+  name: "descriptionItem",
+  content: "descriptionTerm descriptionDetails",
+  defining: true,
+  parseHTML() {
+    return [{ tag: "div[data-wq-desc-item]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "div",
+      mergeAttributes(HTMLAttributes, { "data-wq-desc-item": "1", class: "wq-desc-item" }),
+      0,
+    ];
+  },
+});
+
+export const DescriptionListNode = Node.create({
+  name: "descriptionList",
+  group: "block",
+  content: "descriptionItem+",
+  parseHTML() {
+    return [{ tag: "dl" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["dl", mergeAttributes(HTMLAttributes, { class: "wq-desc-list" }), 0];
+  },
+});
+
 export function createWathiqaTiptapExtensions() {
   return [
     StarterKit.configure({
@@ -533,6 +671,10 @@ export function createWathiqaTiptapExtensions() {
     LatexTextStyleMark,
     WathiqaBlockPreserveExtension,
     AutoBidiDirectionExtension,
+    DescriptionListNode,
+    DescriptionItemNode,
+    DescriptionTermNode,
+    DescriptionDetailsNode,
     InlineMathNode,
     InlineLatexRawNode,
     MathBlockNode,

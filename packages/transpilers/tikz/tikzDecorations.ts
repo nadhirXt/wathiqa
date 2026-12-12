@@ -36,7 +36,7 @@ export const ALL_TIKZ_HEADING_LEVELS: readonly TikzHeadingLevel[] = [
   "subparagraph",
 ];
 
-export type TikzBadgeShape = "circle" | "rounded" | "diamond" | "pill";
+export type TikzBadgeShape = "circle" | "square" | "rounded" | "diamond" | "pill";
 
 export interface TikzNumberBadgeSpec {
   enabled: boolean;
@@ -49,6 +49,8 @@ export interface TikzNumberBadgeSpec {
 
 export interface TikzNumberingDecorationConfig {
   enumerateBadge?: TikzNumberBadgeSpec;
+  itemizeBadge?: TikzNumberBadgeSpec;
+  descriptionBadge?: TikzNumberBadgeSpec;
   pageNumberBadge?: TikzNumberBadgeSpec;
   exerciseBadge?: TikzNumberBadgeSpec;
 }
@@ -1064,6 +1066,8 @@ function buildTikzBadgeMacro(
   ];
   if (badge.shape === "circle") {
     opts.push("circle");
+  } else if (badge.shape === "square") {
+    opts.push("rectangle", "rounded corners=0pt");
   } else if (badge.shape === "diamond") {
     libs.add("shapes.geometric");
     opts.push("diamond", "inner sep=1.5pt");
@@ -1087,10 +1091,93 @@ function buildTikzBadgeMacro(
   ];
 }
 
+function buildTikzBulletMacro(
+  macroName: string,
+  colorPrefix: string,
+  badge: TikzNumberBadgeSpec,
+  libs: Set<string>,
+): string[] {
+  const fillHex = cleanHex(badge.fillColor, "#0F766E").replace(/^#/, "");
+  const strokeHex = cleanHex(badge.strokeColor, "#0F766E").replace(/^#/, "");
+
+  const opts: string[] = [
+    `draw=${colorPrefix}Stroke`,
+    `fill=${colorPrefix}Fill`,
+    "inner sep=0pt",
+  ];
+  if (badge.shape === "circle") {
+    opts.push("circle", "minimum size=5.5pt");
+  } else if (badge.shape === "square") {
+    opts.push("rectangle", "rounded corners=0pt", "minimum size=5.5pt");
+  } else if (badge.shape === "diamond") {
+    libs.add("shapes.geometric");
+    opts.push("diamond", "minimum size=6.5pt");
+  } else if (badge.shape === "pill") {
+    opts.push("rectangle", "rounded corners=2.4pt", "minimum width=9pt", "minimum height=4.6pt");
+  } else {
+    opts.push("rectangle", "rounded corners=1.4pt", "minimum size=5.8pt");
+  }
+  if (badge.dropShadow) {
+    libs.add("shadows");
+    opts.push("drop shadow={opacity=0.22}");
+  }
+
+  return [
+    `\\definecolor{${colorPrefix}Fill}{HTML}{${fillHex}}`,
+    `\\definecolor{${colorPrefix}Stroke}{HTML}{${strokeHex}}`,
+    `\\DeclareRobustCommand{${macroName}}{%`,
+    `  \\tikz[baseline=-0.55ex]{\\node[${opts.join(", ")}] {};}%`,
+    "}",
+  ];
+}
+
+function buildTikzDescriptionTagMacro(
+  macroName: string,
+  colorPrefix: string,
+  badge: TikzNumberBadgeSpec,
+  libs: Set<string>,
+): string[] {
+  const fillHex = cleanHex(badge.fillColor, "#1E3A8A").replace(/^#/, "");
+  const strokeHex = cleanHex(badge.strokeColor, "#1E3A8A").replace(/^#/, "");
+  const textHex = cleanHex(badge.textColor, "#FFFFFF").replace(/^#/, "");
+
+  const opts: string[] = [
+    `draw=${colorPrefix}Stroke`,
+    `fill=${colorPrefix}Fill`,
+    `text=${colorPrefix}Text`,
+    "font=\\sffamily\\bfseries\\footnotesize",
+    "inner xsep=5pt",
+    "inner ysep=1.8pt",
+  ];
+  if (badge.shape === "circle" || badge.shape === "pill") {
+    opts.push("rectangle", "rounded corners=7pt", "inner xsep=6.5pt");
+  } else if (badge.shape === "square") {
+    opts.push("rectangle", "rounded corners=0pt");
+  } else if (badge.shape === "diamond") {
+    libs.add("shapes.misc");
+    opts.push("chamfered rectangle", "chamfered rectangle xsep=3pt");
+  } else {
+    opts.push("rectangle", "rounded corners=3pt");
+  }
+  if (badge.dropShadow) {
+    libs.add("shadows");
+    opts.push("drop shadow={opacity=0.2}");
+  }
+
+  return [
+    `\\definecolor{${colorPrefix}Fill}{HTML}{${fillHex}}`,
+    `\\definecolor{${colorPrefix}Stroke}{HTML}{${strokeHex}}`,
+    `\\definecolor{${colorPrefix}Text}{HTML}{${textHex}}`,
+    `\\DeclareRobustCommand{${macroName}}[1]{%`,
+    `  \\tikz[baseline=(char.base)]{\\node[${opts.join(", ")}] (char) {#1};}%`,
+    "}",
+  ];
+}
+
 /**
- * Compiles custom TikZ numbering decorations (ordered lists via `enumitem`,
- * page numbers via `fancyhdr`, and auto-numbered exercise badges) into
- * conflict-free LaTeX macros for `wathiqa-theme.tex`.
+ * Compiles custom TikZ numbering decorations (ordered/bulleted/description lists
+ * via `enumitem`, page numbers via `fancyhdr`, and auto-numbered exercise badges)
+ * into conflict-free LaTeX macros for `wathiqa-theme.tex`.
  */
 export function transpileTikzNumberingLatex(
   numbering: TikzNumberingDecorationConfig | undefined,
@@ -1099,9 +1186,11 @@ export function transpileTikzNumberingLatex(
     return { latexLines: [], packages: [], tikzLibraries: [] };
   }
   const hasEnum = Boolean(numbering.enumerateBadge?.enabled);
+  const hasItemize = Boolean(numbering.itemizeBadge?.enabled);
+  const hasDesc = Boolean(numbering.descriptionBadge?.enabled);
   const hasPage = Boolean(numbering.pageNumberBadge?.enabled);
   const hasExo = Boolean(numbering.exerciseBadge?.enabled);
-  if (!hasEnum && !hasPage && !hasExo) {
+  if (!hasEnum && !hasItemize && !hasDesc && !hasPage && !hasExo) {
     return { latexLines: [], packages: [], tikzLibraries: [] };
   }
 
@@ -1122,7 +1211,37 @@ export function transpileTikzNumberingLatex(
       ),
     );
     latexLines.push(
-      "\\setlist[enumerate,1]{label=\\wathiqaTikzEnumBadge{\\arabic*}, leftmargin=*, itemsep=0.35em}",
+      "\\setlist[enumerate,1]{label=\\wathiqaTikzEnumBadge{\\arabic*}, ref=\\arabic*, leftmargin=*, itemsep=0.35em}",
+    );
+  }
+
+  if (hasItemize && numbering.itemizeBadge) {
+    packages.add("enumitem");
+    latexLines.push(
+      ...buildTikzBulletMacro(
+        "\\wathiqaTikzItemBullet",
+        "WathiqaItemBullet",
+        numbering.itemizeBadge,
+        libs,
+      ),
+    );
+    latexLines.push(
+      "\\setlist[itemize,1]{label=\\wathiqaTikzItemBullet, leftmargin=*, itemsep=0.3em}",
+    );
+  }
+
+  if (hasDesc && numbering.descriptionBadge) {
+    packages.add("enumitem");
+    latexLines.push(
+      ...buildTikzDescriptionTagMacro(
+        "\\wathiqaTikzDescBadge",
+        "WathiqaDescTag",
+        numbering.descriptionBadge,
+        libs,
+      ),
+    );
+    latexLines.push(
+      "\\setlist[description]{format=\\normalfont\\wathiqaTikzDescBadge, leftmargin=1.6em, labelsep=0.6em, itemsep=0.35em}",
     );
   }
 

@@ -1,9 +1,13 @@
 import {
   transpileFigureLatex,
   transpileTableLatex,
+  transpileWordInteractiveFigure,
+  type FigureAlignment,
   type TableCellSpec,
   type TableColumnAlign,
   type TableStyleMode,
+  type WordGridImageSlot,
+  type WordImageLayoutMode,
 } from "../../../packages/transpilers/index.ts";
 import {
   analyzeDocumentLanguages,
@@ -109,6 +113,15 @@ function normalizeNodeForFingerprint(node: TiptapJsonNode): Record<string, unkno
       }
       if (k === "dir" && (v === null || v === "auto")) {
         continue;
+      }
+      if (node.type === "figureBlock") {
+        if (k === "layoutMode" && v === "fixed") continue;
+        if (k === "alignment" && v === "center") continue;
+        if (k === "wrapSide" && v === "r") continue;
+        if (k === "gridItemsJson" && v === "") continue;
+        if (k === "freeXCm" && v === 3) continue;
+        if (k === "freeYCm" && v === 5) continue;
+        if (k === "freeLayer" && v === "front") continue;
       }
       if (v !== null && v !== undefined) {
         rawAttrs[k] = v;
@@ -400,11 +413,19 @@ const NAMED_LATEX_COLOR_HEX: Record<string, string> = {
   lightgray: "#CBD5E1",
 };
 
+let activeNamedColorLookup: Record<string, string> = {};
+let activeHexToColorNameLookup: Record<string, string> = {};
+
 function parseLatexColorSpec(modelOpt: string | null, rawColor: string): string | null {
   const clean = rawColor.trim();
   if (!clean) return null;
   if (modelOpt?.trim().toUpperCase() === "HTML" || /^[0-9A-Fa-f]{6}$/.test(clean)) {
     return `#${clean.replace(/^#/, "").toUpperCase()}`;
+  }
+  const customNamed =
+    activeNamedColorLookup[clean] ?? activeNamedColorLookup[clean.toLowerCase()];
+  if (customNamed) {
+    return customNamed;
   }
   const named = NAMED_LATEX_COLOR_HEX[clean.toLowerCase()];
   return named ?? null;
@@ -701,7 +722,7 @@ export function parseInlineLatexToTiptap(
       }
     }
 
-    // Groupe `{...}` : vérifier d'abord une taille locale `{\large Texte}`, sinon `inlineLatexRaw`
+    // Groupe `{...}` : taille locale `{\large Texte}` ou police locale `{\fontspec{Nom} Texte}`, sinon `inlineLatexRaw`
     if (ch === "{") {
       const grp = readBalancedBraces(raw, i);
       if (grp) {
@@ -714,6 +735,37 @@ export function parseInlineLatexToTiptap(
           out.push(...parseInlineLatexToTiptap(sizeM[2]!, nextMarks));
           i = grp.endIdx;
           continue;
+        }
+        const fontspecPrefix = /^\\fontspec(?=[{\s])/.exec(grp.content);
+        if (fontspecPrefix) {
+          let fPos = fontspecPrefix[0].length;
+          while (fPos < grp.content.length && (grp.content[fPos] === " " || grp.content[fPos] === "\t")) {
+            fPos++;
+          }
+          if (grp.content[fPos] === "{") {
+            const fontGrp = readBalancedBraces(grp.content, fPos);
+            if (fontGrp) {
+              const rawFontName = fontGrp.content.trim();
+              const cleanFont = rawFontName.replace(/[^A-Za-z0-9 ._-]/g, "").replace(/\s+/g, " ").trim();
+              const afterFont = grp.content.slice(fontGrp.endIdx);
+              const spaceAfter = /^\s+([\s\S]+)$/.exec(afterFont);
+              if (
+                cleanFont &&
+                cleanFont === rawFontName &&
+                cleanFont !== "serif" &&
+                cleanFont !== "sans" &&
+                cleanFont !== "mono" &&
+                cleanFont !== "smallcaps" &&
+                spaceAfter?.[1]
+              ) {
+                flushPlain();
+                const nextMarks = mergeLatexStyleMarks(activeMarks, { fontFamily: cleanFont });
+                out.push(...parseInlineLatexToTiptap(spaceAfter[1], nextMarks));
+                i = grp.endIdx;
+                continue;
+              }
+            }
+          }
         }
         flushPlain();
         out.push({
@@ -854,6 +906,117 @@ function tryParseListEnvironment(raw: string, ordered: boolean): TiptapJsonNode 
   return {
     type: ordered ? "orderedList" : "bulletList",
     content: listItems,
+  };
+}
+
+function readBalancedBrackets(text: string, openIndex: number): { content: string; endIndex: number } | null {
+  if (text[openIndex] !== "[") {
+    return null;
+  }
+  let bracketDepth = 0;
+  let braceDepth = 0;
+  for (let i = openIndex; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\\" && i + 1 < text.length) {
+      i++;
+      continue;
+    }
+    if (ch === "{") {
+      braceDepth++;
+    } else if (ch === "}" && braceDepth > 0) {
+      braceDepth--;
+    } else if (braceDepth === 0) {
+      if (ch === "[") {
+        bracketDepth++;
+      } else if (ch === "]") {
+        bracketDepth--;
+        if (bracketDepth === 0) {
+          return {
+            content: text.slice(openIndex + 1, i),
+            endIndex: i,
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function tryParseDescriptionEnvironment(raw: string): TiptapJsonNode | null {
+  const openRe = /^\\begin\{description\}(\s*\[[^\]]*\])?/;
+  const closeSuffix = "\\end{description}";
+  const openMatch = openRe.exec(raw);
+  if (!openMatch || !raw.endsWith(closeSuffix)) {
+    return null;
+  }
+  const inner = raw.slice(openMatch[0].length, raw.length - closeSuffix.length);
+  if (/\\begin\{/.test(inner)) {
+    return null;
+  }
+
+  const lines = inner.split("\n");
+  const entries: Array<{ term: string; details: string }> = [];
+  let hasSeenItem = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (hasSeenItem && entries.length > 0) {
+        entries[entries.length - 1]!.details += "\n";
+      }
+      continue;
+    }
+    if (/^%/.test(trimmed)) {
+      return null;
+    }
+    const itemPrefix = /^\\item\s*/.exec(trimmed);
+    if (itemPrefix) {
+      const restStart = itemPrefix[0].length;
+      if (trimmed[restStart] !== "[") {
+        return null;
+      }
+      const bracket = readBalancedBrackets(trimmed, restStart);
+      if (!bracket) {
+        return null;
+      }
+      hasSeenItem = true;
+      entries.push({
+        term: bracket.content.trim(),
+        details: trimmed.slice(bracket.endIndex + 1).trim(),
+      });
+    } else if (hasSeenItem && entries.length > 0) {
+      const cur = entries[entries.length - 1]!;
+      cur.details = cur.details ? `${cur.details}\n${trimmed}` : trimmed;
+    } else {
+      return null;
+    }
+  }
+
+  if (entries.length === 0) {
+    return null;
+  }
+
+  const items: TiptapJsonNode[] = entries.map(({ term, details }) => {
+    const termInline = parseInlineLatexToTiptap(term.trim());
+    const detailsInline = parseInlineLatexToTiptap(details.trim());
+    return {
+      type: "descriptionItem",
+      content: [
+        {
+          type: "descriptionTerm",
+          ...(termInline.length > 0 ? { content: termInline } : {}),
+        },
+        {
+          type: "descriptionDetails",
+          ...(detailsInline.length > 0 ? { content: detailsInline } : {}),
+        },
+      ],
+    };
+  });
+
+  return {
+    type: "descriptionList",
+    content: items,
   };
 }
 
@@ -1022,8 +1185,24 @@ function splitLatexTableRowCells(row: string): string[] | null {
   return cells;
 }
 
+function extractCaptionAndLabel(body: string): { caption: string; label: string } {
+  let caption = "";
+  const capStart = body.search(/\\(?:caption|captionof\s*\{\s*figure\s*\})\s*\{/);
+  if (capStart !== -1) {
+    const afterCmd = body.slice(capStart).replace(/^\\captionof\s*\{\s*figure\s*\}/, "\\caption");
+    const braceAt = afterCmd.indexOf("{");
+    const grp = readBalancedBraces(afterCmd, braceAt);
+    if (grp) {
+      caption = grp.content.trim();
+    }
+  }
+  const lblMatch = /\\label\s*\{([^}]+)\}/.exec(body);
+  const label = lblMatch?.[1]?.trim() ?? "";
+  return { caption, label };
+}
+
 function tryParseSimpleFigure(raw: string): TiptapJsonNode | null {
-  if (/\\begin\{(?:subfigure|minipage|tikzpicture|tabular)\b/.test(raw)) {
+  if (/\\begin\{(?:minipage|tikzpicture|tabular)\b/.test(raw)) {
     return null;
   }
   const envMatch = /^\\begin\{(figure\*?)\}(?:\s*\[([^\]]*)\])?([\s\S]*)\\end\{\1\}$/.exec(
@@ -1032,7 +1211,46 @@ function tryParseSimpleFigure(raw: string): TiptapJsonNode | null {
   if (!envMatch) {
     return null;
   }
+  const placement = envMatch[2]?.trim() || "htbp";
   const body = envMatch[3] ?? "";
+
+  // Mode 3 : Grille côte à côte (`subfigure`)
+  if (/\\begin\{subfigure\}/.test(body)) {
+    const subMatches = [
+      ...body.matchAll(/\\begin\{subfigure\}(?:\[[^\]]*\])?\{[^}]*\}([\s\S]*?)\\end\{subfigure\}/g),
+    ];
+    if (subMatches.length >= 2 && subMatches.length <= 3) {
+      const slots: WordGridImageSlot[] = [];
+      let outerBody = body;
+      for (const sm of subMatches) {
+        outerBody = outerBody.replace(sm[0], "");
+        const subInner = sm[1] ?? "";
+        const inc = /\\includegraphics(?:\s*\[[^\]]*\])?\s*\{([^}]+)\}/.exec(subInner);
+        if (!inc) return null;
+        const meta = extractCaptionAndLabel(subInner);
+        slots.push({
+          imagePath: inc[1]!.trim(),
+          ...(meta.caption ? { caption: meta.caption } : {}),
+          ...(meta.label ? { label: meta.label } : {}),
+        });
+      }
+      const mainMeta = extractCaptionAndLabel(outerBody);
+      return {
+        type: "figureBlock",
+        attrs: {
+          imagePath: slots[0]!.imagePath,
+          widthFraction: 1,
+          caption: mainMeta.caption,
+          label: mainMeta.label,
+          placement,
+          layoutMode: "grid",
+          gridItemsJson: JSON.stringify(slots),
+        },
+      };
+    }
+    return null;
+  }
+
   const allIncludes = [
     ...body.matchAll(/\\includegraphics(?:\s*\[([^\]]*)\])?\s*\{([^}]+)\}/g),
   ];
@@ -1053,18 +1271,12 @@ function tryParseSimpleFigure(raw: string): TiptapJsonNode | null {
       : 1.0;
   }
 
-  let caption = "";
-  const capStart = body.search(/\\caption\s*\{/);
-  if (capStart !== -1) {
-    const braceAt = body.indexOf("{", capStart);
-    const grp = readBalancedBraces(body, braceAt);
-    if (grp) {
-      caption = grp.content.trim();
-    }
-  }
-
-  const lblMatch = /\\label\s*\{([^}]+)\}/.exec(body);
-  const label = lblMatch?.[1]?.trim() ?? "";
+  const { caption, label } = extractCaptionAndLabel(body);
+  const alignment: FigureAlignment = /\\raggedright\b/.test(body)
+    ? "left"
+    : /\\raggedleft\b/.test(body)
+      ? "right"
+      : "center";
 
   return {
     type: "figureBlock",
@@ -1073,7 +1285,75 @@ function tryParseSimpleFigure(raw: string): TiptapJsonNode | null {
       widthFraction: Math.round(widthFraction * 100) / 100,
       caption,
       label,
-      placement: envMatch[2]?.trim() || "htbp",
+      placement,
+      ...(alignment !== "center" ? { alignment } : {}),
+    },
+  };
+}
+
+function tryParseWrapFigure(raw: string): TiptapJsonNode | null {
+  const m = /^\\begin\{wrapfigure\}\s*(?:\[[^\]]*\])?\s*\{([lLrR])\}\s*\{([0-9]*\.?[0-9]+)?\s*\\(?:textwidth|linewidth|columnwidth)\}([\s\S]*)\\end\{wrapfigure\}$/.exec(
+    raw,
+  );
+  if (!m) return null;
+  const wrapSide = m[1]!.toLowerCase() === "l" ? "l" : "r";
+  const widthFraction = m[2] ? Math.min(0.85, Math.max(0.15, parseFloat(m[2]))) : 0.4;
+  const body = m[3] ?? "";
+  const inc = /\\includegraphics(?:\s*\[[^\]]*\])?\s*\{([^}]+)\}/.exec(body);
+  if (!inc) return null;
+  const { caption, label } = extractCaptionAndLabel(body);
+  return {
+    type: "figureBlock",
+    attrs: {
+      imagePath: inc[1]!.trim(),
+      widthFraction: Math.round(widthFraction * 100) / 100,
+      caption,
+      label,
+      placement: "H",
+      layoutMode: "wrap",
+      ...(wrapSide !== "r" ? { wrapSide } : {}),
+    },
+  };
+}
+
+function tryParseFreeTikzFigure(raw: string): TiptapJsonNode | null {
+  const isEsoPicFree = raw.includes("wathiqa:free-figure-begin");
+  const isLegacyTikzFree = raw.includes("wathiqa-free-figure");
+  if (!isEsoPicFree && !isLegacyTikzFree) return null;
+
+  const esoPosMatch = /\\put\(\\LenToUnit\{([0-9.]+)cm\}\s*,\s*\\LenToUnit\{-([0-9.]+)cm\}\)/.exec(
+    raw,
+  );
+  const tikzPosMatch = /xshift\s*=\s*([0-9.]+)cm\s*,\s*yshift\s*=\s*-([0-9.]+)cm/.exec(raw);
+  const minipageMatch = /\\begin\{minipage\}\{([0-9]*\.?[0-9]+)?\\textwidth\}/.exec(raw);
+  const inc = /\\includegraphics(?:\s*\[[^\]]*\])?\s*\{([^}]+)\}/.exec(raw);
+  if (!inc) return null;
+
+  const posMatch = esoPosMatch ?? tikzPosMatch;
+  const freeXCm = posMatch?.[1] ? parseFloat(posMatch[1]) : 3;
+  const freeYCm = posMatch?.[2] ? parseFloat(posMatch[2]) : 5;
+  const freeLayer: "front" | "behind" =
+    raw.includes("\\AddToShipoutPictureBG*") || raw.includes("layer=behind")
+      ? "behind"
+      : "front";
+  const widthFraction = minipageMatch
+    ? minipageMatch[1]
+      ? Math.min(1, Math.max(0.1, parseFloat(minipageMatch[1])))
+      : 1
+    : 0.45;
+  const { caption, label } = extractCaptionAndLabel(raw);
+  return {
+    type: "figureBlock",
+    attrs: {
+      imagePath: inc[1]!.trim(),
+      widthFraction: Math.round(widthFraction * 100) / 100,
+      caption,
+      label,
+      placement: "H",
+      layoutMode: "free",
+      ...(freeXCm !== 3 ? { freeXCm } : {}),
+      ...(freeYCm !== 5 ? { freeYCm } : {}),
+      ...(freeLayer !== "front" ? { freeLayer } : {}),
     },
   };
 }
@@ -1210,6 +1490,12 @@ function classifyRawBlock(
         return attachPreserveAttrs(listNode, raw, leadingSep, sourceLine);
       }
     }
+    if (envName === "description") {
+      const descNode = tryParseDescriptionEnvironment(raw);
+      if (descNode) {
+        return attachPreserveAttrs(descNode, raw, leadingSep, sourceLine);
+      }
+    }
     if (envName === "quote" || envName === "quotation" || envName === "abstract") {
       const quoteNode = tryParseSimpleBlockquote(raw);
       if (quoteNode) {
@@ -1220,6 +1506,18 @@ function classifyRawBlock(
       const figNode = tryParseSimpleFigure(raw);
       if (figNode) {
         return attachPreserveAttrs(figNode, raw, leadingSep, sourceLine);
+      }
+    }
+    if (envName === "wrapfigure") {
+      const wrapNode = tryParseWrapFigure(raw);
+      if (wrapNode) {
+        return attachPreserveAttrs(wrapNode, raw, leadingSep, sourceLine);
+      }
+    }
+    if (envName === "tikzpicture") {
+      const freeFig = tryParseFreeTikzFigure(raw);
+      if (freeFig) {
+        return attachPreserveAttrs(freeFig, raw, leadingSep, sourceLine);
       }
     }
     if (envName === "table" || envName === "table*" || envName === "tabular") {
@@ -1248,6 +1546,7 @@ function classifyRawBlock(
               single.type === "heading" ||
               single.type === "bulletList" ||
               single.type === "orderedList" ||
+              single.type === "descriptionList" ||
               single.type === "blockquote"
             ) {
               const forcedDir = blockLang === "arabic" ? "rtl" : "ltr";
@@ -1398,6 +1697,43 @@ function splitBodyIntoBlocks(
     const blockStart = pos;
     const sourceLine = countLineAt(blockStart);
 
+    // 0. Bloc TikZ Wathiqa embarqué (`% wathiqa:tikz-begin ...` jusqu'à `% wathiqa:tikz-end`)
+    if (body.startsWith("% wathiqa:tikz-begin ", pos)) {
+      const endMarkerIdx = body.indexOf("\n% wathiqa:tikz-end", pos);
+      if (endMarkerIdx !== -1) {
+        const markerEnd = endMarkerIdx + "\n% wathiqa:tikz-end".length;
+        const raw = body.slice(blockStart, markerEnd);
+        blocks.push(
+          attachPreserveAttrs(
+            {
+              type: "rawLatexBlock",
+              attrs: { envName: "wathiqa-tikz", rawLatex: raw },
+            },
+            raw,
+            leadingSep,
+            sourceLine,
+          ),
+        );
+        pos = markerEnd;
+        continue;
+      }
+    }
+
+    // 0b. Image position libre Wathiqa (`% wathiqa:free-figure-begin` jusqu'à `% wathiqa:free-figure-end`)
+    if (body.startsWith("% wathiqa:free-figure-begin", pos)) {
+      const endMarkerIdx = body.indexOf("\n% wathiqa:free-figure-end", pos);
+      if (endMarkerIdx !== -1) {
+        const markerEnd = endMarkerIdx + "\n% wathiqa:free-figure-end".length;
+        const raw = body.slice(blockStart, markerEnd);
+        const parsedFig = tryParseFreeTikzFigure(raw);
+        if (parsedFig) {
+          blocks.push(attachPreserveAttrs(parsedFig, raw, leadingSep, sourceLine));
+          pos = markerEnd;
+          continue;
+        }
+      }
+    }
+
     // 1. Lignes de commentaires consécutives `% ...`
     if (body[pos] === "%") {
       let end = pos;
@@ -1465,7 +1801,7 @@ function splitBodyIntoBlocks(
     // 5. Titre `\section{...}` ou directive sur une ligne
     const currentLineEnd = body.indexOf("\n", pos);
     const lineSlice = body.slice(pos, currentLineEnd === -1 ? body.length : currentLineEnd);
-    const headCandidate = /^\\(part|chapter|section|subsection|subsubsection|paragraph)(\*)?(?=\s*(?:\[|\{))/.exec(
+    const headCandidate = /^\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)(\*)?(?=\s*(?:\[|\{))/.exec(
       lineSlice,
     );
     if (headCandidate) {
@@ -1576,11 +1912,24 @@ function extractPreambleTitleMeta(preamble: string): {
 /**
  * Convertit un document source LaTeX en arbre JSON TipTap + enveloppe de préservation.
  */
-export function latexToTiptapDoc(source: string): ParsedLatexTiptapDoc {
+export function latexToTiptapDoc(
+  source: string,
+  options?: { nameToHex?: Record<string, string> },
+): ParsedLatexTiptapDoc {
   const hasBom = source.startsWith("\uFEFF");
   const lineEnding: "\n" | "\r\n" = source.includes("\r\n") ? "\r\n" : "\n";
   const withoutBom = hasBom ? source.slice(1) : source;
   const normalized = withoutBom.replace(/\r\n/g, "\n");
+
+  // Auto-index any \definecolor{Name}{HTML}{RRGGBB} in preamble + theme registry
+  const colorMap: Record<string, string> = { ...(options?.nameToHex ?? {}) };
+  for (const m of normalized.matchAll(/\\definecolor\s*\{([^}]+)\}\s*\{HTML\}\s*\{([0-9A-Fa-f]{6})\}/g)) {
+    const cname = m[1]!.trim();
+    const chex = `#${m[2]!.toUpperCase()}`;
+    colorMap[cname] = chex;
+    colorMap[cname.toLowerCase()] = chex;
+  }
+  activeNamedColorLookup = colorMap;
 
   const beginDocIdx = findUncommentedToken(normalized, "\\begin{document}");
   const endDocIdx =
@@ -1698,19 +2047,31 @@ function serializeInlineNodesToLatex(nodes: readonly TiptapJsonNode[] | undefine
           else if (ff === "sans") chunk = `\\textsf{${chunk}}`;
           else if (ff === "mono") chunk = `\\texttt{${chunk}}`;
           else if (ff === "smallcaps") chunk = `\\textsc{${chunk}}`;
+          else if (typeof ff === "string" && ff.trim()) {
+            const safeFont = ff.replace(/[^A-Za-z0-9 ._-]/g, "").replace(/\s+/g, " ").trim();
+            if (safeFont) {
+              chunk = `{\\fontspec{${safeFont}} ${chunk}}`;
+            }
+          }
           const hexColor =
             typeof mark.attrs.color === "string"
               ? mark.attrs.color.trim().replace(/^#/, "").toUpperCase()
               : "";
           if (/^[0-9A-F]{6}$/.test(hexColor)) {
-            chunk = `\\textcolor[HTML]{${hexColor}}{${chunk}}`;
+            const named = activeHexToColorNameLookup[hexColor];
+            chunk = named
+              ? `\\textcolor{${named}}{${chunk}}`
+              : `\\textcolor[HTML]{${hexColor}}{${chunk}}`;
           }
           const hexHi =
             typeof mark.attrs.highlight === "string"
               ? mark.attrs.highlight.trim().replace(/^#/, "").toUpperCase()
               : "";
           if (/^[0-9A-F]{6}$/.test(hexHi)) {
-            chunk = `\\colorbox[HTML]{${hexHi}}{${chunk}}`;
+            const namedHi = activeHexToColorNameLookup[hexHi];
+            chunk = namedHi
+              ? `\\colorbox{${namedHi}}{${chunk}}`
+              : `\\colorbox[HTML]{${hexHi}}{${chunk}}`;
           }
           const fsSize = mark.attrs.fontSize;
           if (typeof fsSize === "string" && LATEX_FONT_SIZE_CMDS.has(fsSize)) {
@@ -1771,6 +2132,19 @@ function serializeListNode(node: TiptapJsonNode, ordered: boolean): string {
     return `  \\item ${lineText}`;
   });
   return `\\begin{${env}}\n${items.join("\n")}\n\\end{${env}}`;
+}
+
+function serializeDescriptionListNode(node: TiptapJsonNode): string {
+  const items = (node.content ?? []).map((di) => {
+    const termNode = di.content?.find((c) => c.type === "descriptionTerm");
+    const detailsNode = di.content?.find((c) => c.type === "descriptionDetails");
+    const termText = serializeInlineNodesToLatex(termNode?.content).trim();
+    const detailsText = serializeInlineNodesToLatex(detailsNode?.content).trim();
+    return detailsText
+      ? `  \\item[${termText}] ${detailsText}`
+      : `  \\item[${termText}]`;
+  });
+  return `\\begin{description}\n${items.join("\n")}\n\\end{description}`;
 }
 
 function serializeBlockquoteNode(node: TiptapJsonNode): string {
@@ -1855,19 +2229,51 @@ function serializeFigureNode(node: TiptapJsonNode): string {
   const widthFraction =
     typeof node.attrs?.widthFraction === "number" ? node.attrs.widthFraction : 0.75;
   const placement =
-    typeof node.attrs?.placement === "string" ? node.attrs.placement : "htbp";
+    typeof node.attrs?.placement === "string" ? node.attrs.placement : "H";
   const caption =
     typeof node.attrs?.caption === "string" ? node.attrs.caption : "";
   const label = typeof node.attrs?.label === "string" ? node.attrs.label : "";
+  const layoutMode: WordImageLayoutMode =
+    node.attrs?.layoutMode === "wrap" ||
+    node.attrs?.layoutMode === "grid" ||
+    node.attrs?.layoutMode === "free"
+      ? node.attrs.layoutMode
+      : "fixed";
+  const alignment: FigureAlignment =
+    node.attrs?.alignment === "left" || node.attrs?.alignment === "right"
+      ? node.attrs.alignment
+      : "center";
+  const wrapSide: "l" | "r" = node.attrs?.wrapSide === "l" ? "l" : "r";
+  const freeXCm = typeof node.attrs?.freeXCm === "number" ? node.attrs.freeXCm : 3;
+  const freeYCm = typeof node.attrs?.freeYCm === "number" ? node.attrs.freeYCm : 5;
+  const freeLayer: "front" | "behind" =
+    node.attrs?.freeLayer === "behind" ? "behind" : "front";
 
-  return transpileFigureLatex({
-    kind: "single",
+  let gridItems: WordGridImageSlot[] | undefined;
+  if (layoutMode === "grid" && typeof node.attrs?.gridItemsJson === "string" && node.attrs.gridItemsJson) {
+    try {
+      const parsed = JSON.parse(node.attrs.gridItemsJson) as WordGridImageSlot[];
+      if (Array.isArray(parsed) && parsed.length >= 2) {
+        gridItems = parsed;
+      }
+    } catch {
+      // Fallback default 2 slots
+    }
+  }
+
+  return transpileWordInteractiveFigure({
+    layoutMode,
     imagePath,
     widthFraction,
+    alignment,
     placement,
-    alignment: "center",
     caption,
     label,
+    wrapSide,
+    gridItems,
+    freeXCm,
+    freeYCm,
+    freeLayer,
   }).latex.trimEnd();
 }
 
@@ -1881,6 +2287,8 @@ function serializeChangedBlock(node: TiptapJsonNode): string {
       return serializeListNode(node, false);
     case "orderedList":
       return serializeListNode(node, true);
+    case "descriptionList":
+      return serializeDescriptionListNode(node);
     case "blockquote":
       return serializeBlockquoteNode(node);
     case "table":
@@ -1914,6 +2322,7 @@ const WRAPPABLE_TEXT_BLOCK_TYPES = new Set([
   "heading",
   "bulletList",
   "orderedList",
+  "descriptionList",
   "blockquote",
 ]);
 
@@ -1959,8 +2368,14 @@ export function tiptapDocToLatex(
   options?: {
     mainDocumentLang?: BilingualLanguageCode;
     wrapOppositeDirBlocks?: boolean;
+    hexToNamedColor?: Record<string, string>;
   },
 ): string {
+  const hasThemeInput = /\\input\s*\{\s*(?:\.wathiqa\/)?wathiqa-theme\.tex\s*\}/.test(
+    envelope.preamblePrefix,
+  );
+  activeHexToColorNameLookup =
+    hasThemeInput && options?.hexToNamedColor ? options.hexToNamedColor : {};
   const blocks = doc.content ?? [];
   const mainLang = options?.mainDocumentLang ?? envelope.detectedMainLang;
   const wrapOpposite =

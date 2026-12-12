@@ -222,11 +222,25 @@ test("all 7 TikZ heading levels (part..subparagraph) and TikZ numbering badges p
     tikzNumbering: {
       enumerateBadge: {
         enabled: true,
-        shape: "circle" as const,
+        shape: "square" as const,
         fillColor: "#1E3A8A",
         strokeColor: "#1E3A8A",
         textColor: "#FFFFFF",
         dropShadow: true,
+      },
+      itemizeBadge: {
+        enabled: true,
+        shape: "diamond" as const,
+        fillColor: "#0F766E",
+        strokeColor: "#0F766E",
+        textColor: "#FFFFFF",
+      },
+      descriptionBadge: {
+        enabled: true,
+        shape: "rounded" as const,
+        fillColor: "#1E3A8A",
+        strokeColor: "#1E3A8A",
+        textColor: "#FFFFFF",
       },
       pageNumberBadge: {
         enabled: true,
@@ -252,6 +266,9 @@ test("all 7 TikZ heading levels (part..subparagraph) and TikZ numbering badges p
   assert.equal(parsed.secnumdepth, 5);
   assert.equal(parsed.tocdepth, 5);
   assert.equal(parsed.tikzNumbering?.enumerateBadge?.enabled, true);
+  assert.equal(parsed.tikzNumbering?.enumerateBadge?.shape, "square");
+  assert.equal(parsed.tikzNumbering?.itemizeBadge?.shape, "diamond");
+  assert.equal(parsed.tikzNumbering?.descriptionBadge?.shape, "rounded");
   assert.equal(parsed.tikzNumbering?.pageNumberBadge?.shape, "pill");
   assert.equal(parsed.tikzNumbering?.exerciseBadge?.enabled, true);
 
@@ -267,6 +284,9 @@ test("all 7 TikZ heading levels (part..subparagraph) and TikZ numbering badges p
     "\\wathiqaTikzHeadingParagraph",
     "\\wathiqaTikzHeadingSubparagraph",
     "\\wathiqaTikzEnumBadge",
+    "ref=\\arabic*",
+    "\\wathiqaTikzItemBullet",
+    "\\wathiqaTikzDescBadge",
     "\\wathiqaTikzPageBadge",
     "\\wathiqaExercice",
   ]) {
@@ -295,9 +315,17 @@ test("all 7 TikZ heading levels (part..subparagraph) and TikZ numbering badges p
       "Texte du sous-paragraphe.",
       "\\wathiqaExercice{Suites convergentes}",
       "\\begin{enumerate}",
-      "  \\item Montrer la convergence.",
-      "  \\item Calculer la limite.",
+      "  \\item\\label{it:conv} Montrer la convergence.",
+      "  \\item Calculer la limite (voir point~\\ref{it:conv}).",
       "\\end{enumerate}",
+      "\\begin{itemize}",
+      "  \\item Premier point losange TikZ.",
+      "  \\item Second point.",
+      "\\end{itemize}",
+      "\\begin{description}",
+      "  \\item[Norme] Application sous-additive et homogène.",
+      "  \\item[Convergence] Tendance vers une limite unique.",
+      "\\end{description}",
       "\\section*{Conclusion sans numero}",
       "Texte final.",
       "\\end{document}",

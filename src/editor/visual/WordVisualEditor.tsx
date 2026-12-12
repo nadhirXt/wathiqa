@@ -652,6 +652,27 @@ export const WordVisualEditor = forwardRef<
           case "orderedList":
             editor.chain().focus().toggleOrderedList().run();
             break;
+          case "descriptionList":
+            editor
+              .chain()
+              .focus()
+              .insertContent({
+                type: "descriptionList",
+                content: [
+                  {
+                    type: "descriptionItem",
+                    content: [
+                      { type: "descriptionTerm", content: [{ type: "text", text: "Terme" }] },
+                      {
+                        type: "descriptionDetails",
+                        content: [{ type: "text", text: "Définition du terme." }],
+                      },
+                    ],
+                  },
+                ],
+              })
+              .run();
+            break;
           case "table":
             editor
               .chain()

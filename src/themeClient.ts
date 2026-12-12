@@ -1,14 +1,24 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
   checkThemeFileProtection,
+  clampNumber,
   createThemePreset,
   ensureThemeInputInDocument,
+  injectInlineThemeInPreamble,
+  LATEX_ORIGINAL_MAIN_FONT,
+  LATEX_ORIGINAL_MATH_FONT,
+  LATEX_ORIGINAL_MONO_FONT,
+  LATEX_ORIGINAL_SANS_FONT,
   normalizeHexColor,
+  PAIRED_MATH_FONTS,
   parseThemeConfig,
+  sanitizeIdentifierName,
   type ThemeDocumentKind,
+  type ThemeInjectionMode,
   type ThemePaletteConfig,
   type ThemeProfileId,
   type ThemeProtectionReport,
+  transpileThemeToLatex,
   type WathiqaThemeConfig,
 } from "../packages/transpilers/index.ts";
 import { stripManagedBilingualPreamble } from "./editor/visual/latexBilingual.ts";
@@ -17,6 +27,7 @@ import { isTauriRuntime } from "./fsClient.ts";
 export interface SystemFontsCatalog {
   allFonts: string[];
   arabicFonts: string[];
+  mathFonts?: string[];
   source: string;
 }
 
@@ -33,6 +44,13 @@ export interface SavedProjectTheme {
   themeJsonPath: string;
   themeTexPath: string;
   sha256Tex: string;
+}
+
+export interface SavedUserThemeItem {
+  id: string;
+  name: string;
+  updatedAt: number;
+  themeJson: string;
 }
 
 export type ThemeStudioGuardMode =
@@ -54,17 +72,206 @@ export interface QuickPalettePreset {
   palette: ThemePaletteConfig;
 }
 
+export type AcademicFontRole = "serif" | "sans" | "mono" | "arabic";
+
+export interface AcademicFontMeta {
+  family: string;
+  role: AcademicFontRole;
+  badge: string;
+  description: string;
+  sampleText: string;
+  pairedMath?: string;
+  alwaysInclude?: boolean;
+}
+
+export interface FontOptionEntry {
+  family: string;
+  role: AcademicFontRole | "system";
+  badge?: string;
+  description?: string;
+  sampleText: string;
+  isLatexOriginal?: boolean;
+}
+
+export interface PartitionedFontCatalog {
+  pinned: FontOptionEntry[];
+  academic: FontOptionEntry[];
+  system: FontOptionEntry[];
+}
+
+export interface MathFontOption {
+  value: string;
+  label: string;
+  badge?: string;
+}
+
+export const ACADEMIC_LATEX_FONTS: readonly AcademicFontMeta[] = [
+  {
+    family: LATEX_ORIGINAL_MAIN_FONT,
+    role: "serif",
+    badge: "Original LaTeX",
+    description: "Police classique par défaut de LaTeX (Computer / Latin Modern)",
+    sampleText: "Théorème 1.2 — AaBbCc 0123",
+    pairedMath: LATEX_ORIGINAL_MATH_FONT,
+    alwaysInclude: true,
+  },
+  {
+    family: LATEX_ORIGINAL_SANS_FONT,
+    role: "sans",
+    badge: "Original LaTeX",
+    description: "Sans-serif natif de LaTeX",
+    sampleText: "Section 2.1 — AaBbCc 0123",
+    pairedMath: LATEX_ORIGINAL_MATH_FONT,
+    alwaysInclude: true,
+  },
+  {
+    family: LATEX_ORIGINAL_MONO_FONT,
+    role: "mono",
+    badge: "Original LaTeX",
+    description: "Chasse fixe native de LaTeX",
+    sampleText: "\\newcommand{\\fx}{x^2}",
+    alwaysInclude: true,
+  },
+  {
+    family: "TeX Gyre Termes",
+    role: "serif",
+    badge: "Times · IEEE",
+    description: "Standard des revues scientifiques IEEE et ACM",
+    sampleText: "Journal Article — AaBbCc 0123",
+    pairedMath: "TeX Gyre Termes Math",
+  },
+  {
+    family: "TeX Gyre Pagella",
+    role: "serif",
+    badge: "Palatino · Thèse",
+    description: "Classique des ouvrages et thèses universitaires",
+    sampleText: "Mémoire & Thèse — AaBbCc 0123",
+    pairedMath: "TeX Gyre Pagella Math",
+  },
+  {
+    family: "TeX Gyre Bonum",
+    role: "serif",
+    badge: "Bookman",
+    description: "Empattements ouverts, grande lisibilité imprimée",
+    sampleText: "Chapitre III — AaBbCc 0123",
+    pairedMath: "TeX Gyre Bonum Math",
+  },
+  {
+    family: "TeX Gyre Schola",
+    role: "serif",
+    badge: "Schoolbook",
+    description: "Clarté des manuels et polycopiés de cours",
+    sampleText: "Cours magistral — AaBbCc 0123",
+    pairedMath: "TeX Gyre Schola Math",
+  },
+  {
+    family: "Libertinus Serif",
+    role: "serif",
+    badge: "Libertinus",
+    description: "Typographie académique moderne et riche",
+    sampleText: "Monographie — AaBbCc 0123",
+    pairedMath: "Libertinus Math",
+  },
+  {
+    family: "STIX Two Text",
+    role: "serif",
+    badge: "STIX · AMS",
+    description: "Conçue pour les éditeurs scientifiques (AMS/SIAM)",
+    sampleText: "Transactions — AaBbCc 0123",
+    pairedMath: "STIX Two Math",
+  },
+  {
+    family: "EB Garamond",
+    role: "serif",
+    badge: "Garamond",
+    description: "Élégance classique pour lettres et sciences humaines",
+    sampleText: "Humanités — AaBbCc 0123",
+  },
+  {
+    family: "TeX Gyre Heros",
+    role: "sans",
+    badge: "Helvetica · LaTeX",
+    description: "Titres sobres et diapositives académiques",
+    sampleText: "1. Introduction — AaBbCc",
+  },
+  {
+    family: "TeX Gyre Adventor",
+    role: "sans",
+    badge: "Géométrique",
+    description: "Titres modernes épurés",
+    sampleText: "Présentation — AaBbCc",
+  },
+  {
+    family: "Fira Sans",
+    role: "sans",
+    badge: "Metropolis",
+    description: "Recommandée pour Beamer Metropolis",
+    sampleText: "Diapositive — AaBbCc",
+    pairedMath: "Fira Math",
+  },
+  {
+    family: "TeX Gyre Cursor",
+    role: "mono",
+    badge: "Courier · LaTeX",
+    description: "Listings de code et algorithmes",
+    sampleText: "for (i = 0; i < n; i++)",
+  },
+  {
+    family: "DejaVu Sans Mono",
+    role: "mono",
+    badge: "Unicode Mono",
+    description: "Monospace à couverture Unicode étendue",
+    sampleText: "λx. f(x) ∈ ℝ",
+  },
+  {
+    family: "FreeSerif",
+    role: "serif",
+    badge: "GNU FreeFont",
+    description: "Large couverture multilingue latin/arabe",
+    sampleText: "Multilingue — AaBbCc",
+  },
+  {
+    family: "FreeSans",
+    role: "sans",
+    badge: "GNU FreeFont",
+    description: "Sans-serif multilingue",
+    sampleText: "Titres — AaBbCc",
+  },
+  {
+    family: "Amiri",
+    role: "arabic",
+    badge: "Naskh · Classique",
+    description: "Référence académique pour l'arabe (Al-Amiriya)",
+    sampleText: "بحث علمي متكامل ٢٠٢٦",
+    alwaysInclude: true,
+  },
+  {
+    family: "Noto Naskh Arabic",
+    role: "arabic",
+    badge: "Noto Naskh",
+    description: "Corps de texte arabe moderne et net",
+    sampleText: "وثيقة علمية حديثة ٢٠٢٦",
+  },
+  {
+    family: "Scheherazade New",
+    role: "arabic",
+    badge: "Naskh · Étendu",
+    description: "Prise en charge complète des voyelles et signes",
+    sampleText: "نَصٌّ عَرَبِيٌّ مُشَكَّلٌ",
+  },
+];
+
 export const QUICK_PALETTES: readonly QuickPalettePreset[] = [
   {
-    id: "marine-gold",
-    label: "Marine & Or",
+    id: "latex-noir",
+    label: "LaTeX Noir Pur",
     palette: {
-      primary: "#003A70",
-      accent: "#D49B15",
-      text: "#0F172A",
+      primary: "#000000",
+      accent: "#1E3A5F",
+      text: "#000000",
       muted: "#475569",
-      surface: "#F5F8FC",
-      border: "#B8C7D9",
+      surface: "#F8FAFC",
+      border: "#94A3B8",
     },
   },
   {
@@ -77,6 +284,18 @@ export const QUICK_PALETTES: readonly QuickPalettePreset[] = [
       muted: "#475569",
       surface: "#F8FAFC",
       border: "#CBD5E1",
+    },
+  },
+  {
+    id: "marine-gold",
+    label: "Marine & Or",
+    palette: {
+      primary: "#003A70",
+      accent: "#D49B15",
+      text: "#0F172A",
+      muted: "#475569",
+      surface: "#F5F8FC",
+      border: "#B8C7D9",
     },
   },
   {
@@ -107,6 +326,14 @@ export const QUICK_PALETTES: readonly QuickPalettePreset[] = [
 
 const FALLBACK_FONTS: SystemFontsCatalog = {
   allFonts: [
+    LATEX_ORIGINAL_MAIN_FONT,
+    LATEX_ORIGINAL_SANS_FONT,
+    LATEX_ORIGINAL_MONO_FONT,
+    LATEX_ORIGINAL_MATH_FONT,
+    "TeX Gyre Termes",
+    "TeX Gyre Pagella",
+    "TeX Gyre Heros",
+    "TeX Gyre Cursor",
     "Amiri",
     "DejaVu Sans",
     "DejaVu Sans Mono",
@@ -114,11 +341,18 @@ const FALLBACK_FONTS: SystemFontsCatalog = {
     "FreeMono",
     "FreeSans",
     "FreeSerif",
-    "Latin Modern Roman",
   ],
   arabicFonts: ["Amiri", "FreeSerif", "Noto Naskh Arabic"],
+  mathFonts: [
+    LATEX_ORIGINAL_MATH_FONT,
+    "TeX Gyre Termes Math",
+    "TeX Gyre Pagella Math",
+    "TeX Gyre DejaVu Math",
+  ],
   source: "fallback",
 };
+
+const LOCAL_USER_THEMES_KEY = "wathiqa.userThemes.v1";
 
 export async function listSystemFonts(): Promise<SystemFontsCatalog> {
   if (!isTauriRuntime()) {
@@ -150,6 +384,101 @@ export async function saveProjectTheme(params: {
     themeTex: params.themeTex,
     forceOverwrite: params.forceOverwrite,
   });
+}
+
+function readLocalUserThemes(): SavedUserThemeItem[] {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) {
+      return [];
+    }
+    const raw = window.localStorage.getItem(LOCAL_USER_THEMES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SavedUserThemeItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalUserThemes(items: SavedUserThemeItem[]): void {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(LOCAL_USER_THEMES_KEY, JSON.stringify(items));
+    }
+  } catch {
+    // Stockage local indisponible
+  }
+}
+
+export async function listUserThemes(): Promise<SavedUserThemeItem[]> {
+  if (isTauriRuntime()) {
+    return invoke<SavedUserThemeItem[]>("list_user_themes");
+  }
+  return readLocalUserThemes().sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export async function saveUserTheme(params: {
+  id: string;
+  name: string;
+  themeJson: string;
+}): Promise<SavedUserThemeItem> {
+  if (isTauriRuntime()) {
+    return invoke<SavedUserThemeItem>("save_user_theme", {
+      id: params.id,
+      name: params.name,
+      themeJson: params.themeJson,
+    });
+  }
+  const safeId =
+    params.id
+      .trim()
+      .replace(/[^A-Za-z0-9_-]/g, "-")
+      .slice(0, 64) || `theme-${Date.now()}`;
+  const item: SavedUserThemeItem = {
+    id: safeId,
+    name: params.name.trim() || safeId,
+    updatedAt: Math.floor(Date.now() / 1000),
+    themeJson: params.themeJson,
+  };
+  const existing = readLocalUserThemes().filter((t) => t.id !== safeId);
+  writeLocalUserThemes([item, ...existing]);
+  return item;
+}
+
+export async function deleteUserTheme(id: string): Promise<boolean> {
+  if (isTauriRuntime()) {
+    return invoke<boolean>("delete_user_theme", { id });
+  }
+  const existing = readLocalUserThemes();
+  const next = existing.filter((t) => t.id !== id);
+  writeLocalUserThemes(next);
+  return next.length !== existing.length;
+}
+
+export function exportThemeAsSty(
+  config: WathiqaThemeConfig,
+  packageName = "wathiqa-custom-theme",
+): string {
+  const safePkg = sanitizeIdentifierName(packageName, "wathiqa-custom-theme")
+    .replace(/\s+/g, "-")
+    .toLowerCase();
+  const transpiled = transpileThemeToLatex(config);
+  const body = transpiled.texBody
+    .split("\n")
+    .map((line) =>
+      line.replace(/^\\usepackage(\[[^\]]*\])?\{([^}]+)\}/, (_m, opt, pkg) =>
+        opt ? `\\RequirePackage${opt}{${pkg}}` : `\\RequirePackage{${pkg}}`,
+      ),
+    )
+    .join("\n");
+  return [
+    "\\NeedsTeXFormat{LaTeX2e}",
+    `\\ProvidesPackage{${safePkg}}[2026/12/05 Theme LaTeX genere par Wathiqa]`,
+    "",
+    body,
+    "\\endinput",
+    "",
+  ].join("\n");
 }
 
 function stripLatexLineComments(source: string): string {
@@ -201,10 +530,13 @@ export function suggestInitialPresetForSource(texSource: string): ThemeProfileId
   if (kind === "beamer") {
     return "beamer";
   }
-  if (kind === "report" || kind === "book") {
-    return "corporate";
+  if (kind === "report") {
+    return "thesis";
   }
-  return "academic";
+  if (kind === "book") {
+    return "book-academic";
+  }
+  return "latex-classic";
 }
 
 /**
@@ -325,23 +657,33 @@ function disableConflictingGeometryInPreamble(texSource: string): string {
 }
 
 /**
- * Prépare la source `.tex` pour recevoir `wathiqa-theme.tex` :
- * 1. Neutralise non destructivement tout `\usepackage[...]{geometry}` dans le préambule
- *    (hors Beamer) afin d'éviter `Option clash for package geometry`.
- * 2. Insère `\input{wathiqa-theme.tex}` avant `\begin{document}` de manière idempotente.
+ * Prépare la source `.tex` pour recevoir le thème :
+ * 1. Neutralise non destructivement tout `\usepackage[...]{geometry}` si le thème gère `geometry`.
+ * 2. Insère soit `\input{wathiqa-theme.tex}` (`external_file`), soit le bloc inline (`inline_preamble`).
  */
 export function prepareDocumentForTheme(
   texSource: string,
-  opts: { injectInput: boolean; documentKind: ThemeDocumentKind },
+  opts: {
+    injectInput: boolean;
+    documentKind: ThemeDocumentKind;
+    injectionMode?: ThemeInjectionMode;
+    texBody?: string;
+    customMarginsEnabled?: boolean;
+  },
 ): string {
   if (!opts.injectInput) {
     return texSource;
   }
   const withoutManagedBidi = stripManagedBilingualPreamble(texSource);
-  const withoutClash =
-    opts.documentKind === "beamer"
-      ? withoutManagedBidi
-      : disableConflictingGeometryInPreamble(withoutManagedBidi);
+  const emitsGeometry =
+    opts.documentKind !== "beamer" && opts.customMarginsEnabled !== false;
+  const withoutClash = emitsGeometry
+    ? disableConflictingGeometryInPreamble(withoutManagedBidi)
+    : withoutManagedBidi;
+
+  if (opts.injectionMode === "inline_preamble" && opts.texBody !== undefined) {
+    return injectInlineThemeInPreamble(withoutClash, opts.texBody);
+  }
   return ensureThemeInputInDocument(withoutClash);
 }
 
@@ -350,14 +692,44 @@ function cleanCssFontFamily(raw: string, fallback: string): string {
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
+function buildFontCssStack(fontName: string, role: "main" | "sans" | "mono" | "arabic"): string {
+  const clean = cleanCssFontFamily(fontName, LATEX_ORIGINAL_MAIN_FONT);
+  const quotes = `"${clean}"`;
+  if (clean === LATEX_ORIGINAL_MAIN_FONT) {
+    return `${quotes}, "LM Roman 10", "Latin Modern Roman", "Computer Modern", Georgia, serif`;
+  }
+  if (clean === LATEX_ORIGINAL_SANS_FONT) {
+    return `${quotes}, "LM Sans 10", "Latin Modern Sans", system-ui, sans-serif`;
+  }
+  if (clean === LATEX_ORIGINAL_MONO_FONT) {
+    return `${quotes}, "LM Mono 10", "Latin Modern Mono", "DejaVu Sans Mono", monospace`;
+  }
+  if (role === "arabic") {
+    return `${quotes}, "Amiri", "Noto Naskh Arabic", serif`;
+  }
+  if (role === "mono") {
+    return `${quotes}, "DejaVu Sans Mono", ui-monospace, monospace`;
+  }
+  if (role === "sans") {
+    return `${quotes}, system-ui, -apple-system, sans-serif`;
+  }
+  return `${quotes}, "Georgia", "Amiri", serif`;
+}
+
 /**
- * Génère les variables CSS appliquées au Mode Visuel CodeMirror à partir de la
- * configuration de thème courante.
+ * Génère les variables CSS appliquées au Mode Visuel à partir de la
+ * configuration de thème courante (et d'une éventuelle police survolée façon Word).
  */
 export function buildVisualThemeCssVars(
   config: WathiqaThemeConfig | null,
+  hoverPreviewFont?: string | null,
 ): Record<string, string> {
   if (!config) {
+    if (hoverPreviewFont && hoverPreviewFont.trim()) {
+      return {
+        "--wq-doc-font-main": buildFontCssStack(hoverPreviewFont, "main"),
+      };
+    }
     return {};
   }
 
@@ -372,34 +744,87 @@ export function buildVisualThemeCssVars(
       }
     : config.palette;
 
+  const ov = config.printMonochrome ? undefined : config.colorOverrides;
+
   const primary = `#${normalizeHexColor(p.primary, "#003A70")}`;
   const accent = `#${normalizeHexColor(p.accent, "#D49B15")}`;
-  const text = `#${normalizeHexColor(p.text, "#0F172A")}`;
+  const text = `#${normalizeHexColor(ov?.bodyText ?? p.text, "#0F172A")}`;
   const muted = `#${normalizeHexColor(p.muted, "#475569")}`;
   const surface = `#${normalizeHexColor(p.surface, "#F5F8FC")}`;
   const border = `#${normalizeHexColor(p.border, "#CBD5E1")}`;
+  const pageBg = ov?.pageBackground
+    ? `#${normalizeHexColor(ov.pageBackground, "#FFFFFF")}`
+    : "#FFFFFF";
 
-  const mainFont = cleanCssFontFamily(config.fonts.main, "FreeSerif");
-  const sansFont = cleanCssFontFamily(config.fonts.sans, "FreeSans");
-  const monoFont = cleanCssFontFamily(config.fonts.mono, "DejaVu Sans Mono");
-  const arabicFont = cleanCssFontFamily(config.fonts.arabic, "Amiri");
+  const effectiveMain =
+    hoverPreviewFont && hoverPreviewFont.trim()
+      ? hoverPreviewFont
+      : config.fonts.main;
+  const effectiveHeadings =
+    config.fonts.headings && config.fonts.headings.trim()
+      ? config.fonts.headings
+      : config.headingsGranular?.mode === "latex-default"
+        ? effectiveMain
+        : config.fonts.sans;
 
   const lineHeight =
-    config.lineSpacing === "double"
-      ? "2.25"
-      : config.lineSpacing === "onehalf"
-        ? "1.95"
-        : "1.65";
+    config.typography?.customLineStretch !== undefined
+      ? String(
+          clampNumber(config.typography.customLineStretch * 1.45, 1.2, 2.8, 1.75),
+        )
+      : config.lineSpacing === "double"
+        ? "2.25"
+        : config.lineSpacing === "onehalf"
+          ? "1.95"
+          : "1.65";
 
   const padX = `${Math.round(Math.min(56, Math.max(16, config.marginsCm.left * 14)))}px`;
   const padY = `${Math.round(Math.min(40, Math.max(14, config.marginsCm.top * 8)))}px`;
 
+  const h1Color = `#${normalizeHexColor(
+    ov?.sectionHeading ?? ov?.chapterHeading ?? p.primary,
+    primary,
+  )}`;
+  const h2Color = `#${normalizeHexColor(
+    ov?.subsectionHeading ?? (config.headingStyle === "minimal" ? text : p.accent),
+    primary,
+  )}`;
+  const h3Color = `#${normalizeHexColor(
+    ov?.subsubsectionHeading ?? p.muted,
+    muted,
+  )}`;
+  const linkColor = `#${normalizeHexColor(ov?.linkColor ?? p.primary, primary)}`;
+
   const h1Border =
+    config.headingsGranular?.mode === "latex-default" ||
     config.headingStyle === "minimal"
       ? "none"
       : config.headingStyle === "accent-bar"
-        ? `2px solid ${accent}`
-        : `1px solid ${border}`;
+        ? `2px solid #${normalizeHexColor(ov?.headingRule ?? accent, accent)}`
+        : `1px solid #${normalizeHexColor(ov?.headingRule ?? border, border)}`;
+
+  const parIndent =
+    config.typography?.paragraphMode === "parskip"
+      ? "0em"
+      : config.typography?.parIndentEm !== undefined
+        ? `${config.typography.parIndentEm}em`
+        : "0em";
+  const parGap =
+    config.typography?.paragraphMode === "parskip" &&
+    config.typography.parSkipPt !== undefined
+      ? `${Math.max(0.4, config.typography.parSkipPt / 10).toFixed(2)}em`
+      : "0.78em";
+
+  const badgeRadius = (shape: string | undefined): string => {
+    if (shape === "circle") return "999px";
+    if (shape === "square") return "0px";
+    if (shape === "pill") return "999px";
+    if (shape === "diamond") return "2px";
+    return "4px";
+  };
+  const enumB = config.tikzNumbering?.enumerateBadge;
+  const itemB = config.tikzNumbering?.itemizeBadge;
+  const descB = config.tikzNumbering?.descriptionBadge;
 
   return {
     "--wq-doc-primary": primary,
@@ -408,14 +833,33 @@ export function buildVisualThemeCssVars(
     "--wq-doc-muted": muted,
     "--wq-doc-surface": surface,
     "--wq-doc-border": border,
-    "--wq-doc-font-main": `"${mainFont}", "Georgia", "Amiri", serif`,
-    "--wq-doc-font-sans": `"${sansFont}", system-ui, -apple-system, sans-serif`,
-    "--wq-doc-font-mono": `"${monoFont}", "DejaVu Sans Mono", ui-monospace, monospace`,
-    "--wq-doc-font-arabic": `"${arabicFont}", "Amiri", serif`,
+    "--wq-doc-page-bg": pageBg,
+    "--wq-doc-h1-color": h1Color,
+    "--wq-doc-h2-color": h2Color,
+    "--wq-doc-h3-color": h3Color,
+    "--wq-doc-link-color": linkColor,
+    "--wq-doc-font-main": buildFontCssStack(effectiveMain, "main"),
+    "--wq-doc-font-headings": buildFontCssStack(effectiveHeadings, "sans"),
+    "--wq-doc-font-sans": buildFontCssStack(config.fonts.sans, "sans"),
+    "--wq-doc-font-mono": buildFontCssStack(config.fonts.mono, "mono"),
+    "--wq-doc-font-arabic": buildFontCssStack(config.fonts.arabic, "arabic"),
     "--wq-doc-line-height": lineHeight,
     "--wq-doc-pad-x": padX,
     "--wq-doc-pad-y": padY,
     "--wq-doc-h1-border": h1Border,
+    "--wq-doc-par-indent": parIndent,
+    "--wq-doc-par-gap": parGap,
+    "--wq-enum-bg": `#${normalizeHexColor(enumB?.fillColor ?? primary, primary)}`,
+    "--wq-enum-fg": `#${normalizeHexColor(enumB?.textColor ?? "#FFFFFF", "FFFFFF")}`,
+    "--wq-enum-border": `#${normalizeHexColor(enumB?.strokeColor ?? enumB?.fillColor ?? primary, primary)}`,
+    "--wq-enum-radius": badgeRadius(enumB?.shape),
+    "--wq-item-bg": `#${normalizeHexColor(itemB?.fillColor ?? accent, accent)}`,
+    "--wq-item-border": `#${normalizeHexColor(itemB?.strokeColor ?? itemB?.fillColor ?? accent, accent)}`,
+    "--wq-item-radius": badgeRadius(itemB?.shape),
+    "--wq-desc-bg": `#${normalizeHexColor(descB?.fillColor ?? primary, primary)}`,
+    "--wq-desc-fg": `#${normalizeHexColor(descB?.textColor ?? "#FFFFFF", "FFFFFF")}`,
+    "--wq-desc-border": `#${normalizeHexColor(descB?.strokeColor ?? descB?.fillColor ?? primary, primary)}`,
+    "--wq-desc-radius": badgeRadius(descB?.shape),
   };
 }
 
@@ -435,6 +879,117 @@ export function buildFontOptionsList(
     if (clean && !seen.has(clean)) {
       seen.add(clean);
       out.push(clean);
+    }
+  }
+  return out;
+}
+
+/**
+ * Partitionne le catalogue des polices façon Microsoft Word :
+ * 1. Police originale LaTeX épinglée en tête (ex. Latin Modern Roman)
+ * 2. Polices Académiques LaTeX réellement installées
+ * 3. Toutes les autres polices installées sur l'ordinateur
+ */
+export function partitionFontCatalog(
+  installedAll: readonly string[],
+  installedArabic: readonly string[],
+  role: "all" | AcademicFontRole = "all",
+): PartitionedFontCatalog {
+  const pool = role === "arabic" ? installedArabic : installedAll;
+  const installedByLower = new Map<string, string>();
+  for (const f of pool) {
+    const clean = f.trim();
+    if (clean && !installedByLower.has(clean.toLowerCase())) {
+      installedByLower.set(clean.toLowerCase(), clean);
+    }
+  }
+
+  const pinnedFamily =
+    role === "arabic"
+      ? "Amiri"
+      : role === "sans"
+        ? LATEX_ORIGINAL_SANS_FONT
+        : role === "mono"
+          ? LATEX_ORIGINAL_MONO_FONT
+          : LATEX_ORIGINAL_MAIN_FONT;
+
+  const pinned: FontOptionEntry[] = [];
+  const academic: FontOptionEntry[] = [];
+  const system: FontOptionEntry[] = [];
+  const usedLower = new Set<string>();
+
+  for (const meta of ACADEMIC_LATEX_FONTS) {
+    if (role !== "all" && meta.role !== role) {
+      continue;
+    }
+    const matchedInstalled = installedByLower.get(meta.family.toLowerCase());
+    if (!matchedInstalled && !meta.alwaysInclude) {
+      continue;
+    }
+    const resolvedFamily = matchedInstalled ?? meta.family;
+    const entry: FontOptionEntry = {
+      family: resolvedFamily,
+      role: meta.role,
+      badge: meta.badge,
+      description: meta.description,
+      sampleText: meta.sampleText,
+      isLatexOriginal:
+        meta.family === LATEX_ORIGINAL_MAIN_FONT ||
+        meta.family === LATEX_ORIGINAL_SANS_FONT ||
+        meta.family === LATEX_ORIGINAL_MONO_FONT,
+    };
+
+    usedLower.add(resolvedFamily.toLowerCase());
+    if (meta.family === pinnedFamily) {
+      pinned.push(entry);
+    } else {
+      academic.push(entry);
+    }
+  }
+
+  for (const raw of pool) {
+    const clean = raw.trim();
+    if (!clean || usedLower.has(clean.toLowerCase())) {
+      continue;
+    }
+    usedLower.add(clean.toLowerCase());
+    system.push({
+      family: clean,
+      role: "system",
+      sampleText: role === "arabic" ? "نموذج خط النظام ٢٠٢٦" : "AaBbCc Éé 0123",
+    });
+  }
+
+  return { pinned, academic, system };
+}
+
+export function buildMathFontOptions(
+  installedMath: readonly string[],
+  mainFont: string,
+): MathFontOption[] {
+  const paired = PAIRED_MATH_FONTS[mainFont.trim()] ?? LATEX_ORIGINAL_MATH_FONT;
+  const out: MathFontOption[] = [
+    {
+      value: "latex-default",
+      label: "Latin Modern Math (Original LaTeX)",
+      badge: "Original LaTeX",
+    },
+    {
+      value: "auto-match",
+      label: `Assortir au texte (${paired})`,
+      badge: "Auto",
+    },
+  ];
+  const seen = new Set<string>(["latex-default", "auto-match"]);
+  for (const mf of installedMath) {
+    const clean = mf.trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push({
+        value: clean,
+        label: clean,
+        badge: clean === LATEX_ORIGINAL_MATH_FONT ? "Original" : "unicode-math",
+      });
     }
   }
   return out;

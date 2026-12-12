@@ -462,6 +462,16 @@ export const VISUAL_SLASH_COMMANDS: readonly VisualSlashCommandEntry[] = [
     keywords: "ordered number enumerate liste قائمة مرقمة",
   },
   {
+    id: "descriptionList",
+    titleFr: "Liste de définitions",
+    titleEn: "Description List",
+    titleAr: "قائمة تعريفات",
+    hintFr: "Environnement description avec \\item[Terme]",
+    hintEn: "LaTeX description list with \\item[Term]",
+    hintAr: "قائمة تعريفات description مع \\item[مصطلح]",
+    keywords: "description definition glossaire terme liste قائمة تعريف مصطلح",
+  },
+  {
     id: "table",
     titleFr: "Tableau Word / booktabs",
     titleEn: "Table (booktabs)",

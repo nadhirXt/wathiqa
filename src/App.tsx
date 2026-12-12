@@ -171,6 +171,21 @@ export function App() {
             className="wq-editor-pane"
             aria-label="Word Visuel"
             style={derived.visualThemeStyle}
+            data-enum-badge={
+              activeThemeConfig?.tikzNumbering?.enumerateBadge?.enabled
+                ? activeThemeConfig.tikzNumbering.enumerateBadge.shape
+                : undefined
+            }
+            data-item-badge={
+              activeThemeConfig?.tikzNumbering?.itemizeBadge?.enabled
+                ? activeThemeConfig.tikzNumbering.itemizeBadge.shape
+                : undefined
+            }
+            data-desc-badge={
+              activeThemeConfig?.tikzNumbering?.descriptionBadge?.enabled
+                ? activeThemeConfig.tikzNumbering.descriptionBadge.shape
+                : undefined
+            }
           >
             <WordVisualEditor
               ref={visualEditorRef}

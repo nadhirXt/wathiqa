@@ -221,6 +221,52 @@ describe("Codec bidirectionnel sans perte LaTeX ↔ TipTap (T2.10)", () => {
     assert.ok(output.includes("\\caption{Courbe de convergence}"));
   });
 
+  it("gère en aller-retour itemize, enumerate et description (\\item[Terme]) sans perte", () => {
+    const src = [
+      "\\documentclass{article}",
+      "\\begin{document}",
+      "\\begin{description}",
+      "  \\item[LaTeX] Système de composition typographique.",
+      "  \\item[\\textbf{TikZ}] Langage de dessin vectoriel $2D$.",
+      "\\end{description}",
+      "\\begin{enumerate}",
+      "  \\item Première étape",
+      "  \\item Deuxième étape",
+      "\\end{enumerate}",
+      "\\end{document}",
+      "",
+    ].join("\n");
+
+    const parsed = latexToTiptapDoc(src);
+    const descNode = (parsed.doc.content ?? []).find((n) => n.type === "descriptionList");
+    assert.ok(descNode, "description environment must parse as descriptionList");
+    assert.equal(descNode.content?.length, 2);
+
+    // 1. Aller-retour sans modification strictement identique
+    assert.equal(tiptapDocToLatex(parsed.doc, parsed.envelope), src);
+
+    // 2. Édition d'un terme et ajout d'un item dans descriptionList
+    const editedDoc = structuredClone(parsed.doc);
+    const editedDesc = (editedDoc.content ?? []).find((n) => n.type === "descriptionList")!;
+    editedDesc.content!.push({
+      type: "descriptionItem",
+      content: [
+        { type: "descriptionTerm", content: [{ type: "text", text: "Wathiqa" }] },
+        {
+          type: "descriptionDetails",
+          content: [{ type: "text", text: "Studio académique visuel." }],
+        },
+      ],
+    });
+
+    const out = tiptapDocToLatex(editedDoc, parsed.envelope);
+    assert.ok(out.includes("\\begin{description}"));
+    assert.ok(out.includes("  \\item[LaTeX] Système de composition typographique."));
+    assert.ok(out.includes("  \\item[\\textbf{TikZ}] Langage de dessin vectoriel $2D$."));
+    assert.ok(out.includes("  \\item[Wathiqa] Studio académique visuel."));
+    assert.ok(out.includes("\\end{description}"));
+  });
+
   it("gère \\chapter, \\part, couleurs HTML, surlignage, tailles, exposant/indice et smartBlock", () => {
     const rich = [
       "\\documentclass{report}",
@@ -284,5 +330,126 @@ describe("Codec bidirectionnel sans perte LaTeX ↔ TipTap (T2.10)", () => {
     assert.ok(reserialized.includes("\\textsubscript{2}"));
     assert.ok(reserialized.includes("{\\Large \\textcolor[HTML]{0F52BA}{ Ajout bleu.}}"));
     assert.ok(reserialized.includes("\\chapter{Chapitre Un}"));
+  });
+
+  it("gère le changement de police sur sélection locale via {\\fontspec{...} ...}", () => {
+    const src = [
+      "\\documentclass{article}",
+      "\\usepackage{fontspec}",
+      "\\begin{document}",
+      "Mot normal et {\\fontspec{TeX Gyre Pagella} mot en \\textbf{Pagella}}.",
+      "\\end{document}",
+      "",
+    ].join("\n");
+
+    const parsed = latexToTiptapDoc(src);
+    const para = parsed.doc.content!.find((b) => b.type === "paragraph");
+    assert.ok(para?.content);
+
+    const pagellaNode = para.content.find((n) => n.text === "mot en ");
+    assert.ok(pagellaNode);
+    const styleMark = pagellaNode.marks?.find((m) => m.type === "latexTextStyle");
+    assert.equal(styleMark?.attrs?.fontFamily, "TeX Gyre Pagella");
+
+    // Modifier un autre mot et ajouter un span avec police custom
+    const editedDoc: TiptapJsonNode = {
+      ...parsed.doc,
+      content: parsed.doc.content!.map((b) =>
+        b === para
+          ? {
+              ...b,
+              content: [
+                ...(b.content ?? []),
+                {
+                  type: "text",
+                  text: " Extrait Termes.",
+                  marks: [
+                    {
+                      type: "latexTextStyle",
+                      attrs: { fontFamily: "TeX Gyre Termes", color: "#1E3A5F" },
+                    },
+                  ],
+                },
+              ],
+            }
+          : b,
+      ),
+    };
+
+    const reserialized = tiptapDocToLatex(editedDoc, parsed.envelope);
+    assert.ok(reserialized.includes("{\\fontspec{TeX Gyre Pagella} mot en }"));
+    assert.ok(
+      reserialized.includes(
+        "\\textcolor[HTML]{1E3A5F}{{\\fontspec{TeX Gyre Termes}  Extrait Termes.}}",
+      ),
+    );
+  });
+
+  it("utilise les couleurs nommées centralisées (WathiqaPrimary) et gère les 4 modes d'image Word en aller-retour", () => {
+    const src = [
+      "\\documentclass{article}",
+      "\\input{wathiqa-theme.tex}",
+      "\\begin{document}",
+      "\\textcolor{WathiqaPrimary}{Titre coloré propre}",
+      "",
+      "\\begin{wrapfigure}{l}{0.4\\textwidth}",
+      "  \\centering",
+      "  \\includegraphics[width=\\linewidth]{example-image-a}",
+      "  \\caption{Figure habillée}",
+      "\\end{wrapfigure}",
+      "",
+      "\\begin{tikzpicture}[remember picture, overlay] % wathiqa-free-figure",
+      "  \\node[anchor=north west, inner sep=0pt] at ([xshift=4.5cm, yshift=-6.2cm]current page.north west) {%",
+      "    \\begin{minipage}{0.35\\textwidth}",
+      "      \\centering",
+      "      \\includegraphics[width=\\linewidth]{example-image-b}",
+      "    \\end{minipage}%",
+      "  };",
+      "\\end{tikzpicture}",
+      "\\end{document}",
+      "",
+    ].join("\n");
+
+    const parsed = latexToTiptapDoc(src, {
+      nameToHex: { WathiqaPrimary: "#1E3A5F", wathiqaprimary: "#1E3A5F" },
+    });
+
+    const wrapNode = parsed.doc.content!.find(
+      (n) => n.type === "figureBlock" && n.attrs?.layoutMode === "wrap",
+    );
+    assert.ok(wrapNode);
+    assert.equal(wrapNode.attrs?.wrapSide, "l");
+
+    const freeNode = parsed.doc.content!.find(
+      (n) => n.type === "figureBlock" && n.attrs?.layoutMode === "free",
+    );
+    assert.ok(freeNode);
+    assert.equal(freeNode.attrs?.freeXCm, 4.5);
+    assert.equal(freeNode.attrs?.freeYCm, 6.2);
+
+    // Modifier le texte coloré -> doit réémettre \textcolor{WathiqaPrimary}{...} sans [HTML]
+    const edited: TiptapJsonNode = {
+      ...parsed.doc,
+      content: parsed.doc.content!.map((b) =>
+        b.type === "paragraph"
+          ? {
+              type: "paragraph",
+              content: [
+                {
+                  type: "text",
+                  text: "Nouveau texte sémantique",
+                  marks: [{ type: "latexTextStyle", attrs: { color: "#1E3A5F" } }],
+                },
+              ],
+            }
+          : b,
+      ),
+    };
+
+    const out = tiptapDocToLatex(edited, parsed.envelope, {
+      hexToNamedColor: { "1E3A5F": "WathiqaPrimary" },
+    });
+    assert.ok(out.includes("\\textcolor{WathiqaPrimary}{Nouveau texte sémantique}"));
+    assert.equal(out.includes("\\textcolor[HTML]"), false);
   });
 });
