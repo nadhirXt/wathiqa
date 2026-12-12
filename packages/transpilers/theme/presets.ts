@@ -240,6 +240,21 @@ export function defaultHeadingLevelStyle(
         spaceAfterEx: 0.6,
         paragraphHeadingMode: "runin",
       };
+    case "subparagraph":
+      return {
+        fontRole: "inherit",
+        size: "normalsize",
+        bold: true,
+        italic: true,
+        smallCaps: false,
+        align: "left",
+        numbering: "none",
+        rule: "none",
+        ruleWidthPt: 0.4,
+        spaceBeforeEx: 1.2,
+        spaceAfterEx: 0.5,
+        paragraphHeadingMode: "runin",
+      };
   }
 }
 

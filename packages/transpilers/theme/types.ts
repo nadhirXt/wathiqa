@@ -31,7 +31,8 @@ export type HeadingLevelId =
   | "section"
   | "subsection"
   | "subsubsection"
-  | "paragraph";
+  | "paragraph"
+  | "subparagraph";
 
 export type AcademicChapterVisualStyle =
   | "classic"
@@ -124,6 +125,7 @@ export interface ThemeColorOverrides {
   subsectionHeading?: string;
   subsubsectionHeading?: string;
   paragraphHeading?: string;
+  subparagraphHeading?: string;
   headingRule?: string;
   linksEnabled?: boolean;
   linkColor?: string;
@@ -243,6 +245,10 @@ export interface WathiqaThemeConfig {
   customTikzHeadings?: CustomTikzHeadingsMap;
   /** Décorations TikZ des numérotations (listes enumerate, numéros de page, exercices). */
   tikzNumbering?: TikzNumberingDecorationConfig;
+  /** Profondeur maximale de numérotation LaTeX (`\setcounter{secnumdepth}{N}`, `-1` à `5` : 3=subsubsection, 4=paragraph, 5=subparagraph). */
+  secnumdepth?: number;
+  /** Profondeur maximale affichée dans la Table des matières (`\setcounter{tocdepth}{N}`, `-1` à `5`). */
+  tocdepth?: number;
   /** Configuration extensible de Table des matières (`T3.6` — `toc.ts`). */
   toc?: ThemeTocConfig;
   /** Configuration extensible de cadres de page (`T3.7` — `pageFrame.ts`). */

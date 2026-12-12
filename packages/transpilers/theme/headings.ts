@@ -18,13 +18,35 @@ export function emitHeadingsSection(
 ): void {
   const { config, isBeamer, supportsChapters, overrides, colors, fonts, flags, packages } =
     ctx;
-  if (isBeamer || !flags.willEmitTitlesec) {
+  if (isBeamer) {
+    return;
+  }
+
+  const depthLines: string[] = [];
+  if (typeof config.secnumdepth === "number" && Number.isFinite(config.secnumdepth)) {
+    const clamped = Math.round(Math.min(5, Math.max(-1, config.secnumdepth)));
+    depthLines.push(`\\setcounter{secnumdepth}{${clamped}}`);
+  }
+  if (typeof config.tocdepth === "number" && Number.isFinite(config.tocdepth)) {
+    const clamped = Math.round(Math.min(5, Math.max(-1, config.tocdepth)));
+    depthLines.push(`\\setcounter{tocdepth}{${clamped}}`);
+  }
+
+  if (!flags.willEmitTitlesec) {
+    if (depthLines.length > 0) {
+      lines.push("% --- 5. Profondeur de numérotation et Table des matières ---");
+      lines.push(...depthLines);
+      lines.push("");
+    }
     return;
   }
 
   packages.add("titlesec");
   lines.push("% --- 5. Hiérarchie des titres (titlesec) ---");
   lines.push("\\usepackage{titlesec}");
+  if (depthLines.length > 0) {
+    lines.push(...depthLines);
+  }
 
   const defineHeadingColorIfAny = (
     texName: string,
@@ -61,6 +83,12 @@ export function emitHeadingsSection(
     ) {
       orderedLevels.push("paragraph");
     }
+    if (
+      config.headingsGranular?.levels.subparagraph ||
+      overrides?.subparagraphHeading
+    ) {
+      orderedLevels.push("subparagraph");
+    }
 
     for (const lvl of orderedLevels) {
       const style =
@@ -72,6 +100,7 @@ export function emitHeadingsSection(
         subsection: overrides?.subsectionHeading,
         subsubsection: overrides?.subsubsectionHeading,
         paragraph: overrides?.paragraphHeading,
+        subparagraph: overrides?.subparagraphHeading,
       };
       const colorRef = defineHeadingColorIfAny(
         `WathiqaHead${lvl[0]!.toUpperCase()}${lvl.slice(1)}`,
@@ -171,7 +200,7 @@ export function emitHeadingsSection(
         continue;
       }
 
-      if (lvl === "paragraph") {
+      if (lvl === "paragraph" || lvl === "subparagraph") {
         const pMode = style.paragraphHeadingMode ?? "runin";
         const pShape = pMode === "hang" ? "[hang]" : "[runin]";
         const pBefore =
@@ -179,11 +208,17 @@ export function emitHeadingsSection(
             ? `{\\color{${numColorRef}}\\vrule width 2.2pt}\\hspace{0.45em}`
             : "";
         const pAfter = pMode === "hang" ? "" : "[.]";
+        const pLabel = rawLabelText
+          ? style.numberColor
+            ? `{\\color{${numColorRef}}${rawLabelText}}`
+            : rawLabelText
+          : "";
+        const pSep = rawLabelText ? "0.5em" : "0pt";
         lines.push(
-          `\\titleformat{\\paragraph}${pShape}{${fmtParts.join("")}}{}{0pt}{${pBefore}}${pAfter}`,
+          `\\titleformat{\\${lvl}}${pShape}{${fmtParts.join("")}}{${pLabel}}{${pSep}}{${pBefore}}${pAfter}`,
         );
         lines.push(
-          `\\titlespacing*{\\paragraph}{0pt}{${formatNum(style.spaceBeforeEx)}ex}{${pMode === "hang" ? `${formatNum(style.spaceAfterEx)}ex` : "0.8em"}}`,
+          `\\titlespacing*{\\${lvl}}{0pt}{${formatNum(style.spaceBeforeEx)}ex}{${pMode === "hang" ? `${formatNum(style.spaceAfterEx)}ex` : "0.8em"}}`,
         );
         continue;
       }
@@ -295,6 +330,7 @@ export function emitHeadingsSection(
     const tikzRes = transpileCustomTikzHeadingsLatex(
       config.customTikzHeadings,
       supportsChapters,
+      config.secnumdepth,
     );
     if (tikzRes.latexLines.length > 0) {
       for (const p of tikzRes.packages) {

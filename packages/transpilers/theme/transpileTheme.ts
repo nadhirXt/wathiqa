@@ -90,6 +90,7 @@ const GRANULAR_HEADING_LEVELS: readonly HeadingLevelId[] = [
   "subsection",
   "subsubsection",
   "paragraph",
+  "subparagraph",
 ];
 
 function buildThemeTranspileContext(
@@ -173,6 +174,8 @@ function buildThemeTranspileContext(
       overrides?.sectionHeading ||
       overrides?.subsectionHeading ||
       overrides?.subsubsectionHeading ||
+      overrides?.paragraphHeading ||
+      overrides?.subparagraphHeading ||
       overrides?.headingRule,
   );
   const hasCustomTikzHeadings = Boolean(

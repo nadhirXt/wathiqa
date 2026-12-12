@@ -86,6 +86,18 @@ export function emitHeadingNumberingOverride(
       lines.push(
         "\\renewcommand{\\thesubsection}{\\thesection.\\Roman{subsection}}",
       );
+    } else if (lvl === "subsubsection") {
+      lines.push(
+        "\\renewcommand{\\thesubsubsection}{\\thesubsection.\\Roman{subsubsection}}",
+      );
+    } else if (lvl === "paragraph") {
+      lines.push(
+        "\\renewcommand{\\theparagraph}{\\thesubsubsection.\\Roman{paragraph}}",
+      );
+    } else if (lvl === "subparagraph") {
+      lines.push(
+        "\\renewcommand{\\thesubparagraph}{\\theparagraph.\\Roman{subparagraph}}",
+      );
     }
   } else if (numbering === "Alpha") {
     if (lvl === "part") {
@@ -101,6 +113,18 @@ export function emitHeadingNumberingOverride(
     } else if (lvl === "subsection") {
       lines.push(
         "\\renewcommand{\\thesubsection}{\\thesection.\\Alph{subsection}}",
+      );
+    } else if (lvl === "subsubsection") {
+      lines.push(
+        "\\renewcommand{\\thesubsubsection}{\\thesubsection.\\Alph{subsubsection}}",
+      );
+    } else if (lvl === "paragraph") {
+      lines.push(
+        "\\renewcommand{\\theparagraph}{\\thesubsubsection.\\Alph{paragraph}}",
+      );
+    } else if (lvl === "subparagraph") {
+      lines.push(
+        "\\renewcommand{\\thesubparagraph}{\\theparagraph.\\Alph{subparagraph}}",
       );
     }
   }

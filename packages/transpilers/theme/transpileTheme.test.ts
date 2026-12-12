@@ -664,4 +664,82 @@ describe("Transpileur pur theme.json -> wathiqa-theme.tex + wathiqa-hash (T2.3 �
     assert.ok(out.packagesUsed.includes("eso-pic"));
     assert.ok(verifyGeneratedLatex(out.texWithHeader).isUntouched);
   });
+
+  it("gère secnumdepth/tocdepth (-1..5), le niveau subparagraph et la numérotation profonde", () => {
+    // 1. Mode latex-default : émet uniquement les compteurs sans forcer titlesec
+    const minimalDepthCfg: WathiqaThemeConfig = {
+      ...createThemePreset("latex-classic"),
+      secnumdepth: 5,
+      tocdepth: 4,
+    };
+    const roundTripDepth = parseThemeConfig(serializeThemeConfig(minimalDepthCfg));
+    assert.equal(roundTripDepth.secnumdepth, 5);
+    assert.equal(roundTripDepth.tocdepth, 4);
+
+    const outMinimal = transpileThemeToLatex(roundTripDepth);
+    assert.ok(outMinimal.texBody.includes("\\setcounter{secnumdepth}{5}"));
+    assert.ok(outMinimal.texBody.includes("\\setcounter{tocdepth}{4}"));
+    assert.ok(!outMinimal.texBody.includes("\\usepackage{titlesec}"));
+
+    // 2. Bornage sécurisé des valeurs extrêmes (-99 -> -1, 99 -> 5)
+    const clampedCfg = parseThemeConfig(
+      JSON.stringify({
+        ...minimalDepthCfg,
+        secnumdepth: 99,
+        tocdepth: -99,
+      }),
+    );
+    assert.equal(clampedCfg.secnumdepth, 5);
+    assert.equal(clampedCfg.tocdepth, -1);
+
+    // 3. Niveau subparagraph en mode granulaire + compilation réelle pdflatex
+    const deepReportCfg: WathiqaThemeConfig = {
+      ...createThemePreset("academic"),
+      documentKind: "report",
+      secnumdepth: 5,
+      tocdepth: 5,
+      headingsGranular: {
+        mode: "granular",
+        levels: {
+          paragraph: {
+            ...defaultHeadingLevelStyle("paragraph"),
+            numbering: "arabic",
+            paragraphHeadingMode: "hang",
+          },
+          subparagraph: {
+            ...defaultHeadingLevelStyle("subparagraph"),
+            numbering: "arabic",
+            paragraphHeadingMode: "hang",
+          },
+        },
+      },
+    };
+    const deepParsed = parseThemeConfig(serializeThemeConfig(deepReportCfg));
+    assert.equal(deepParsed.headingsGranular?.levels.subparagraph?.numbering, "arabic");
+    const deepOut = transpileThemeToLatex(deepParsed);
+    assert.ok(deepOut.texBody.includes("\\setcounter{secnumdepth}{5}"));
+    assert.ok(deepOut.texBody.includes("\\setcounter{tocdepth}{5}"));
+    assert.ok(deepOut.texBody.includes("\\titleformat{\\subparagraph}[hang]"));
+    assert.ok(deepOut.texBody.includes("\\thesubparagraph"));
+
+    const deepMain = ensureThemeInputInDocument(
+      [
+        "\\documentclass[11pt,a4paper]{report}",
+        "\\usepackage[utf8]{inputenc}",
+        "\\usepackage[T1]{fontenc}",
+        "\\begin{document}",
+        "\\tableofcontents",
+        "\\part{Partie Un}",
+        "\\chapter{Chapitre Un}",
+        "\\section{Section Un}",
+        "\\subsection{Sous-section Un}",
+        "\\subsubsection{Sous-sous-section Un}",
+        "\\paragraph{Paragraphe Un}Contenu du paragraphe.",
+        "\\subparagraph{Sous-paragraphe Un}Contenu du sous-paragraphe.",
+        "\\end{document}",
+        "",
+      ].join("\n"),
+    );
+    assert.ok(compileTempLatexProject("pdflatex", deepOut.texWithHeader, deepMain) > 2048);
+  });
 });

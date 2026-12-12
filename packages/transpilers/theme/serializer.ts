@@ -91,6 +91,7 @@ function parseColorOverrides(raw: unknown): ThemeColorOverrides | undefined {
     "subsectionHeading",
     "subsubsectionHeading",
     "paragraphHeading",
+    "subparagraphHeading",
     "headingRule",
     "linkColor",
     "citeColor",
@@ -245,6 +246,7 @@ function parseHeadingsGranular(
     "subsection",
     "subsubsection",
     "paragraph",
+    "subparagraph",
   ] as const) {
     const parsedLvl = parseHeadingLevelStyle(lvl, rawLevels[lvl]);
     if (parsedLvl) {
@@ -725,6 +727,18 @@ export function parseThemeConfig(rawJson: string): WathiqaThemeConfig {
     base.tikzNumbering,
   );
 
+  const parseDepthCounter = (
+    rawVal: unknown,
+    fallbackVal: number | undefined,
+  ): number | undefined => {
+    if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
+      return Math.round(Math.min(5, Math.max(-1, rawVal)));
+    }
+    return fallbackVal;
+  };
+  const secnumdepth = parseDepthCounter(parsed.secnumdepth, base.secnumdepth);
+  const tocdepth = parseDepthCounter(parsed.tocdepth, base.tocdepth);
+
   const toc: ThemeTocConfig | undefined = isPlainRecord(parsed.toc)
     ? (parsed.toc as ThemeTocConfig)
     : base.toc;
@@ -768,6 +782,8 @@ export function parseThemeConfig(rawJson: string): WathiqaThemeConfig {
     ...(customSwatches !== undefined ? { customSwatches } : {}),
     ...(customTikzHeadings !== undefined ? { customTikzHeadings } : {}),
     ...(tikzNumbering !== undefined ? { tikzNumbering } : {}),
+    ...(secnumdepth !== undefined ? { secnumdepth } : {}),
+    ...(tocdepth !== undefined ? { tocdepth } : {}),
     ...(toc !== undefined ? { toc } : {}),
     ...(pageFrame !== undefined ? { pageFrame } : {}),
   };
