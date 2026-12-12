@@ -164,6 +164,14 @@ export interface UiMessages {
   ribbonInsertImage: string;
   ribbonInsertInlineMath: string;
   ribbonInsertDisplayMath: string;
+  ribbonMathSymbols: string;
+  mathPanelTitle: string;
+  mathPanelSearchPlaceholder: string;
+  mathPanelRecentLabel: string;
+  mathPanelEmpty: string;
+  mathPanelHint: string;
+  mathPanelDockBtn: string;
+  mathPanelFloatBtn: string;
   ribbonSlashMenu: string;
   ribbonBackslashMenu: string;
   ribbonTableAddRow: string;

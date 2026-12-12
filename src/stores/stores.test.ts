@@ -81,6 +81,11 @@ describe("Stores Zustand Wathiqa (R2)", () => {
   it("useUiStore gère langue FR/EN/AR, mode simple/pro et ouverture/fermeture des modales", () => {
     const store = useUiStore.getState();
     assert.equal(store.uiMode, "simple");
+    assert.equal(store.showCodeWindow, false);
+    assert.equal(store.showMathSymbols, false);
+    store.setShowMathSymbols(true);
+    assert.equal(useUiStore.getState().showMathSymbols, true);
+    store.setShowMathSymbols(false);
     store.setUiMode("pro");
     assert.equal(useUiStore.getState().uiMode, "pro");
     store.setUiMode("simple");

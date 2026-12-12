@@ -110,6 +110,7 @@ export interface UiStoreState {
   showCoverPageStudio: boolean;
   showTikzStudio: boolean;
   showNewDocWizard: boolean;
+  showMathSymbols: boolean;
   showCodeWindow: boolean;
   codeWindowMode: CodeWindowLayoutMode;
   showPdfViewer: boolean;
@@ -137,6 +138,7 @@ export interface UiStoreState {
   setShowTexEnvModal: (show: boolean) => void;
   setShowCoverPageStudio: (show: boolean) => void;
   setShowNewDocWizard: (show: boolean) => void;
+  setShowMathSymbols: (show: boolean | ((prev: boolean) => boolean)) => void;
   setShowCodeWindow: (show: boolean | ((prev: boolean) => boolean)) => void;
   setCodeWindowMode: (mode: CodeWindowLayoutMode) => void;
   setShowPdfViewer: (show: boolean | ((prev: boolean) => boolean)) => void;
@@ -171,6 +173,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   showCoverPageStudio: false,
   showTikzStudio: false,
   showNewDocWizard: false,
+  showMathSymbols: false,
   showCodeWindow: false,
   codeWindowMode: "drawer",
   showPdfViewer: false,
@@ -229,6 +232,11 @@ export const useUiStore = create<UiStoreState>((set) => ({
   setShowTexEnvModal: (showTexEnvModal) => set({ showTexEnvModal }),
   setShowCoverPageStudio: (showCoverPageStudio) => set({ showCoverPageStudio }),
   setShowNewDocWizard: (showNewDocWizard) => set({ showNewDocWizard }),
+  setShowMathSymbols: (show) =>
+    set((state) => ({
+      showMathSymbols:
+        typeof show === "function" ? show(state.showMathSymbols) : show,
+    })),
   setShowCodeWindow: (show) =>
     set((state) => ({
       showCodeWindow:

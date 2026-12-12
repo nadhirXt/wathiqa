@@ -30,6 +30,12 @@ const LazyLatexCodeWindow = lazy(() =>
   })),
 );
 
+const LazyMathSymbolsPanel = lazy(() =>
+  import("./panels/MathSymbolsPanel.tsx").then((m) => ({
+    default: m.MathSymbolsPanel,
+  })),
+);
+
 export function App() {
   const editorRef = useRef<CodeMirrorHandle | null>(null);
   const visualEditorRef = useRef<WordVisualEditorHandle | null>(null);
@@ -53,6 +59,7 @@ export function App() {
   const showWelcomeScreen = useUiStore((s) => s.showWelcomeScreen);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const sidebarTab = useUiStore((s) => s.sidebarTab);
+  const showMathSymbols = useUiStore((s) => s.showMathSymbols);
   const showCodeWindow = useUiStore((s) => s.showCodeWindow);
   const codeWindowMode = useUiStore((s) => s.codeWindowMode);
   const showPdfViewer = useUiStore((s) => s.showPdfViewer);
@@ -60,6 +67,7 @@ export function App() {
   const setSidebarCollapsed = useUiStore((s) => s.setSidebarCollapsed);
   const setSidebarTab = useUiStore((s) => s.setSidebarTab);
   const openDocumentStyleCard = useUiStore((s) => s.openDocumentStyleCard);
+  const setShowMathSymbols = useUiStore((s) => s.setShowMathSymbols);
   const setShowCodeWindow = useUiStore((s) => s.setShowCodeWindow);
   const setCodeWindowMode = useUiStore((s) => s.setCodeWindowMode);
   const setShowPdfViewer = useUiStore((s) => s.setShowPdfViewer);
@@ -267,8 +275,28 @@ export function App() {
                 setShowImageTool(true);
               }}
               onOpenAdvancedTableTool={() => setShowTableEditor(true)}
+              showMathSymbols={showMathSymbols}
+              onToggleMathSymbols={() => setShowMathSymbols((v) => !v)}
             />
           </section>
+        )}
+
+        {showMathSymbols && !showWelcomeScreen && (
+          <Suspense
+            fallback={
+              <div className="wq-lazy-fallback">
+                Chargement des symboles…
+              </div>
+            }
+          >
+            <LazyMathSymbolsPanel
+              uiLang={uiLang}
+              onInsertSymbol={(payload) =>
+                visualEditorRef.current?.insertMathSymbol(payload)
+              }
+              onClose={() => setShowMathSymbols(false)}
+            />
+          </Suspense>
         )}
 
         {showCodeWindow && (

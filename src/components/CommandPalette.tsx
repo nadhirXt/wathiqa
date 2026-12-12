@@ -38,6 +38,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const setUiMode = useUiStore((s) => s.setUiMode);
   const setUiLang = useUiStore((s) => s.setUiLang);
   const setShowPdfViewer = useUiStore((s) => s.setShowPdfViewer);
+  const setShowMathSymbols = useUiStore((s) => s.setShowMathSymbols);
   const setShowCodeWindow = useUiStore((s) => s.setShowCodeWindow);
   const setShowTexEnvModal = useUiStore((s) => s.setShowTexEnvModal);
   const setDroppedImages = useDocumentStore((s) => s.setDroppedImages);
@@ -85,6 +86,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         run: () => {
           setShowWelcomeScreen(false);
           onInsertDisplayEquation();
+        },
+      },
+      {
+        id: "open-math-symbols",
+        label: t.mathPanelTitle,
+        category: catInsert,
+        shortcut: "Ctrl+Shift+M",
+        keywords: ["math", "symboles", "symbols", "alpha", "integral", "fraction", "matrice", "رموز", "رياضيات"],
+        run: () => {
+          setShowWelcomeScreen(false);
+          setShowMathSymbols((v) => !v);
         },
       },
       {
@@ -186,6 +198,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         id: "toggle-code",
         label: `${t.modeCode} LaTeX`,
         category: catDoc,
+        shortcut: "Ctrl+Shift+E",
         keywords: ["code", "latex", "tex", "source", "codemirror", "شيفرة"],
         run: () => {
           setShowWelcomeScreen(false);
@@ -228,6 +241,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     setShowCodeWindow,
     setShowCoverPageStudio,
     setShowImageTool,
+    setShowMathSymbols,
     setShowPdfViewer,
     setShowTableEditor,
     setShowTexEnvModal,

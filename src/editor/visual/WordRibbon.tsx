@@ -78,6 +78,8 @@ export interface WordRibbonProps {
   onInsertSmartBlock: (kind: "maketitle" | "toc" | "lof" | "lot" | "pagebreak" | "appendix" | "bibliography") => void;
   onInsertInlineMath: () => void;
   onInsertDisplayMath: () => void;
+  showMathSymbols?: boolean;
+  onToggleMathSymbols?: () => void;
   onInsertCalloutBox: () => void;
   onInsertTheoremBox: () => void;
   onInsertArabicBlock: () => void;
@@ -169,6 +171,8 @@ export function WordRibbon({
   onInsertSmartBlock,
   onInsertInlineMath,
   onInsertDisplayMath,
+  showMathSymbols = false,
+  onToggleMathSymbols,
   onInsertCalloutBox,
   onInsertTheoremBox,
   onInsertArabicBlock,
@@ -438,6 +442,17 @@ export function WordRibbon({
             >
               ∑ {t.ribbonInsertDisplayMath}
             </button>
+            {onToggleMathSymbols && (
+              <button
+                type="button"
+                className={`wq-ribbon-btn ${showMathSymbols ? "active" : ""}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onToggleMathSymbols}
+                title={`${t.ribbonMathSymbols} (Ctrl+Shift+M)`}
+              >
+                ∑ {t.ribbonMathSymbols}
+              </button>
+            )}
             {onOpenTikzStudio && (
               <button
                 type="button"
@@ -980,6 +995,17 @@ export function WordRibbon({
             <button type="button" className="wq-ribbon-btn" onClick={onInsertDisplayMath}>
               ∑ {t.ribbonInsertDisplayMath}
             </button>
+            {onToggleMathSymbols && (
+              <button
+                type="button"
+                className={`wq-ribbon-btn ${showMathSymbols ? "active" : ""}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onToggleMathSymbols}
+                title={`${t.ribbonMathSymbols} (Ctrl+Shift+M)`}
+              >
+                π {t.ribbonMathSymbols}
+              </button>
+            )}
             <button type="button" className="wq-ribbon-btn" onClick={onInsertCalloutBox}>
               {t.ribbonInsertCallout}
             </button>

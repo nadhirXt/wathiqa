@@ -25,6 +25,10 @@ import {
   getVisualSlashSuggestions,
   type VisualBackslashSuggestion,
 } from "../intellisense/latexCatalog.ts";
+import {
+  insertIntoActiveMathInput,
+  setPendingInlineMathAutoEdit,
+} from "../math/activeMathInput.ts";
 import type { LatexOutline } from "../outline/latexOutline.ts";
 import type { DocumentClassInfo } from "./latexDocumentActions.ts";
 import {
@@ -41,6 +45,12 @@ import { type DocumentLayoutUpdate, WordRibbon } from "./WordRibbon.tsx";
 export interface WordVisualEditorHandle {
   jumpToLine: (lineNumber: number) => void;
   insertLatexBlockAtCursor: (latexBlock: string) => void;
+  insertMathSymbol: (payload: {
+    latex: string;
+    cursorOffset: number;
+    isStructure: boolean;
+    pkg?: "amsmath" | "amssymb";
+  }) => void;
   insertNativeTable: () => void;
   focus: () => void;
 }
@@ -135,6 +145,8 @@ export interface WordVisualEditorProps {
   ) => void;
   onOpenImageTool: () => void;
   onOpenAdvancedTableTool: () => void;
+  showMathSymbols?: boolean;
+  onToggleMathSymbols?: () => void;
   onDropImageFiles?: (files: FileList) => void;
 }
 
@@ -245,6 +257,8 @@ export const WordVisualEditor = forwardRef<
     onEditTikzBlock,
     onOpenImageTool,
     onOpenAdvancedTableTool,
+    showMathSymbols,
+    onToggleMathSymbols,
     onDropImageFiles,
   },
   ref,
@@ -889,6 +903,28 @@ export const WordVisualEditor = forwardRef<
           editor.chain().focus().insertContent(nodes).run();
         }
       },
+      insertMathSymbol({ latex, cursorOffset, isStructure, pkg }) {
+        if (pkg) {
+          onEnsurePackages?.([pkg]);
+        }
+        if (insertIntoActiveMathInput(latex, cursorOffset)) {
+          return;
+        }
+        if (!editor) return;
+        const rawLatex = `$${latex}$`;
+        if (isStructure) {
+          // +1 pour le délimiteur ouvrant `$`
+          setPendingInlineMathAutoEdit(rawLatex, cursorOffset + 1);
+        }
+        editor
+          .chain()
+          .focus()
+          .insertContent({
+            type: "inlineMath",
+            attrs: { rawLatex },
+          })
+          .run();
+      },
       insertNativeTable() {
         editor
           ?.chain()
@@ -900,7 +936,7 @@ export const WordVisualEditor = forwardRef<
         editor?.commands.focus();
       },
     }),
-    [editor],
+    [editor, onEnsurePackages],
   );
 
   const openMenuAtCursor = useCallback(
@@ -1101,6 +1137,8 @@ export const WordVisualEditor = forwardRef<
             })
             .run()
         }
+        showMathSymbols={showMathSymbols}
+        onToggleMathSymbols={onToggleMathSymbols}
         onInsertCalloutBox={insertCalloutBox}
         onInsertTheoremBox={insertTheoremBox}
         onInsertArabicBlock={insertArabicBlock}

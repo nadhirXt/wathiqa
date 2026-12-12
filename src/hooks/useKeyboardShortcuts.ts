@@ -20,6 +20,14 @@ export function useKeyboardShortcuts({
       } else if (e.key === "Escape" && ui.showCommandPalette) {
         e.preventDefault();
         ui.setShowCommandPalette(false);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && keyLower === "e") {
+        e.preventDefault();
+        ui.setShowWelcomeScreen(false);
+        ui.setShowCodeWindow((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && keyLower === "m") {
+        e.preventDefault();
+        ui.setShowWelcomeScreen(false);
+        ui.setShowMathSymbols((prev) => !prev);
       } else if ((e.ctrlKey || e.metaKey) && keyLower === "s") {
         e.preventDefault();
         void onSave();

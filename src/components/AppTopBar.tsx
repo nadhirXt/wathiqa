@@ -254,31 +254,32 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
           </button>
         </div>
 
-        {isPro && (
-          <button
-            type="button"
-            className={`wq-btn ${showCodeWindow ? "active" : ""}`}
-            aria-pressed={showCodeWindow}
-            onClick={() => setShowCodeWindow((v) => !v)}
-            title="Ouvrir l'éditeur Code LaTeX synchronisé"
+        <button
+          type="button"
+          className={`wq-btn wq-btn-subtle ${showCodeWindow ? "active" : ""}`}
+          aria-pressed={showCodeWindow}
+          onClick={() => {
+            setShowWelcomeScreen(false);
+            setShowCodeWindow((v) => !v);
+          }}
+          title="</> Code LaTeX Expert (Ctrl+Shift+E)"
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
           >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="16 18 22 12 16 6" />
-              <polyline points="8 6 2 12 8 18" />
-            </svg>
-            Code
-          </button>
-        )}
+            <polyline points="16 18 22 12 16 6" />
+            <polyline points="8 6 2 12 8 18" />
+          </svg>
+          Code
+        </button>
 
         <button
           type="button"
