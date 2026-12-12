@@ -14,6 +14,13 @@ import type { CodeWindowLayoutMode } from "../panels/LatexCodeWindow.tsx";
 export type WorkspaceViewMode = "visual-word" | "pdf-full" | "code-split";
 export type UiExperienceMode = "simple" | "pro";
 export type SidebarTabId = "files" | "outline" | "theme";
+export type ThemeStyleCardId = "global" | "cover" | "headings" | "toc" | "frames";
+
+export interface RecentDocumentEntry {
+  path: string;
+  fileName: string;
+  openedAt: number;
+}
 
 export interface TikzEditTarget {
   payload: TikzEmbeddedPayload;
@@ -21,6 +28,8 @@ export interface TikzEditTarget {
 }
 
 const UI_MODE_STORAGE_KEY = "wathiqa.uiMode";
+const RECENT_DOCS_STORAGE_KEY = "wathiqa.recentDocs";
+const MAX_RECENT_DOCS = 5;
 
 export function loadSavedUiMode(): UiExperienceMode {
   try {
@@ -46,12 +55,54 @@ export function saveUiMode(mode: UiExperienceMode): void {
   }
 }
 
+export function loadRecentDocuments(): RecentDocumentEntry[] {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) {
+      return [];
+    }
+    const raw = window.localStorage.getItem(RECENT_DOCS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is RecentDocumentEntry =>
+          typeof item === "object" &&
+          item !== null &&
+          typeof item.path === "string" &&
+          item.path.trim().length > 0 &&
+          typeof item.fileName === "string",
+      )
+      .slice(0, MAX_RECENT_DOCS);
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentDocuments(list: RecentDocumentEntry[]): void {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(
+        RECENT_DOCS_STORAGE_KEY,
+        JSON.stringify(list.slice(0, MAX_RECENT_DOCS)),
+      );
+    }
+  } catch {
+    // Stockage local indisponible
+  }
+}
+
 export interface UiStoreState {
   workspaceView: WorkspaceViewMode;
   uiLang: UiLang;
   uiMode: UiExperienceMode;
   sidebarTab: SidebarTabId;
   sidebarCollapsed: boolean;
+  themeCardFocus: ThemeStyleCardId | null;
+  showWelcomeScreen: boolean;
+  showCommandPalette: boolean;
+  recentDocuments: RecentDocumentEntry[];
+  texBannerDismissed: boolean;
   showSaveAs: boolean;
   showImageTool: boolean;
   showTableEditor: boolean;
@@ -74,6 +125,12 @@ export interface UiStoreState {
   setUiMode: (mode: UiExperienceMode) => void;
   setSidebarTab: (tab: SidebarTabId) => void;
   setSidebarCollapsed: (collapsed: boolean | ((prev: boolean) => boolean)) => void;
+  setThemeCardFocus: (card: ThemeStyleCardId | null) => void;
+  openDocumentStyleCard: (card: ThemeStyleCardId) => void;
+  setShowWelcomeScreen: (show: boolean) => void;
+  setShowCommandPalette: (show: boolean | ((prev: boolean) => boolean)) => void;
+  addRecentDocument: (path: string, fileName: string) => void;
+  dismissTexBanner: () => void;
   setShowSaveAs: (show: boolean) => void;
   setShowImageTool: (show: boolean) => void;
   setShowTableEditor: (show: boolean) => void;
@@ -102,6 +159,11 @@ export const useUiStore = create<UiStoreState>((set) => ({
   uiMode: loadSavedUiMode(),
   sidebarTab: "files",
   sidebarCollapsed: false,
+  themeCardFocus: null,
+  showWelcomeScreen: true,
+  showCommandPalette: false,
+  recentDocuments: loadRecentDocuments(),
+  texBannerDismissed: false,
   showSaveAs: false,
   showImageTool: false,
   showTableEditor: false,
@@ -136,6 +198,31 @@ export const useUiStore = create<UiStoreState>((set) => ({
           ? collapsed(state.sidebarCollapsed)
           : collapsed,
     })),
+  setThemeCardFocus: (themeCardFocus) => set({ themeCardFocus }),
+  openDocumentStyleCard: (card) =>
+    set({
+      sidebarCollapsed: false,
+      sidebarTab: "theme",
+      themeCardFocus: card,
+      showWelcomeScreen: false,
+    }),
+  setShowWelcomeScreen: (showWelcomeScreen) => set({ showWelcomeScreen }),
+  setShowCommandPalette: (show) =>
+    set((state) => ({
+      showCommandPalette:
+        typeof show === "function" ? show(state.showCommandPalette) : show,
+    })),
+  addRecentDocument: (path, fileName) =>
+    set((state) => {
+      if (!path.trim()) return state;
+      const next: RecentDocumentEntry[] = [
+        { path, fileName, openedAt: Date.now() },
+        ...state.recentDocuments.filter((item) => item.path !== path),
+      ].slice(0, MAX_RECENT_DOCS);
+      saveRecentDocuments(next);
+      return { recentDocuments: next };
+    }),
+  dismissTexBanner: () => set({ texBannerDismissed: true }),
   setShowSaveAs: (showSaveAs) => set({ showSaveAs }),
   setShowImageTool: (showImageTool) => set({ showImageTool }),
   setShowTableEditor: (showTableEditor) => set({ showTableEditor }),

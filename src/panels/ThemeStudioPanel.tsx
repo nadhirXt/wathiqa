@@ -1,9 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ACADEMIC_PRESET_IDS,
   createThemePreset,
+  defaultHeadingLevelStyle,
+  LATEX_ORIGINAL_MAIN_FONT,
   normalizeHexColor,
+  parseThemeConfig,
   serializeThemeConfig,
+  type AcademicChapterVisualStyle,
+  type HeadingAlign,
+  type HeadingFontRole,
+  type HeadingLatexSize,
+  type HeadingLevelId,
+  type HeadingLevelStyle,
+  type HeadingNumberingStyle,
+  type HeadingRuleKind,
+  type ParagraphHeadingMode,
+  type ThemeCalloutBorderStyle,
+  type ThemeColorOverrides,
   type ThemeHeadingStyle,
+  type ThemeInjectionMode,
   type ThemeLanguageCode,
   type ThemeLineSpacing,
   type ThemePaperSize,
@@ -11,12 +27,18 @@ import {
   transpileThemeToLatex,
   type WathiqaThemeConfig,
 } from "../../packages/transpilers/index.ts";
-import { isTauriRuntime, parentDirectoryOf } from "../fsClient.ts";
+import { ColorPalettePicker } from "../components/ColorPalettePicker.tsx";
+import { DocumentComponentsSection } from "../components/DocumentComponentsSection.tsx";
+import { FontPickerDropdown } from "../components/FontPickerDropdown.tsx";
+import { StructurePreviewCard } from "../components/StructurePreviewCard.tsx";
+import { DocumentStyleCards } from "./DocumentStyleCards.tsx";
+import type { ThemeStyleCardId } from "../stores/useUiStore.ts";
 import {
   countChaptersInSource,
   detectDocumentClassInfo,
   updateDocumentClassInSource,
 } from "../editor/visual/latexDocumentActions.ts";
+import { isTauriRuntime, parentDirectoryOf } from "../fsClient.ts";
 import {
   getUiDirection,
   UI_TRANSLATIONS,
@@ -24,15 +46,21 @@ import {
 } from "../i18n/translations.ts";
 import {
   buildFontOptionsList,
+  buildMathFontOptions,
   canApplyThemeInWorkspace,
   canSaveThemeToDisk,
+  deleteUserTheme,
+  exportThemeAsSty,
   listSystemFonts,
-  loadProjectTheme,
+  listUserThemes,
   type LoadedProjectTheme,
+  loadProjectTheme,
   prepareDocumentForTheme,
   QUICK_PALETTES,
   resolveThemeStudioInitialState,
+  type SavedUserThemeItem,
   saveProjectTheme,
+  saveUserTheme,
   type SystemFontsCatalog,
   type ThemeStudioGuardMode,
   transitionThemeGuardMode,
@@ -53,52 +81,53 @@ interface ThemeStudioPanelProps {
   isReadonlyCorpus: boolean;
   docContent: string;
   uiLang?: UiLang;
+  uiMode?: "simple" | "pro";
+  focusedCard?: ThemeStyleCardId | null;
+  onOpenCoverPageStudio?: () => void;
   layout?: "docked" | "modal";
   initialConfig?: WathiqaThemeConfig | null;
   onPreviewConfigChange?: (config: WathiqaThemeConfig) => void;
+  onHoverPreviewFont?: (fontName: string | null) => void;
   onAppliedTheme: (payload: AppliedThemePayload) => void;
   onResetThemePreview?: (restoredConfig: WathiqaThemeConfig | null) => void;
   onOpenRawThemeFile: (themeTexPath: string) => void;
+  onInsertLocalComponent?: (latex: string, requiredPackages: string[]) => void;
   onClose?: () => void;
 }
 
-const PROFILE_LABELS: ReadonlyArray<{ id: ThemeProfileId; label: string; hint: string }> = [
-  { id: "academic", label: "Académique", hint: "Article · Bordeaux" },
-  { id: "corporate", label: "Corporate", hint: "Rapport · Marine & Or" },
-  { id: "print-bw", label: "Impression N&B", hint: "Noir & Blanc pur" },
+type StudioTabId = "themes" | "fonts" | "colors" | "structure" | "components";
+
+const PROFILE_LABELS: ReadonlyArray<{
+  id: ThemeProfileId;
+  label: string;
+  hint: string;
+}> = [
+  { id: "latex-classic", label: "LaTeX Classique", hint: "Original · Latin Modern" },
+  { id: "thesis", label: "Thèse / Mémoire", hint: "Chapitres · Recto-verso" },
+  { id: "ieee-acm", label: "IEEE / ACM", hint: "Times · Publication" },
+  { id: "book-academic", label: "Livre Universitaire", hint: "Pagella · Encadrés" },
   { id: "beamer", label: "Beamer", hint: "Diapositives 16:9" },
 ];
 
-const BEAMER_THEMES = ["Madrid", "Berlin", "Copenhagen", "Frankfurt", "Boadilla", "default"];
+const BEAMER_THEMES = [
+  "Madrid",
+  "Berlin",
+  "Copenhagen",
+  "Frankfurt",
+  "Boadilla",
+  "default",
+];
 
-function ColorHexInput({
-  value,
-  onCommitHex,
-}: {
-  value: string;
-  onCommitHex: (normalizedHexWithHash: string) => void;
-}) {
-  const [draft, setDraft] = useState<string>(value);
-
-  useEffect(() => {
-    setDraft(value);
-  }, [value]);
-
-  return (
-    <input
-      type="text"
-      maxLength={7}
-      value={draft}
-      onChange={(e) => {
-        const next = e.target.value;
-        setDraft(next);
-        if (/^#?[0-9a-fA-F]{6}$/.test(next.trim())) {
-          onCommitHex(`#${normalizeHexColor(next, value)}`);
-        }
-      }}
-      onBlur={() => setDraft(value)}
-    />
-  );
+function downloadTextFile(filename: string, content: string, mime = "text/plain"): void {
+  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 500);
 }
 
 export function ThemeStudioPanel({
@@ -107,12 +136,17 @@ export function ThemeStudioPanel({
   isReadonlyCorpus,
   docContent,
   uiLang = "fr",
+  uiMode = "pro",
+  focusedCard = null,
+  onOpenCoverPageStudio,
   layout = "docked",
   initialConfig = null,
   onPreviewConfigChange,
+  onHoverPreviewFont,
   onAppliedTheme,
   onResetThemePreview,
   onOpenRawThemeFile,
+  onInsertLocalComponent,
   onClose,
 }: ThemeStudioPanelProps) {
   const t = UI_TRANSLATIONS[uiLang];
@@ -128,27 +162,48 @@ export function ThemeStudioPanel({
   onPreviewConfigChangeRef.current = onPreviewConfigChange;
 
   const initialFallback = useMemo(
-    () =>
-      initialConfig ?? resolveThemeStudioInitialState(null, docContent).config,
-    // Calculé une fois au montage ; le chargement session s'occupe des transitions
+    () => initialConfig ?? resolveThemeStudioInitialState(null, docContent).config,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
 
   const loadedConfigRef = useRef<WathiqaThemeConfig>(initialFallback);
   const loadedProjectThemeRef = useRef<LoadedProjectTheme | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const [config, setConfig] = useState<WathiqaThemeConfig>(initialFallback);
+  const [studioTab, setStudioTab] = useState<StudioTabId>("themes");
+  const [activeHeadingLvl, setActiveHeadingLvl] =
+    useState<HeadingLevelId>("section");
   const [guardMode, setGuardMode] = useState<ThemeStudioGuardMode>("normal");
   const [fontsCatalog, setFontsCatalog] = useState<SystemFontsCatalog>({
-    allFonts: ["Amiri", "DejaVu Sans Mono", "FreeSans", "FreeSerif"],
+    allFonts: [
+      LATEX_ORIGINAL_MAIN_FONT,
+      "Latin Modern Sans",
+      "Latin Modern Mono",
+      "TeX Gyre Termes",
+      "TeX Gyre Pagella",
+      "Amiri",
+      "FreeSerif",
+    ],
     arabicFonts: ["Amiri", "FreeSerif"],
+    mathFonts: [
+      "Latin Modern Math",
+      "TeX Gyre Termes Math",
+      "TeX Gyre Pagella Math",
+    ],
     source: "init",
   });
+  const [userThemes, setUserThemes] = useState<SavedUserThemeItem[]>([]);
+  const [saveThemeName, setSaveThemeName] = useState<string>("");
+  const [libraryNotice, setLibraryNotice] = useState<string | null>(null);
   const [rawThemeTexPath, setRawThemeTexPath] = useState<string | null>(
     projectTexPath ? `${parentDirectoryOf(projectTexPath)}/wathiqa-theme.tex` : null,
   );
-  const [hashInfo, setHashInfo] = useState<{ expected: string | null; actual: string | null }>({
+  const [hashInfo, setHashInfo] = useState<{
+    expected: string | null;
+    actual: string | null;
+  }>({
     expected: null,
     actual: null,
   });
@@ -164,8 +219,6 @@ export function ThemeStudioPanel({
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
   const [panelError, setPanelError] = useState<string | null>(null);
 
-  // Charger les polices et le thème disque UNIQUEMENT au changement de document/session
-  // (jamais à chaque frappe dans docContent).
   useEffect(() => {
     let active = true;
     setIsLoading(true);
@@ -173,24 +226,33 @@ export function ThemeStudioPanel({
 
     void Promise.all([
       listSystemFonts(),
+      listUserThemes().catch(() => [] as SavedUserThemeItem[]),
       projectTexPath ? loadProjectTheme(projectTexPath) : Promise.resolve(null),
     ])
-      .then(([catalog, loaded]) => {
+      .then(([catalog, savedList, loaded]) => {
         if (!active) {
           return;
         }
         loadedProjectThemeRef.current = loaded;
         setFontsCatalog(catalog);
+        setUserThemes(savedList);
         if (loaded?.themeTexPath) {
           setRawThemeTexPath(loaded.themeTexPath);
         } else {
           setRawThemeTexPath(
-            projectTexPath ? `${parentDirectoryOf(projectTexPath)}/wathiqa-theme.tex` : null,
+            projectTexPath
+              ? `${parentDirectoryOf(projectTexPath)}/wathiqa-theme.tex`
+              : null,
           );
         }
 
-        const resolved = resolveThemeStudioInitialState(loaded, latestDocContentRef.current);
-        const hasSavedJson = Boolean(loaded?.themeJson && loaded.themeJson.trim().length > 0);
+        const resolved = resolveThemeStudioInitialState(
+          loaded,
+          latestDocContentRef.current,
+        );
+        const hasSavedJson = Boolean(
+          loaded?.themeJson && loaded.themeJson.trim().length > 0,
+        );
         const nextConfig =
           !hasSavedJson && latestInitialConfigRef.current
             ? latestInitialConfigRef.current
@@ -232,7 +294,6 @@ export function ThemeStudioPanel({
     };
   }, [docSessionId, projectTexPath]);
 
-  // Synchroniser instantanément les variables CSS du Mode Visuel dès qu'un contrôle change
   useEffect(() => {
     if (isLoading || config === loadedConfigRef.current) {
       return;
@@ -242,44 +303,97 @@ export function ThemeStudioPanel({
 
   const transpiled = useMemo(() => transpileThemeToLatex(config), [config]);
 
+  const injectionMode: ThemeInjectionMode =
+    config.injectionMode ?? "external_file";
   const controlsLocked =
-    guardMode === "conflict_prompt" || guardMode === "keep_manual_raw";
+    injectionMode !== "inline_preamble" &&
+    (guardMode === "conflict_prompt" || guardMode === "keep_manual_raw");
 
-  const canApply = canApplyThemeInWorkspace(guardMode);
-  const willSaveToDisk = canSaveThemeToDisk(
-    guardMode,
-    isReadonlyCorpus,
-    Boolean(projectTexPath && projectTexPath.trim()),
-  );
+  const canApply =
+    injectionMode === "inline_preamble" || canApplyThemeInWorkspace(guardMode);
+  const willSaveExternalToDisk =
+    injectionMode !== "inline_preamble" &&
+    canSaveThemeToDisk(
+      guardMode,
+      isReadonlyCorpus,
+      Boolean(projectTexPath && projectTexPath.trim()),
+    );
 
-  const mainFontOptions = useMemo(
+  const allFontsList = useMemo(
     () => buildFontOptionsList(fontsCatalog.allFonts, config.fonts.main),
     [config.fonts.main, fontsCatalog.allFonts],
   );
-  const sansFontOptions = useMemo(
-    () => buildFontOptionsList(fontsCatalog.allFonts, config.fonts.sans),
-    [config.fonts.sans, fontsCatalog.allFonts],
-  );
-  const monoFontOptions = useMemo(
-    () => buildFontOptionsList(fontsCatalog.allFonts, config.fonts.mono),
-    [config.fonts.mono, fontsCatalog.allFonts],
-  );
-  const arabicFontOptions = useMemo(
+  const arabicFontsList = useMemo(
     () => buildFontOptionsList(fontsCatalog.arabicFonts, config.fonts.arabic),
     [config.fonts.arabic, fontsCatalog.arabicFonts],
   );
+  const mathFontOptions = useMemo(
+    () =>
+      buildMathFontOptions(
+        fontsCatalog.mathFonts ?? ["Latin Modern Math"],
+        config.fonts.main,
+      ),
+    [config.fonts.main, fontsCatalog.mathFonts],
+  );
+
+  const supportsChapters =
+    config.documentKind === "report" || config.documentKind === "book";
 
   const handleSelectProfile = (profileId: ThemeProfileId) => {
     const next = createThemePreset(profileId);
     setConfig((prev) => ({
       ...next,
       languages: prev.languages,
+      injectionMode: prev.injectionMode ?? next.injectionMode,
     }));
     setUniformMargins(
       next.marginsCm.top === next.marginsCm.bottom &&
         next.marginsCm.left === next.marginsCm.right &&
         next.marginsCm.top === next.marginsCm.left,
     );
+  };
+
+  const updateColorOverride = (
+    key: keyof ThemeColorOverrides,
+    hex: string | undefined,
+  ) => {
+    setConfig((prev) => {
+      const nextOv: ThemeColorOverrides = { ...(prev.colorOverrides ?? {}) };
+      if (hex === undefined) {
+        delete nextOv[key];
+      } else {
+        (nextOv as Record<string, string | boolean>)[key] = hex;
+      }
+      const hasKeys = Object.keys(nextOv).length > 0;
+      return {
+        ...prev,
+        colorOverrides: hasKeys ? nextOv : undefined,
+      };
+    });
+  };
+
+  const updateHeadingLevel = (
+    lvl: HeadingLevelId,
+    patch: Partial<HeadingLevelStyle>,
+  ) => {
+    setConfig((prev) => {
+      const curGranular = prev.headingsGranular ?? {
+        mode: "granular",
+        levels: {},
+      };
+      const curLvl = curGranular.levels[lvl] ?? defaultHeadingLevelStyle(lvl);
+      return {
+        ...prev,
+        headingsGranular: {
+          ...curGranular,
+          mode: "granular",
+          levels: {
+            ...curGranular.levels,
+            [lvl]: { ...curLvl, ...patch },
+          },
+        },
+      };
+    });
   };
 
   const handleMarginChange = (
@@ -293,9 +407,16 @@ export function ThemeStudioPanel({
     const clamped = Math.round(Math.min(5, Math.max(0.5, val)) * 10) / 10;
     setConfig((prev) => ({
       ...prev,
+      customMarginsEnabled: true,
       marginsCm:
         side === "all"
-          ? { ...prev.marginsCm, top: clamped, bottom: clamped, left: clamped, right: clamped }
+          ? {
+              ...prev.marginsCm,
+              top: clamped,
+              bottom: clamped,
+              left: clamped,
+              right: clamped,
+            }
           : { ...prev.marginsCm, [side]: clamped },
     }));
   };
@@ -315,6 +436,89 @@ export function ThemeStudioPanel({
     });
   };
 
+  const handleSaveToUserLibrary = async () => {
+    const name = saveThemeName.trim() || config.name || "Mon thème académique";
+    const id =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 48) || `theme-${Date.now()}`;
+    const namedConfig: WathiqaThemeConfig = { ...config, name };
+    try {
+      const saved = await saveUserTheme({
+        id: `${id}-${Date.now().toString(36).slice(-4)}`,
+        name,
+        themeJson: serializeThemeConfig(namedConfig),
+      });
+      setUserThemes((prev) => [
+        saved,
+        ...prev.filter((item) => item.id !== saved.id),
+      ]);
+      setSaveThemeName("");
+      setLibraryNotice(`Thème « ${saved.name} » enregistré dans Mes Thèmes.`);
+    } catch (err) {
+      setPanelError(String(err));
+    }
+  };
+
+  const handleDuplicateUserTheme = async (item: SavedUserThemeItem) => {
+    try {
+      const parsed = parseThemeConfig(item.themeJson);
+      const copyName = `${item.name} (copie)`;
+      const saved = await saveUserTheme({
+        id: `${item.id.slice(0, 40)}-copy-${Date.now().toString(36).slice(-4)}`,
+        name: copyName,
+        themeJson: serializeThemeConfig({ ...parsed, name: copyName }),
+      });
+      setUserThemes((prev) => [saved, ...prev]);
+      setLibraryNotice(`Dupliqué : « ${copyName} ».`);
+    } catch (err) {
+      setPanelError(String(err));
+    }
+  };
+
+  const handleDeleteUserTheme = async (id: string) => {
+    try {
+      await deleteUserTheme(id);
+      setUserThemes((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      setPanelError(String(err));
+    }
+  };
+
+  const handleLoadUserTheme = (item: SavedUserThemeItem) => {
+    try {
+      const parsed = parseThemeConfig(item.themeJson);
+      setConfig(parsed);
+      setLibraryNotice(`Thème « ${item.name} » chargé.`);
+    } catch (err) {
+      setPanelError(String(err));
+    }
+  };
+
+  const handleImportJsonFile = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseThemeConfig(text);
+      setConfig(parsed);
+      const saved = await saveUserTheme({
+        id: `import-${Date.now().toString(36)}`,
+        name: parsed.name || file.name.replace(/\.json$/i, ""),
+        themeJson: serializeThemeConfig(parsed),
+      });
+      setUserThemes((prev) => [saved, ...prev]);
+      setLibraryNotice(`Thème « ${saved.name} » importé.`);
+    } catch (err) {
+      setPanelError(String(err));
+    }
+  };
+
   const handleCopyCode = async () => {
     try {
       await navigator.clipboard.writeText(transpiled.texWithHeader);
@@ -327,8 +531,13 @@ export function ThemeStudioPanel({
 
   const handleReset = () => {
     const loaded = loadedProjectThemeRef.current;
-    const resolved = resolveThemeStudioInitialState(loaded, latestDocContentRef.current);
-    const hasSavedJson = Boolean(loaded?.themeJson && loaded.themeJson.trim().length > 0);
+    const resolved = resolveThemeStudioInitialState(
+      loaded,
+      latestDocContentRef.current,
+    );
+    const hasSavedJson = Boolean(
+      loaded?.themeJson && loaded.themeJson.trim().length > 0,
+    );
     loadedConfigRef.current = resolved.config;
     setConfig(resolved.config);
     setGuardMode(resolved.guardMode);
@@ -348,7 +557,7 @@ export function ThemeStudioPanel({
     setIsSaving(true);
     try {
       const themeJson = serializeThemeConfig(config);
-      if (willSaveToDisk && projectTexPath && isTauriRuntime()) {
+      if (willSaveExternalToDisk && projectTexPath && isTauriRuntime()) {
         await saveProjectTheme({
           projectTexPath,
           themeJson,
@@ -361,7 +570,8 @@ export function ThemeStudioPanel({
       if (
         injectInput &&
         curClassInfo.docClass !== config.documentKind &&
-        (config.documentKind !== "article" || countChaptersInSource(docContent) === 0)
+        (config.documentKind !== "article" ||
+          countChaptersInSource(docContent) === 0)
       ) {
         sourceToPrepare = updateDocumentClassInSource(docContent, {
           docClass: config.documentKind,
@@ -370,12 +580,18 @@ export function ThemeStudioPanel({
       const nextDoc = prepareDocumentForTheme(sourceToPrepare, {
         injectInput,
         documentKind: config.documentKind,
+        injectionMode,
+        texBody: transpiled.texBody,
+        customMarginsEnabled: config.customMarginsEnabled,
       });
-      const targetNote = willSaveToDisk
-        ? "wathiqa-theme.tex"
-        : isReadonlyCorpus
-          ? "aperçu /tmp (corpus protégé)"
-          : "aperçu /tmp (brouillon)";
+      const targetNote =
+        injectionMode === "inline_preamble"
+          ? "intégré dans le préambule .tex"
+          : willSaveExternalToDisk
+            ? "wathiqa-theme.tex"
+            : isReadonlyCorpus
+              ? "aperçu /tmp (corpus protégé)"
+              : "aperçu /tmp (brouillon)";
       const summary = `Thème « ${config.name} » (${config.printMonochrome ? "N&B" : "Couleur"}) appliqué (${targetNote}).`;
       onAppliedTheme({
         nextDocContent: nextDoc,
@@ -383,7 +599,7 @@ export function ThemeStudioPanel({
         config,
         themeJson,
         themeTex: transpiled.texWithHeader,
-        persistedToDisk: willSaveToDisk,
+        persistedToDisk: willSaveExternalToDisk,
       });
     } catch (err) {
       const msg = String(err);
@@ -417,15 +633,29 @@ export function ThemeStudioPanel({
 
   const applyButtonLabel = isSaving
     ? t.recompiling
-    : guardMode === "revert_authorized"
-      ? t.themeRegenerateBtn
-      : !willSaveToDisk
-        ? t.themeApplyPreviewBtn
-        : t.themeApplyBtn;
+    : injectionMode === "inline_preamble"
+      ? "Intégrer au préambule .tex"
+      : guardMode === "revert_authorized"
+        ? t.themeRegenerateBtn
+        : !willSaveExternalToDisk
+          ? t.themeApplyPreviewBtn
+          : t.themeApplyBtn;
+
+  const activeHeadingStyle =
+    config.headingsGranular?.levels[activeHeadingLvl] ??
+    defaultHeadingLevelStyle(activeHeadingLvl);
+
+  const hf = config.headerFooter;
+  const ov = config.colorOverrides ?? {};
+  const typo = config.typography ?? { paragraphMode: "indent" as const };
+  const thm = config.theorems ?? {
+    mode: "none" as const,
+    numberWithin: "section" as const,
+  };
 
   const statusBanners = (
     <>
-      {guardMode === "conflict_prompt" && (
+      {guardMode === "conflict_prompt" && injectionMode !== "inline_preamble" && (
         <div className="wq-theme-conflict-banner" role="alert">
           <div>
             <strong>{t.themeConflictTitle}</strong>
@@ -463,7 +693,7 @@ export function ThemeStudioPanel({
         </div>
       )}
 
-      {guardMode === "keep_manual_raw" && (
+      {guardMode === "keep_manual_raw" && injectionMode !== "inline_preamble" && (
         <div className="wq-theme-locked-banner">
           <span>{t.themeLockedNotice}</span>
           <div className="wq-theme-conflict-actions">
@@ -490,14 +720,23 @@ export function ThemeStudioPanel({
       )}
 
       {isReadonlyCorpus && (
-        <div className="wq-theme-notice-info">
-          {t.themeCorpusPreviewNotice}
-        </div>
+        <div className="wq-theme-notice-info">{t.themeCorpusPreviewNotice}</div>
       )}
 
       {!isReadonlyCorpus && !projectTexPath && (
+        <div className="wq-theme-notice-info">{t.themeDraftNotice}</div>
+      )}
+
+      {libraryNotice && (
         <div className="wq-theme-notice-info">
-          {t.themeDraftNotice}
+          <span>{libraryNotice}</span>{" "}
+          <button
+            type="button"
+            className="wq-btn-inline"
+            onClick={() => setLibraryNotice(null)}
+          >
+            ×
+          </button>
         </div>
       )}
 
@@ -516,453 +755,1381 @@ export function ThemeStudioPanel({
     </>
   );
 
+  const studioTabsBar = (
+    <div className="wq-theme-tabs" role="tablist" aria-label="Onglets Studio de Thèmes">
+      {(
+        [
+          ["themes", "Thèmes"],
+          ["fonts", "Polices"],
+          ["colors", "Couleurs"],
+          ["structure", "Structure"],
+          ["components", "Composants"],
+        ] as const
+      ).map(([tabId, lbl]) => (
+        <button
+          key={tabId}
+          type="button"
+          role="tab"
+          aria-selected={studioTab === tabId}
+          className={`wq-theme-tab-btn ${studioTab === tabId ? "active" : ""}`}
+          onClick={() => setStudioTab(tabId)}
+        >
+          {lbl}
+        </button>
+      ))}
+    </div>
+  );
+
   const controlsFieldset = (
     <fieldset disabled={controlsLocked || isLoading} className="wq-theme-fieldset">
-      {/* 1. Profils en 1 clic + Mode Impression N&B */}
-      <div className="wq-theme-section">
-        <div className="wq-theme-section-head">
-          <span>{t.themePresetsTitle}</span>
-          <label className="wq-img-checkbox">
-            <input
-              type="checkbox"
-              checked={config.printMonochrome}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  printMonochrome: e.target.checked,
-                }))
-              }
-            />
-            {t.themePrintBwToggle}
-          </label>
-        </div>
-        <div className="wq-theme-presets-grid">
-          {PROFILE_LABELS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className={`wq-theme-preset-card ${
-                config.profile === p.id ? "active" : ""
-              }`}
-              onClick={() => handleSelectProfile(p.id)}
-            >
-              <strong>{p.label}</strong>
-              <span>{p.hint}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* 2. Polices système (fc-list) */}
-      <div className="wq-theme-section">
-        <div className="wq-theme-section-head">
-          <span>Polices système (`fontspec`)</span>
-        </div>
-        <div className="wq-img-grid">
-          <label>
-            Police principale (Serif / Corps)
-            <select
-              value={config.fonts.main}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  fonts: { ...prev.fonts, main: e.target.value },
-                }))
-              }
-            >
-              {mainFontOptions.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Police sans-serif (Titres / UI)
-            <select
-              value={config.fonts.sans}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  fonts: { ...prev.fonts, sans: e.target.value },
-                }))
-              }
-            >
-              {sansFontOptions.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Police monospace (Code)
-            <select
-              value={config.fonts.mono}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  fonts: { ...prev.fonts, mono: e.target.value },
-                }))
-              }
-            >
-              {monoFontOptions.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Police arabe RTL
-            <select
-              value={config.fonts.arabic}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  fonts: { ...prev.fonts, arabic: e.target.value },
-                }))
-              }
-            >
-              {arabicFontOptions.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-
-      {/* 3. Marges, papier et langues */}
-      <div className="wq-theme-section">
-        <div className="wq-theme-section-head">
-          <span>Marges &amp; mise en page</span>
-          <label className="wq-img-checkbox">
-            <input
-              type="checkbox"
-              checked={uniformMargins}
-              onChange={(e) => setUniformMargins(e.target.checked)}
-            />
-            Marges uniformes
-          </label>
-        </div>
-
-        {uniformMargins ? (
-          <label className="wq-theme-slider-row">
-            <span>Toutes les marges : {config.marginsCm.top.toFixed(1)} cm</span>
-            <input
-              type="range"
-              min={0.5}
-              max={5}
-              step={0.1}
-              value={config.marginsCm.top}
-              onChange={(e) => handleMarginChange("all", e.target.value)}
-            />
-          </label>
-        ) : (
-          <div className="wq-theme-margins-grid">
-            {(["top", "bottom", "left", "right"] as const).map((side) => {
-              const sideLabels = {
-                top: "Haut",
-                bottom: "Bas",
-                left: "Gauche",
-                right: "Droite",
-              };
-              return (
-                <label key={side} className="wq-theme-slider-row">
-                  <span>
-                    {sideLabels[side]} : {config.marginsCm[side].toFixed(1)} cm
-                  </span>
-                  <input
-                    type="range"
-                    min={0.5}
-                    max={5}
-                    step={0.1}
-                    value={config.marginsCm[side]}
-                    onChange={(e) => handleMarginChange(side, e.target.value)}
-                  />
-                </label>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="wq-img-grid">
-          {config.documentKind !== "beamer" && (
-            <>
-              <label>
-                Format papier
-                <select
-                  value={config.paper}
-                  onChange={(e) =>
-                    setConfig((prev) => ({
-                      ...prev,
-                      paper: e.target.value as ThemePaperSize,
-                    }))
-                  }
-                >
-                  <option value="a4paper">A4 (21 × 29,7 cm)</option>
-                  <option value="letterpaper">US Letter</option>
-                </select>
-              </label>
-
-              <label>
-                Interligne
-                <select
-                  value={config.lineSpacing}
-                  onChange={(e) =>
-                    setConfig((prev) => ({
-                      ...prev,
-                      lineSpacing: e.target.value as ThemeLineSpacing,
-                    }))
-                  }
-                >
-                  <option value="single">Simple (1,0)</option>
-                  <option value="onehalf">1,5 ligne</option>
-                  <option value="double">Double (2,0)</option>
-                </select>
-              </label>
-            </>
-          )}
-
-          <label>
-            Langue principale (`babel`)
-            <select
-              value={config.languages.main}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  languages: {
-                    ...prev.languages,
-                    main: e.target.value as ThemeLanguageCode,
-                  },
-                }))
-              }
-            >
-              <option value="french">Français (LTR)</option>
-              <option value="english">Anglais (LTR)</option>
-              <option value="arabic">Arabe (RTL)</option>
-            </select>
-          </label>
-
-          <label className="wq-img-checkbox">
-            <input
-              type="checkbox"
-              checked={
-                config.languages.main === "arabic"
-                  ? config.languages.secondary.includes("french")
-                  : config.languages.secondary.includes("arabic")
-              }
-              onChange={(e) => handleToggleArabicSecondary(e.target.checked)}
-            />
-            {config.languages.main === "arabic"
-              ? "Ajouter Français secondaire (LTR)"
-              : "Activer support Arabe bilingue (RTL)"}
-          </label>
-        </div>
-      </div>
-
-      {/* 4. Palette de couleurs */}
-      <div className="wq-theme-section">
-        <div className="wq-theme-section-head">
-          <span>Palette de couleurs</span>
-          <div className="wq-theme-quick-palettes">
-            {QUICK_PALETTES.map((qp) => (
-              <button
-                key={qp.id}
-                type="button"
-                className="wq-btn-inline"
-                onClick={() =>
-                  setConfig((prev) => ({
-                    ...prev,
-                    palette: { ...qp.palette },
-                  }))
-                }
-                title={qp.label}
-              >
-                <span
-                  className="wq-color-dot"
-                  style={{ backgroundColor: qp.palette.primary }}
-                />
-                <span
-                  className="wq-color-dot"
-                  style={{ backgroundColor: qp.palette.accent }}
-                />
-                {qp.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="wq-theme-palette-grid">
-          {(
-            [
-              ["primary", "Primaire"],
-              ["accent", "Accent"],
-              ["text", "Texte"],
-              ["muted", "Secondaire"],
-              ["surface", "Fond encadré"],
-              ["border", "Bordure"],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key} className="wq-theme-color-field">
-              <span>{label}</span>
-              <div className="wq-theme-color-inputs">
+      {studioTab === "themes" && (
+        <>
+          <div className="wq-theme-section">
+            <div className="wq-theme-section-head">
+              <span>Bases académiques déverrouillées</span>
+              <label className="wq-img-checkbox">
                 <input
-                  type="color"
-                  value={config.palette[key]}
+                  type="checkbox"
+                  checked={config.printMonochrome}
                   onChange={(e) =>
                     setConfig((prev) => ({
                       ...prev,
-                      palette: {
-                        ...prev.palette,
-                        [key]: `#${normalizeHexColor(e.target.value, prev.palette[key])}`,
-                      },
+                      printMonochrome: e.target.checked,
                     }))
                   }
                 />
-                <ColorHexInput
-                  value={config.palette[key]}
-                  onCommitHex={(hex) =>
-                    setConfig((prev) => ({
-                      ...prev,
-                      palette: {
-                        ...prev.palette,
-                        [key]: hex,
-                      },
-                    }))
-                  }
-                />
-              </div>
-            </label>
-          ))}
-        </div>
-      </div>
+                {t.themePrintBwToggle}
+              </label>
+            </div>
+            <div className="wq-theme-presets-grid">
+              {PROFILE_LABELS.filter((p) =>
+                ACADEMIC_PRESET_IDS.includes(p.id),
+              ).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`wq-theme-preset-card ${
+                    config.profile === p.id ? "active" : ""
+                  }`}
+                  onClick={() => handleSelectProfile(p.id)}
+                >
+                  <strong>{p.label}</strong>
+                  <span>{p.hint}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
-      {/* 5. Titres, en-têtes / Beamer et encadrés */}
-      <div className="wq-theme-section">
-        <div className="wq-theme-section-head">
-          <span>
-            {config.documentKind === "beamer"
-              ? "Options Beamer & Encadrés"
-              : "Titres, En-têtes & Encadrés"}
-          </span>
-        </div>
-        <div className="wq-img-grid">
-          {config.documentKind === "beamer" ? (
-            <label>
-              Thème Beamer
-              <select
-                value={config.beamerTheme ?? "Madrid"}
-                onChange={(e) =>
-                  setConfig((prev) => ({
-                    ...prev,
-                    beamerTheme: e.target.value,
-                  }))
-                }
+          <div className="wq-theme-section">
+            <div className="wq-theme-section-head">
+              <span>Mes Thèmes ({userThemes.length})</span>
+              <div className="wq-theme-quick-palettes">
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  style={{ display: "none" }}
+                  onChange={(e) => void handleImportJsonFile(e)}
+                />
+                <button
+                  type="button"
+                  className="wq-btn-inline"
+                  onClick={() => importInputRef.current?.click()}
+                >
+                  Importer .json
+                </button>
+                <button
+                  type="button"
+                  className="wq-btn-inline"
+                  onClick={() =>
+                    downloadTextFile(
+                      `${(config.name || "wathiqa-theme").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`,
+                      serializeThemeConfig(config),
+                      "application/json",
+                    )
+                  }
+                >
+                  Exporter .json
+                </button>
+                <button
+                  type="button"
+                  className="wq-btn-inline"
+                  onClick={() =>
+                    downloadTextFile(
+                      "wathiqa-custom-theme.sty",
+                      exportThemeAsSty(config),
+                      "text/x-tex",
+                    )
+                  }
+                >
+                  Exporter .sty
+                </button>
+              </div>
+            </div>
+
+            <div className="wq-theme-library-save-row">
+              <input
+                type="text"
+                value={saveThemeName}
+                onChange={(e) => setSaveThemeName(e.target.value)}
+                placeholder={config.name || "Nom du thème personnel…"}
+              />
+              <button
+                type="button"
+                className="wq-btn wq-btn-primary"
+                onClick={() => void handleSaveToUserLibrary()}
               >
-                {BEAMER_THEMES.map((bt) => (
-                  <option key={bt} value={bt}>
-                    {bt}
-                  </option>
+                Enregistrer
+              </button>
+            </div>
+
+            {userThemes.length > 0 && (
+              <div className="wq-theme-library-list">
+                {userThemes.map((item) => (
+                  <div key={item.id} className="wq-theme-library-item">
+                    <span>{item.name}</span>
+                    <div className="wq-theme-library-actions">
+                      <button
+                        type="button"
+                        className="wq-btn-inline"
+                        onClick={() => handleLoadUserTheme(item)}
+                      >
+                        Charger
+                      </button>
+                      <button
+                        type="button"
+                        className="wq-btn-inline"
+                        onClick={() => void handleDuplicateUserTheme(item)}
+                      >
+                        Dupliquer
+                      </button>
+                      <button
+                        type="button"
+                        className="wq-btn-inline"
+                        onClick={() => void handleDeleteUserTheme(item.id)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
                 ))}
-              </select>
-            </label>
-          ) : (
-            <>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {studioTab === "fonts" && (
+        <>
+          <div className="wq-theme-section">
+            <div className="wq-theme-section-head">
+              <span>Polices Word &amp; LaTeX (`fontspec` / `unicode-math`)</span>
+            </div>
+            <div className="wq-img-grid">
               <label>
-                Style des sections (`titlesec`)
+                Police principale (Corps — Original LaTeX en n°1)
+                <FontPickerDropdown
+                  value={config.fonts.main}
+                  installedFonts={allFontsList}
+                  arabicFonts={arabicFontsList}
+                  role="all"
+                  onHoverPreview={onHoverPreviewFont}
+                  onChange={(f) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      fonts: { ...prev.fonts, main: f },
+                    }))
+                  }
+                />
+              </label>
+
+              <label>
+                Police des titres
+                <FontPickerDropdown
+                  value={config.fonts.headings ?? ""}
+                  installedFonts={allFontsList}
+                  arabicFonts={arabicFontsList}
+                  role="all"
+                  allowInheritOption
+                  inheritLabel="Hériter de la police principale"
+                  onChange={(f) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      fonts: { ...prev.fonts, headings: f },
+                    }))
+                  }
+                />
+              </label>
+
+              <label>
+                Police Mathématique (`unicode-math`)
                 <select
-                  value={config.headingStyle}
+                  value={config.fonts.math ?? "latex-default"}
                   onChange={(e) =>
                     setConfig((prev) => ({
                       ...prev,
-                      headingStyle: e.target.value as ThemeHeadingStyle,
+                      fonts: { ...prev.fonts, math: e.target.value },
                     }))
                   }
                 >
-                  <option value="classic">Classique (filet léger)</option>
-                  <option value="accent-bar">Barre accent colorée</option>
-                  <option value="minimal">Épuré (sans filet)</option>
+                  {mathFontOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Police sans-serif (`\textsf`)
+                <FontPickerDropdown
+                  value={config.fonts.sans}
+                  installedFonts={allFontsList}
+                  role="sans"
+                  onChange={(f) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      fonts: { ...prev.fonts, sans: f },
+                    }))
+                  }
+                />
+              </label>
+
+              <label>
+                Police monospace (`\texttt`)
+                <FontPickerDropdown
+                  value={config.fonts.mono}
+                  installedFonts={allFontsList}
+                  role="mono"
+                  onChange={(f) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      fonts: { ...prev.fonts, mono: f },
+                    }))
+                  }
+                />
+              </label>
+
+              <label>
+                Police arabe RTL
+                <FontPickerDropdown
+                  value={config.fonts.arabic}
+                  installedFonts={allFontsList}
+                  arabicFonts={arabicFontsList}
+                  role="arabic"
+                  onChange={(f) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      fonts: { ...prev.fonts, arabic: f },
+                    }))
+                  }
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="wq-theme-section">
+            <div className="wq-theme-section-head">
+              <span>Langues &amp; bilingue (`babel`)</span>
+            </div>
+            <div className="wq-img-grid">
+              <label>
+                Langue principale
+                <select
+                  value={config.languages.main}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      languages: {
+                        ...prev.languages,
+                        main: e.target.value as ThemeLanguageCode,
+                      },
+                    }))
+                  }
+                >
+                  <option value="french">Français (LTR)</option>
+                  <option value="english">Anglais (LTR)</option>
+                  <option value="arabic">Arabe (RTL)</option>
                 </select>
               </label>
 
               <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
-                  checked={config.headerFooter.enabled}
+                  checked={
+                    config.languages.main === "arabic"
+                      ? config.languages.secondary.includes("french")
+                      : config.languages.secondary.includes("arabic")
+                  }
+                  onChange={(e) => handleToggleArabicSecondary(e.target.checked)}
+                />
+                {config.languages.main === "arabic"
+                  ? "Ajouter Français secondaire (LTR)"
+                  : "Activer support Arabe bilingue (RTL)"}
+              </label>
+            </div>
+          </div>
+        </>
+      )}
+
+      {studioTab === "colors" && (
+        <>
+          <div className="wq-theme-section">
+            <div className="wq-theme-section-head">
+              <span>Palette globale liée</span>
+              <div className="wq-theme-quick-palettes">
+                {QUICK_PALETTES.map((qp) => (
+                  <button
+                    key={qp.id}
+                    type="button"
+                    className="wq-btn-inline"
+                    onClick={() =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        palette: { ...qp.palette },
+                      }))
+                    }
+                    title={qp.label}
+                  >
+                    <span
+                      className="wq-color-dot"
+                      style={{ backgroundColor: qp.palette.primary }}
+                    />
+                    <span
+                      className="wq-color-dot"
+                      style={{ backgroundColor: qp.palette.accent }}
+                    />
+                    {qp.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="wq-theme-palette-grid">
+              {(
+                [
+                  ["primary", "Primaire"],
+                  ["accent", "Accent"],
+                  ["text", "Texte"],
+                  ["muted", "Secondaire"],
+                  ["surface", "Fond encadré"],
+                  ["border", "Bordure"],
+                ] as const
+              ).map(([key, label]) => (
+                <div key={key} className="wq-theme-color-field">
+                  <span>{label}</span>
+                  <ColorPalettePicker
+                    value={config.palette[key]}
+                    fallbackColor={config.palette[key]}
+                    themePalette={config.palette}
+                    label={label}
+                    onChange={(hex) => {
+                      if (!hex) return;
+                      setConfig((prev) => ({
+                        ...prev,
+                        palette: {
+                          ...prev.palette,
+                          [key]: `#${normalizeHexColor(hex, prev.palette[key])}`,
+                        },
+                      }));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="wq-theme-section">
+            <div className="wq-theme-section-head">
+              <span>Couleurs libres par élément (indépendantes)</span>
+              {config.colorOverrides && (
+                <button
+                  type="button"
+                  className="wq-btn-inline"
+                  onClick={() =>
+                    setConfig((prev) => ({ ...prev, colorOverrides: undefined }))
+                  }
+                >
+                  Tout réinitialiser
+                </button>
+              )}
+            </div>
+
+            {(
+              [
+                ["pageBackground", "Fond de page", "#FFFFFF"],
+                ["bodyText", "Texte du corps", config.palette.text],
+                ["chapterHeading", "Titres Chapitre", config.palette.primary],
+                ["sectionHeading", "Titres Section", config.palette.primary],
+                ["subsectionHeading", "Titres Sous-section", config.palette.accent],
+                ["headingRule", "Filets des titres", config.palette.border],
+                ["headerFooterText", "Texte en-têtes/pieds", config.palette.muted],
+                ["headerFooterRule", "Filet en-têtes/pieds", config.palette.border],
+                ["calloutFrame", "Cadre des boîtes", config.palette.primary],
+                ["calloutBackground", "Fond des boîtes", config.palette.surface],
+              ] as const
+            ).map(([key, label, fb]) => (
+              <div key={key} className="wq-theme-override-row">
+                <span>{label}</span>
+                <ColorPalettePicker
+                  allowReset
+                  resetLabel="Hériter du thème"
+                  value={ov[key]}
+                  fallbackColor={fb}
+                  themePalette={config.palette}
+                  label={label}
+                  onChange={(hex) => updateColorOverride(key, hex)}
+                />
+              </div>
+            ))}
+
+            <label className="wq-img-checkbox">
+              <input
+                type="checkbox"
+                checked={Boolean(ov.linksEnabled)}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    colorOverrides: {
+                      ...(prev.colorOverrides ?? {}),
+                      linksEnabled: e.target.checked,
+                    },
+                  }))
+                }
+              />
+              Colorer liens, citations et URLs (`hyperref`)
+            </label>
+
+            {ov.linksEnabled && (
+              <div className="wq-theme-palette-grid">
+                {(
+                  [
+                    ["linkColor", "Liens internes", config.palette.primary],
+                    ["citeColor", "Citations", config.palette.accent],
+                    ["urlColor", "URLs", config.palette.accent],
+                  ] as const
+                ).map(([key, lbl, fb]) => (
+                  <div key={key} className="wq-theme-color-field">
+                    <span>{lbl}</span>
+                    <ColorPalettePicker
+                      allowReset
+                      value={ov[key]}
+                      fallbackColor={fb}
+                      themePalette={config.palette}
+                      onChange={(hex) => updateColorOverride(key, hex)}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {studioTab === "structure" && (
+        <>
+          {config.documentKind !== "beamer" && (
+            <div className="wq-theme-section">
+              <StructurePreviewCard
+                config={config}
+                activeLevel={activeHeadingLvl}
+                onSelectLevel={(lvl) => {
+                  setConfig((prev) => ({
+                    ...prev,
+                    headingsGranular: {
+                      mode: "granular",
+                      chapterStyle: prev.headingsGranular?.chapterStyle,
+                      levels: prev.headingsGranular?.levels ?? {},
+                    },
+                  }));
+                  setActiveHeadingLvl(lvl);
+                }}
+              />
+            </div>
+          )}
+
+          {/* Bloc 1 : Titres niveau par niveau */}
+          <div className="wq-theme-section">
+            <div className="wq-theme-section-head">
+              <span>1. Parties, Chapitres, Sections &amp; Paragraphes (`titlesec`)</span>
+            </div>
+
+            {config.documentKind === "beamer" ? (
+              <label>
+                Thème Beamer
+                <select
+                  value={config.beamerTheme ?? "Madrid"}
                   onChange={(e) =>
                     setConfig((prev) => ({
                       ...prev,
-                      headerFooter: {
-                        ...prev.headerFooter,
-                        enabled: e.target.checked,
-                      },
+                      beamerTheme: e.target.value,
+                    }))
+                  }
+                >
+                  {BEAMER_THEMES.map((bt) => (
+                    <option key={bt} value={bt}>
+                      {bt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <>
+                <div className="wq-theme-subtabs">
+                  {(
+                    [
+                      ["latex-default", "Original LaTeX"],
+                      ["preset", "Style rapide"],
+                      ["granular", "Sur mesure par niveau"],
+                    ] as const
+                  ).map(([modeId, lbl]) => (
+                    <button
+                      key={modeId}
+                      type="button"
+                      className={`wq-theme-subtab-btn ${
+                        (config.headingsGranular?.mode ?? "preset") === modeId
+                          ? "active"
+                          : ""
+                      }`}
+                      onClick={() =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          headingsGranular: {
+                            mode: modeId,
+                            chapterStyle: prev.headingsGranular?.chapterStyle,
+                            levels: prev.headingsGranular?.levels ?? {},
+                          },
+                        }))
+                      }
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+
+                {(config.headingsGranular?.mode ?? "preset") === "preset" && (
+                  <label>
+                    Style rapide des sections
+                    <select
+                      value={config.headingStyle}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          headingStyle: e.target.value as ThemeHeadingStyle,
+                        }))
+                      }
+                    >
+                      <option value="classic">Classique (filet léger)</option>
+                      <option value="accent-bar">Barre accent colorée</option>
+                      <option value="minimal">Épuré (sans filet)</option>
+                    </select>
+                  </label>
+                )}
+
+                {config.headingsGranular?.mode === "granular" && (
+                  <>
+                    <div className="wq-theme-subtabs">
+                      {(supportsChapters
+                        ? (["part", "chapter", "section", "subsection", "subsubsection", "paragraph"] as const)
+                        : (["part", "section", "subsection", "subsubsection", "paragraph"] as const)
+                      ).map((lvl) => (
+                        <button
+                          key={lvl}
+                          type="button"
+                          className={`wq-theme-subtab-btn ${
+                            activeHeadingLvl === lvl ? "active" : ""
+                          }`}
+                          onClick={() => setActiveHeadingLvl(lvl)}
+                        >
+                          \{lvl}
+                        </button>
+                      ))}
+                    </div>
+
+                    {(activeHeadingLvl === "part" || activeHeadingLvl === "chapter") && (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 8 }}>
+                        <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600 }}>
+                          Style visuel académique (\{activeHeadingLvl})
+                        </div>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 4 }}>
+                          {(
+                            [
+                              ["classic", "Classique"],
+                              ["giant-number", "N° Géant"],
+                              ["color-banner", "Bandeau"],
+                              ["double-rule", "Double filet"],
+                              ["academic-frame", "Encadré"],
+                              ["left-bar", "Barre gauche"],
+                            ] as Array<[AcademicChapterVisualStyle, string]>
+                          ).map(([vId, vLabel]) => (
+                            <button
+                              key={vId}
+                              type="button"
+                              className={`wq-theme-subtab-btn ${
+                                (activeHeadingStyle.visualStyle ?? "classic") === vId ? "active" : ""
+                              }`}
+                              onClick={() => updateHeadingLevel(activeHeadingLvl, { visualStyle: vId })}
+                            >
+                              {vLabel}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="wq-img-grid">
+                          <label>
+                            Préfixe (ex. Chapitre, Partie, الفصل)
+                            <input
+                              type="text"
+                              value={activeHeadingStyle.prefixLabel ?? ""}
+                              placeholder={activeHeadingLvl === "part" ? "Partie" : "Chapitre"}
+                              onChange={(e) =>
+                                updateHeadingLevel(activeHeadingLvl, {
+                                  prefixLabel: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                          <div>
+                            <span style={{ fontSize: 11, display: "block", marginBottom: 4 }}>
+                              Couleur du numéro
+                            </span>
+                            <ColorPalettePicker
+                              value={activeHeadingStyle.numberColor}
+                              fallbackColor={`#${normalizeHexColor(config.palette.primary, "1E3A5F")}`}
+                              allowReset
+                              resetLabel="Comme titre"
+                              compact
+                              onChange={(hex) =>
+                                updateHeadingLevel(activeHeadingLvl, {
+                                  numberColor: hex,
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {activeHeadingLvl === "paragraph" && (
+                      <div className="wq-img-grid" style={{ marginBottom: 8 }}>
+                        <label>
+                          Affichage de \paragraph{"{}"}
+                          <select
+                            value={activeHeadingStyle.paragraphHeadingMode ?? "runin"}
+                            onChange={(e) =>
+                              updateHeadingLevel("paragraph", {
+                                paragraphHeadingMode: e.target.value as ParagraphHeadingMode,
+                              })
+                            }
+                          >
+                            <option value="runin">En ligne avec point (académique)</option>
+                            <option value="hang">Sur sa propre ligne (bloc)</option>
+                            <option value="accent">En ligne + barre d&apos;accent</option>
+                          </select>
+                        </label>
+                        <div>
+                          <span style={{ fontSize: 11, display: "block", marginBottom: 4 }}>
+                            Couleur titre \paragraph
+                          </span>
+                          <ColorPalettePicker
+                            value={config.colorOverrides?.paragraphHeading}
+                            fallbackColor={`#${normalizeHexColor(config.palette.primary, "1E3A5F")}`}
+                            allowReset
+                            resetLabel="Auto"
+                            compact
+                            onChange={(hex) =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                colorOverrides: {
+                                  ...(prev.colorOverrides ?? {}),
+                                  paragraphHeading: hex,
+                                },
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="wq-img-grid">
+                      <label>
+                        Police du niveau
+                        <select
+                          value={activeHeadingStyle.fontRole}
+                          onChange={(e) =>
+                            updateHeadingLevel(activeHeadingLvl, {
+                              fontRole: e.target.value as HeadingFontRole,
+                            })
+                          }
+                        >
+                          <option value="inherit">Hériter</option>
+                          <option value="serif">Serif (\rmfamily)</option>
+                          <option value="sans">Sans-serif (\sffamily)</option>
+                          <option value="custom">Police choisie…</option>
+                        </select>
+                      </label>
+
+                      {activeHeadingStyle.fontRole === "custom" && (
+                        <label>
+                          Police dédiée (\{activeHeadingLvl})
+                          <FontPickerDropdown
+                            value={
+                              activeHeadingStyle.customFont ?? config.fonts.sans
+                            }
+                            installedFonts={allFontsList}
+                            onChange={(f) =>
+                              updateHeadingLevel(activeHeadingLvl, {
+                                customFont: f,
+                              })
+                            }
+                          />
+                        </label>
+                      )}
+
+                      <label>
+                        Taille
+                        <select
+                          value={activeHeadingStyle.size}
+                          onChange={(e) =>
+                            updateHeadingLevel(activeHeadingLvl, {
+                              size: e.target.value as HeadingLatexSize,
+                            })
+                          }
+                        >
+                          <option value="Huge">\Huge</option>
+                          <option value="huge">\huge</option>
+                          <option value="LARGE">\LARGE</option>
+                          <option value="Large">\Large</option>
+                          <option value="large">\large</option>
+                          <option value="normalsize">\normalsize</option>
+                        </select>
+                      </label>
+
+                      <label>
+                        Numérotation
+                        <select
+                          value={activeHeadingStyle.numbering}
+                          onChange={(e) =>
+                            updateHeadingLevel(activeHeadingLvl, {
+                              numbering: e.target.value as HeadingNumberingStyle,
+                            })
+                          }
+                        >
+                          <option value="arabic">1, 1.1, 1.1.1</option>
+                          <option value="roman">I, I.I (Romaine)</option>
+                          <option value="Alpha">A, A.A (Lettres)</option>
+                          <option value="none">Aucune (sans numéro)</option>
+                        </select>
+                      </label>
+
+                      <label>
+                        Alignement
+                        <select
+                          value={activeHeadingStyle.align}
+                          onChange={(e) =>
+                            updateHeadingLevel(activeHeadingLvl, {
+                              align: e.target.value as HeadingAlign,
+                            })
+                          }
+                        >
+                          <option value="left">Gauche</option>
+                          <option value="center">Centré</option>
+                          <option value="right">Droite</option>
+                        </select>
+                      </label>
+
+                      <label>
+                        Filet / Cadre
+                        <select
+                          value={activeHeadingStyle.rule}
+                          onChange={(e) =>
+                            updateHeadingLevel(activeHeadingLvl, {
+                              rule: e.target.value as HeadingRuleKind,
+                            })
+                          }
+                        >
+                          <option value="none">Aucun</option>
+                          <option value="bottom">Filet bas</option>
+                          <option value="top-bottom">Filet haut &amp; bas</option>
+                          <option value="left-bar">Barre verticale gauche</option>
+                          <option value="framed">Encadré</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="wq-theme-toggles-row">
+                      <label className="wq-img-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={activeHeadingStyle.bold}
+                          onChange={(e) =>
+                            updateHeadingLevel(activeHeadingLvl, {
+                              bold: e.target.checked,
+                            })
+                          }
+                        />
+                        Gras
+                      </label>
+                      <label className="wq-img-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={activeHeadingStyle.italic}
+                          onChange={(e) =>
+                            updateHeadingLevel(activeHeadingLvl, {
+                              italic: e.target.checked,
+                            })
+                          }
+                        />
+                        Italique
+                      </label>
+                      <label className="wq-img-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={activeHeadingStyle.smallCaps}
+                          onChange={(e) =>
+                            updateHeadingLevel(activeHeadingLvl, {
+                              smallCaps: e.target.checked,
+                            })
+                          }
+                        />
+                        Petites maj.
+                      </label>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Bloc 2 : Théorèmes & Encadrés */}
+          <div className="wq-theme-section">
+            <div className="wq-theme-section-head">
+              <span>2. Théorèmes &amp; Encadrés</span>
+            </div>
+            <div className="wq-img-grid">
+              {config.documentKind !== "beamer" && (
+                <>
+                  <label>
+                    Théorèmes / Définitions / Remarques
+                    <select
+                      value={thm.mode}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          theorems: {
+                            mode: e.target.value as
+                              | "none"
+                              | "amsthm-classic"
+                              | "tcolorbox-academic",
+                            numberWithin: prev.theorems?.numberWithin ?? "section",
+                          },
+                        }))
+                      }
+                    >
+                      <option value="none">Aucun</option>
+                      <option value="amsthm-classic">
+                        Académique sobre (amsthm)
+                      </option>
+                      <option value="tcolorbox-academic">
+                        Encadrés (tcolorbox)
+                      </option>
+                    </select>
+                  </label>
+
+                  {thm.mode === "amsthm-classic" && (
+                    <label>
+                      Numérotation des théorèmes
+                      <select
+                        value={thm.numberWithin}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            theorems: {
+                              mode: prev.theorems?.mode ?? "amsthm-classic",
+                              numberWithin: e.target.value as
+                                | "none"
+                                | "section"
+                                | "chapter",
+                            },
+                          }))
+                        }
+                      >
+                        <option value="section">Par section (1.1)</option>
+                        {supportsChapters && (
+                          <option value="chapter">Par chapitre</option>
+                        )}
+                        <option value="none">Continue (1, 2, 3)</option>
+                      </select>
+                    </label>
+                  )}
+                </>
+              )}
+
+              <label className="wq-img-checkbox">
+                <input
+                  type="checkbox"
+                  checked={config.callouts.enabled}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      callouts: { ...prev.callouts, enabled: e.target.checked },
                     }))
                   }
                 />
-                En-têtes et pieds (`fancyhdr`)
+                Activer boîtes `wathiqaBox` / `wathiqaNote`
               </label>
 
-              {config.headerFooter.enabled && (
+              {config.callouts.enabled && (
+                <label>
+                  Style des boîtes
+                  <select
+                    value={config.callouts.borderStyle ?? "framed"}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        callouts: {
+                          ...prev.callouts,
+                          borderStyle: e.target.value as ThemeCalloutBorderStyle,
+                        },
+                      }))
+                    }
+                  >
+                    <option value="framed">Cadre complet</option>
+                    <option value="left-bar">Barre latérale gauche</option>
+                    <option value="minimal">Filets haut &amp; bas</option>
+                  </select>
+                </label>
+              )}
+            </div>
+          </div>
+
+          {/* Bloc 3 : En-têtes & Pieds 6 zones */}
+          {config.documentKind !== "beamer" && (
+            <div className="wq-theme-section">
+              <div className="wq-theme-section-head">
+                <span>3. En-têtes &amp; Pieds (`fancyhdr`)</span>
+                <label className="wq-img-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={hf.enabled}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        headerFooter: {
+                          ...prev.headerFooter,
+                          enabled: e.target.checked,
+                        },
+                      }))
+                    }
+                  />
+                  Activer
+                </label>
+              </div>
+
+              {hf.enabled && (
                 <>
-                  <label>
-                    En-tête gauche
+                  <label className="wq-img-checkbox">
                     <input
-                      type="text"
-                      value={config.headerFooter.headerLeft}
+                      type="checkbox"
+                      checked={Boolean(hf.twoside)}
                       onChange={(e) =>
                         setConfig((prev) => ({
                           ...prev,
                           headerFooter: {
                             ...prev.headerFooter,
-                            headerLeft: e.target.value,
+                            twoside: e.target.checked,
                           },
                         }))
                       }
                     />
+                    Mode recto-verso thèse (`twoside` LE,RO / RE,LO)
                   </label>
-                  <label>
-                    En-tête droit
-                    <input
-                      type="text"
-                      value={config.headerFooter.headerRight}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          headerFooter: {
-                            ...prev.headerFooter,
-                            headerRight: e.target.value,
-                          },
-                        }))
-                      }
-                    />
-                  </label>
+
+                  <div className="wq-img-grid">
+                    {(
+                      [
+                        ["headerLeft", "Haut gauche", hf.headerLeft],
+                        ["headerCenter", "Haut centre", hf.headerCenter ?? ""],
+                        ["headerRight", "Haut droit", hf.headerRight],
+                        ["footerLeft", "Bas gauche", hf.footerLeft ?? ""],
+                        ["footerCenter", "Bas centre", hf.footerCenter],
+                        ["footerRight", "Bas droit", hf.footerRight ?? ""],
+                      ] as const
+                    ).map(([fieldKey, lbl, val]) => (
+                      <label key={fieldKey}>
+                        {lbl}
+                        <input
+                          type="text"
+                          value={val}
+                          placeholder="\\thepage, \\leftmark…"
+                          onChange={(e) =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              headerFooter: {
+                                ...prev.headerFooter,
+                                [fieldKey]: e.target.value,
+                              },
+                            }))
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
                 </>
               )}
-            </>
+            </div>
           )}
 
-          <label className="wq-img-checkbox">
-            <input
-              type="checkbox"
-              checked={config.callouts.enabled}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  callouts: { ...prev.callouts, enabled: e.target.checked },
-                }))
-              }
-            />
-            Encadrés `wathiqaBox` / `wathiqaNote`
-          </label>
+          {/* Bloc 4 : Marges, Paragraphes, Légendes & Listes */}
+          <div className="wq-theme-section">
+            <div className="wq-theme-section-head">
+              <span>4. Marges, Paragraphes, Légendes &amp; Listes</span>
+            </div>
+
+            {config.documentKind !== "beamer" && (
+              <div className="wq-theme-toggles-row">
+                <label className="wq-img-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={config.customMarginsEnabled !== false}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        customMarginsEnabled: e.target.checked,
+                      }))
+                    }
+                  />
+                  Personnaliser marges (`geometry`)
+                </label>
+                {config.customMarginsEnabled !== false && (
+                  <label className="wq-img-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={uniformMargins}
+                      onChange={(e) => setUniformMargins(e.target.checked)}
+                    />
+                    Uniformes
+                  </label>
+                )}
+              </div>
+            )}
+
+            {config.customMarginsEnabled !== false &&
+              (uniformMargins ? (
+                <label className="wq-theme-slider-row">
+                  <span>Toutes les marges : {config.marginsCm.top.toFixed(1)} cm</span>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={5}
+                    step={0.1}
+                    value={config.marginsCm.top}
+                    onChange={(e) => handleMarginChange("all", e.target.value)}
+                  />
+                </label>
+              ) : (
+                <div className="wq-theme-margins-grid">
+                  {(["top", "bottom", "left", "right"] as const).map((side) => (
+                    <label key={side} className="wq-theme-slider-row">
+                      <span>
+                        {side === "top"
+                          ? "Haut"
+                          : side === "bottom"
+                            ? "Bas"
+                            : side === "left"
+                              ? "Gauche"
+                              : "Droite"}{" "}
+                        : {config.marginsCm[side].toFixed(1)} cm
+                      </span>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={5}
+                        step={0.1}
+                        value={config.marginsCm[side]}
+                        onChange={(e) => handleMarginChange(side, e.target.value)}
+                      />
+                    </label>
+                  ))}
+                </div>
+              ))}
+
+            {config.documentKind !== "beamer" && (
+              <div className="wq-img-grid">
+                <label>
+                  Format papier
+                  <select
+                    value={config.paper}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        paper: e.target.value as ThemePaperSize,
+                      }))
+                    }
+                  >
+                    <option value="a4paper">A4 (21 × 29,7 cm)</option>
+                    <option value="letterpaper">US Letter</option>
+                  </select>
+                </label>
+
+                <label>
+                  Interligne
+                  <select
+                    value={config.lineSpacing}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        lineSpacing: e.target.value as ThemeLineSpacing,
+                        typography: prev.typography
+                          ? { ...prev.typography, customLineStretch: undefined }
+                          : undefined,
+                      }))
+                    }
+                  >
+                    <option value="single">Simple (1,0)</option>
+                    <option value="onehalf">1,5 ligne</option>
+                    <option value="double">Double (2,0)</option>
+                  </select>
+                </label>
+
+                <label>
+                  Style des paragraphes
+                  <select
+                    value={typo.paragraphMode}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        typography: {
+                          ...(prev.typography ?? { paragraphMode: "indent" }),
+                          paragraphMode: e.target.value as "indent" | "parskip",
+                        },
+                      }))
+                    }
+                  >
+                    <option value="indent">Alinéa LaTeX classique</option>
+                    <option value="parskip">Espacement sans alinéa (parskip)</option>
+                  </select>
+                </label>
+
+                <label>
+                  Alignement du corps
+                  <select
+                    value={typo.paragraphAlign ?? "justified"}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        typography: {
+                          ...(prev.typography ?? { paragraphMode: "indent" }),
+                          paragraphAlign: e.target.value as "justified" | "left",
+                        },
+                      }))
+                    }
+                  >
+                    <option value="justified">Justifié (académique LaTeX)</option>
+                    <option value="left">Aligné à gauche (ragged2e)</option>
+                  </select>
+                </label>
+
+                <label>
+                  Retrait 1re ligne (`\parindent` : {typo.parIndentEm ?? (typo.paragraphMode === "parskip" ? 0 : 1.5)} em)
+                  <input
+                    type="range"
+                    min={0}
+                    max={3}
+                    step={0.25}
+                    value={typo.parIndentEm ?? (typo.paragraphMode === "parskip" ? 0 : 1.5)}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        typography: {
+                          ...(prev.typography ?? { paragraphMode: "indent" }),
+                          parIndentEm: Number(e.target.value),
+                        },
+                      }))
+                    }
+                  />
+                </label>
+
+                <label>
+                  Espace entre paragraphes (`\parskip` : {typo.parSkipPt ?? (typo.paragraphMode === "parskip" ? 6 : 0)} pt)
+                  <input
+                    type="range"
+                    min={0}
+                    max={20}
+                    step={1}
+                    value={typo.parSkipPt ?? (typo.paragraphMode === "parskip" ? 6 : 0)}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        typography: {
+                          ...(prev.typography ?? { paragraphMode: "indent" }),
+                          parSkipPt: Number(e.target.value),
+                        },
+                      }))
+                    }
+                  />
+                </label>
+
+                <label>
+                  Interligne fin ({typo.customLineStretch ?? 1.15})
+                  <input
+                    type="range"
+                    min={1}
+                    max={2}
+                    step={0.05}
+                    value={typo.customLineStretch ?? 1.15}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        typography: {
+                          ...(prev.typography ?? { paragraphMode: "indent" }),
+                          customLineStretch: Number(e.target.value),
+                        },
+                      }))
+                    }
+                  />
+                </label>
+
+                <label className="wq-img-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(typo.indentFirst)}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        typography: {
+                          ...(prev.typography ?? { paragraphMode: "indent" }),
+                          indentFirst: e.target.checked,
+                        },
+                      }))
+                    }
+                  />
+                  Alinéa sur le 1er paragraphe après un titre (`indentfirst`)
+                </label>
+
+                <label className="wq-img-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(typo.captions?.enabled)}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        typography: {
+                          ...(prev.typography ?? { paragraphMode: "indent" }),
+                          captions: {
+                            enabled: e.target.checked,
+                            fontSize:
+                              prev.typography?.captions?.fontSize ?? "small",
+                            labelFormat:
+                              prev.typography?.captions?.labelFormat ?? "bold",
+                            separator:
+                              prev.typography?.captions?.separator ?? "colon",
+                            align:
+                              prev.typography?.captions?.align ?? "justified",
+                          },
+                        },
+                      }))
+                    }
+                  />
+                  Légendes soignées (`caption`)
+                </label>
+
+                <label className="wq-img-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(typo.lists?.enabled)}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        typography: {
+                          ...(prev.typography ?? { paragraphMode: "indent" }),
+                          lists: {
+                            enabled: e.target.checked,
+                            compact: prev.typography?.lists?.compact ?? true,
+                            bullet: prev.typography?.lists?.bullet ?? "bullet",
+                          },
+                        },
+                      }))
+                    }
+                  />
+                  Listes compactes (`enumitem`)
+                </label>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {studioTab === "components" && (
+        <div className="wq-theme-section">
+          <div className="wq-theme-section-head">
+            <span>Tous les composants du document (Global + Local)</span>
+          </div>
+          <DocumentComponentsSection
+            config={config}
+            onChangeComponents={(nextComps) =>
+              setConfig((prev) => ({
+                ...prev,
+                components: nextComps,
+              }))
+            }
+            onInsertLocalComponent={onInsertLocalComponent}
+          />
         </div>
-      </div>
+      )}
     </fieldset>
+  );
+
+  const injectionControls = (
+    <div className="wq-theme-injection-row">
+      <div className="wq-theme-toggles-row">
+        <label className="wq-img-checkbox">
+          <input
+            type="checkbox"
+            checked={injectInput}
+            onChange={(e) => setInjectInput(e.target.checked)}
+            disabled={controlsLocked}
+          />
+          Appliquer au `.tex`
+        </label>
+        <label className="wq-img-checkbox">
+          <input
+            type="checkbox"
+            checked={config.minimalOutput === true}
+            onChange={(e) =>
+              setConfig((prev) => ({
+                ...prev,
+                minimalOutput: e.target.checked,
+              }))
+            }
+          />
+          LaTeX minimal
+        </label>
+      </div>
+      <div className="wq-theme-injection-pills">
+        <button
+          type="button"
+          className={`wq-theme-subtab-btn ${
+            injectionMode === "external_file" ? "active" : ""
+          }`}
+          onClick={() =>
+            setConfig((prev) => ({ ...prev, injectionMode: "external_file" }))
+          }
+        >
+          wathiqa-theme.tex
+        </button>
+        <button
+          type="button"
+          className={`wq-theme-subtab-btn ${
+            injectionMode === "inline_preamble" ? "active" : ""
+          }`}
+          onClick={() =>
+            setConfig((prev) => ({ ...prev, injectionMode: "inline_preamble" }))
+          }
+        >
+          Dans le préambule
+        </button>
+      </div>
+    </div>
   );
 
   if (layout === "docked") {
@@ -999,45 +2166,75 @@ export function ThemeStudioPanel({
           </div>
         </div>
 
+        {uiMode === "pro" && studioTabsBar}
+
         <div className="wq-theme-dock-scroll">
           {statusBanners}
-          {controlsFieldset}
-
-          <details className="wq-theme-code-details">
-            <summary>{t.themePreviewCodeTab}</summary>
-            <div className="wq-theme-code-pane">
-              <div className="wq-theme-code-bar">
-                <span className="wq-theme-hash-tag" title="Empreinte SHA-256">
-                  sha256:{transpiled.contentHash.slice(0, 10)}
-                </span>
-                <button
-                  type="button"
-                  className="wq-btn-inline"
-                  onClick={() => void handleCopyCode()}
+          {uiMode === "simple" ? (
+            <fieldset
+              disabled={controlsLocked || isLoading}
+              className="wq-theme-fieldset"
+            >
+              <DocumentStyleCards
+                config={config}
+                uiLang={uiLang}
+                uiMode="simple"
+                focusedCard={focusedCard}
+                onUpdateConfig={setConfig}
+                onOpenCoverPageStudio={() => onOpenCoverPageStudio?.()}
+              />
+            </fieldset>
+          ) : (
+            <>
+              {studioTab === "themes" && (
+                <fieldset
+                  disabled={controlsLocked || isLoading}
+                  className="wq-theme-fieldset"
                 >
-                  {copiedCode ? t.copiedExcl : "Copy"}
-                </button>
-              </div>
-              <pre dir="ltr">{transpiled.texWithHeader}</pre>
-            </div>
-          </details>
+                  <DocumentStyleCards
+                    config={config}
+                    uiLang={uiLang}
+                    uiMode="pro"
+                    focusedCard={focusedCard}
+                    onUpdateConfig={setConfig}
+                    onOpenCoverPageStudio={() => onOpenCoverPageStudio?.()}
+                    onSwitchToProTab={setStudioTab}
+                  />
+                </fieldset>
+              )}
+              {controlsFieldset}
+
+              <details className="wq-theme-code-details">
+                <summary>{t.themePreviewCodeTab}</summary>
+                <div className="wq-theme-code-pane">
+                  <div className="wq-theme-code-bar">
+                    <span className="wq-theme-hash-tag" title="Empreinte SHA-256">
+                      sha256:{transpiled.contentHash.slice(0, 10)}
+                    </span>
+                    <button
+                      type="button"
+                      className="wq-btn-inline"
+                      onClick={() => void handleCopyCode()}
+                    >
+                      {copiedCode ? t.copiedExcl : "Copy"}
+                    </button>
+                  </div>
+                  <pre dir="ltr">{transpiled.texWithHeader}</pre>
+                </div>
+              </details>
+            </>
+          )}
         </div>
 
         <footer className="wq-theme-dock-footer">
-          <div className="wq-theme-dock-footer-meta">
-            <label className="wq-img-checkbox">
-              <input
-                type="checkbox"
-                checked={injectInput}
-                onChange={(e) => setInjectInput(e.target.checked)}
-                disabled={controlsLocked}
-              />
-              <code dir="ltr">\input{"{wathiqa-theme.tex}"}</code>
-            </label>
-            {transpiled.requiresUnicodeEngine && (
-              <span className="wq-badge wq-badge-info">LuaLaTeX</span>
-            )}
-          </div>
+          {uiMode === "pro" && (
+            <div className="wq-theme-dock-footer-meta">
+              {injectionControls}
+              {transpiled.requiresUnicodeEngine && (
+                <span className="wq-badge wq-badge-info">LuaLaTeX</span>
+              )}
+            </div>
+          )}
 
           <button
             type="button"
@@ -1080,6 +2277,7 @@ export function ThemeStudioPanel({
           )}
         </header>
 
+        {studioTabsBar}
         {statusBanners}
 
         <div className="wq-theme-body">
@@ -1115,7 +2313,8 @@ export function ThemeStudioPanel({
                     config.documentKind === "beamer" ? "is-beamer" : ""
                   }`}
                   style={{
-                    color: previewPalette.text,
+                    backgroundColor: ov.pageBackground ?? "#FFFFFF",
+                    color: ov.bodyText ?? previewPalette.text,
                     padding: `${Math.round(config.marginsCm.top * 8)}px ${Math.round(
                       config.marginsCm.right * 8,
                     )}px ${Math.round(config.marginsCm.bottom * 8)}px ${Math.round(
@@ -1124,16 +2323,17 @@ export function ThemeStudioPanel({
                     fontFamily: `"${config.fonts.main}", Georgia, serif`,
                   }}
                 >
-                  {config.documentKind !== "beamer" && config.headerFooter.enabled && (
+                  {config.documentKind !== "beamer" && hf.enabled && (
                     <div
                       className="wq-theme-sheet-header"
                       style={{
-                        color: previewPalette.muted,
-                        borderBottomColor: previewPalette.border,
+                        color: ov.headerFooterText ?? previewPalette.muted,
+                        borderBottomColor:
+                          ov.headerFooterRule ?? previewPalette.border,
                       }}
                     >
-                      <span>{config.headerFooter.headerLeft || "Section"}</span>
-                      <span>{config.headerFooter.headerRight}</span>
+                      <span>{hf.headerLeft || "Section"}</span>
+                      <span>{hf.headerRight}</span>
                     </div>
                   )}
 
@@ -1152,31 +2352,37 @@ export function ThemeStudioPanel({
 
                   <h4
                     style={{
-                      color: previewPalette.primary,
-                      fontFamily: `"${config.fonts.sans}", sans-serif`,
+                      color: ov.sectionHeading ?? previewPalette.primary,
+                      fontFamily: `"${config.fonts.headings || config.fonts.main}", sans-serif`,
                       borderBottom:
+                        config.headingsGranular?.mode === "latex-default" ||
                         config.headingStyle === "minimal"
                           ? "none"
                           : `2px solid ${
-                              config.headingStyle === "accent-bar"
+                              ov.headingRule ??
+                              (config.headingStyle === "accent-bar"
                                 ? previewPalette.accent
-                                : previewPalette.border
+                                : previewPalette.border)
                             }`,
                     }}
                   >
-                    1. Synthèse de la charte
+                    1. Synthèse académique
                   </h4>
 
                   <p className="wq-theme-sheet-text">
-                    Police principale : <strong>{config.fonts.main}</strong> · Marges{" "}
-                    {config.marginsCm.left.toFixed(1)} cm.
+                    Police : <strong>{config.fonts.main}</strong>
+                    {config.fonts.math && config.fonts.math !== "latex-default"
+                      ? ` · Math : ${config.fonts.math}`
+                      : " · Maths LaTeX"}
                   </p>
 
                   {hasArabicActive && (
                     <p
                       className="wq-theme-sheet-arabic"
                       dir="rtl"
-                      style={{ fontFamily: `"${config.fonts.arabic}", "Amiri", serif` }}
+                      style={{
+                        fontFamily: `"${config.fonts.arabic}", "Amiri", serif`,
+                      }}
                     >
                       نموذج فقرة عربية ثنائية اللغة لسنة 2026
                     </p>
@@ -1186,15 +2392,19 @@ export function ThemeStudioPanel({
                     <div
                       className="wq-theme-sheet-box"
                       style={{
-                        backgroundColor: previewPalette.surface,
-                        borderColor: previewPalette.primary,
+                        backgroundColor:
+                          ov.calloutBackground ?? previewPalette.surface,
+                        borderColor: ov.calloutFrame ?? previewPalette.primary,
                         borderRadius: `${config.callouts.borderRadiusMm * 2}px`,
                         borderWidth: `${Math.max(1, config.callouts.ruleWidthPt)}px`,
                       }}
                     >
                       <div
                         className="wq-theme-sheet-box-title"
-                        style={{ backgroundColor: previewPalette.primary }}
+                        style={{
+                          backgroundColor:
+                            ov.calloutFrame ?? previewPalette.primary,
+                        }}
                       >
                         wathiqaBox
                       </div>
@@ -1224,15 +2434,7 @@ export function ThemeStudioPanel({
         </div>
 
         <footer className="wq-img-modal-footer wq-theme-footer">
-          <label className="wq-img-checkbox">
-            <input
-              type="checkbox"
-              checked={injectInput}
-              onChange={(e) => setInjectInput(e.target.checked)}
-              disabled={controlsLocked}
-            />
-            <code dir="ltr">\input{"{wathiqa-theme.tex}"}</code>
-          </label>
+          {injectionControls}
 
           <div className="wq-theme-footer-right">
             {transpiled.requiresUnicodeEngine && (

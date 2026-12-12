@@ -41,6 +41,10 @@ import {
 } from "../fsClient.ts";
 import type { CreatedProDocumentPayload } from "../panels/NewDocumentWizardModal.tsx";
 import type { AppliedThemePayload } from "../panels/ThemeStudioPanel.tsx";
+import {
+  buildQuickGlobalPresetConfig,
+  type QuickGlobalPresetId,
+} from "../panels/DocumentStyleCards.tsx";
 import { useCompilerStore } from "../stores/useCompilerStore.ts";
 import {
   createInitialTexDocument,
@@ -161,6 +165,10 @@ export function useDocumentActions({
         docStore.bumpDocSession();
         compiler.resetCompileSnapshots();
         ui.setShowSaveAs(false);
+        ui.setShowWelcomeScreen(false);
+        if (loaded.path) {
+          ui.addRecentDocument(loaded.path, loaded.fileName);
+        }
         ui.setStatusMsg(
           loaded.isReadonlyCorpus
             ? `Ouvert en lecture seule (corpus protégé) : ${loaded.fileName}`
@@ -312,6 +320,8 @@ export function useDocumentActions({
         }));
         docStore.setSavedContent(doc.content);
         ui.setShowSaveAs(false);
+        ui.setShowWelcomeScreen(false);
+        ui.addRecentDocument(res.path, fileName);
         saveProjectShellEscape(res.path, compilerStore.allowShellEscape);
         ui.setStatusMsg(
           themeNotice
@@ -1095,6 +1105,7 @@ export function useDocumentActions({
     const docStore = useDocumentStore.getState();
     const themeStore = useThemeStore.getState();
     ui.setShowNewDocWizard(false);
+    ui.setShowWelcomeScreen(false);
     ui.setErrorMsg(null);
     if (
       docStore.doc.content !== DEFAULT_DOCUMENT_TEMPLATE ||
@@ -1210,6 +1221,19 @@ export function useDocumentActions({
       useUiStore.getState().setStatusMsg(statusText);
     },
     [compiler],
+  );
+
+  const handleApplyQuickPreset = useCallback(
+    (preset: QuickGlobalPresetId) => {
+      const baseConfig = resolveThemeBaseConfig();
+      const nextConfig = buildQuickGlobalPresetConfig(preset, baseConfig);
+      useUiStore.getState().setShowWelcomeScreen(false);
+      persistThemeConfigQuick(
+        nextConfig,
+        `Modèle appliqué : ${nextConfig.name}`,
+      );
+    },
+    [persistThemeConfigQuick, resolveThemeBaseConfig],
   );
 
   const handleAssignTikzHeading = useCallback(
@@ -1370,6 +1394,7 @@ export function useDocumentActions({
     handleUpdateTitleMeta,
     handleNewDocument,
     handleCreateProDocument,
+    handleApplyQuickPreset,
     handleAssignTikzHeading,
     handleUpdateTikzNumbering,
     handleInsertTikzDiagram,

@@ -1,5 +1,14 @@
 import { useState } from "react";
 import type { Editor } from "@tiptap/react";
+import {
+  LATEX_ORIGINAL_MAIN_FONT,
+  type ThemePaletteConfig,
+} from "../../../packages/transpilers/index.ts";
+import { ColorPalettePicker } from "../../components/ColorPalettePicker.tsx";
+import {
+  FontPickerDropdown,
+  type FontScopeMode,
+} from "../../components/FontPickerDropdown.tsx";
 import { UI_TRANSLATIONS, type UiLang } from "../../i18n/translations.ts";
 import type { BibEntrySummary } from "../../texEnvClient.ts";
 import type { BibItemDefinition, LabelDefinition } from "../intellisense/documentContext.ts";
@@ -41,10 +50,12 @@ export interface WordRibbonProps {
   arabicDigits: ArabicDigitsMode;
   activeMarginsCm?: number;
   activeLineSpacing?: "single" | "onehalf" | "double";
+  themePalette?: ThemePaletteConfig;
   labels: readonly LabelDefinition[];
   bibEntries: readonly BibEntrySummary[];
   bibitems: readonly BibItemDefinition[];
   onChangeDocumentFont: (fontName: string) => void;
+  onHoverPreviewFont?: (fontName: string | null) => void;
   onChangeArabicFont: (fontName: string) => void;
   onChangeBilingualSettings: (patch: {
     mode?: BilingualDocMode;
@@ -55,6 +66,13 @@ export interface WordRibbonProps {
   onOpenImageTool: () => void;
   onOpenAdvancedTableTool: () => void;
   onOpenThemeTab?: () => void;
+  uiMode?: "simple" | "pro";
+  onOpenTikzStudio?: () => void;
+  onOpenPdfPreview?: () => void;
+  pageGridEnabled?: boolean;
+  pageGridStepCm?: 0.5 | 1;
+  onTogglePageGrid?: () => void;
+  onChangePageGridStep?: (stepCm: 0.5 | 1) => void;
   onTriggerSlashMenu: () => void;
   onTriggerBackslashMenu: () => void;
   onInsertSmartBlock: (kind: "maketitle" | "toc" | "lof" | "lot" | "pagebreak" | "appendix" | "bibliography") => void;
@@ -126,10 +144,12 @@ export function WordRibbon({
   arabicDigits,
   activeMarginsCm = 2.5,
   activeLineSpacing = "onehalf",
+  themePalette,
   labels,
   bibEntries,
   bibitems,
   onChangeDocumentFont,
+  onHoverPreviewFont,
   onChangeArabicFont,
   onChangeBilingualSettings,
   onChangeDocumentLayout,
@@ -137,6 +157,13 @@ export function WordRibbon({
   onOpenImageTool,
   onOpenAdvancedTableTool,
   onOpenThemeTab,
+  uiMode = "pro",
+  onOpenTikzStudio,
+  onOpenPdfPreview,
+  pageGridEnabled = false,
+  pageGridStepCm = 0.5,
+  onTogglePageGrid,
+  onChangePageGridStep,
   onTriggerSlashMenu,
   onTriggerBackslashMenu,
   onInsertSmartBlock,
@@ -151,12 +178,15 @@ export function WordRibbon({
 }: WordRibbonProps) {
   const t = UI_TRANSLATIONS[uiLang];
   const [activeTab, setActiveTab] = useState<RibbonTabId>("home");
+  const [fontScope, setFontScope] = useState<FontScopeMode>("selection");
   const [pendingArticleConvert, setPendingArticleConvert] = useState(false);
   const [labelDraft, setLabelDraft] = useState("");
   const [textColor, setTextColor] = useState("#0F52BA");
   const [highlightColor, setHighlightColor] = useState("#FEF08A");
 
   const inTable = Boolean(editor?.isActive("table"));
+  const hasTextSelection = Boolean(editor && !editor.state.selection.empty);
+  const effectiveFontScope: FontScopeMode = hasTextSelection ? fontScope : "document";
   const headingStyleVal = getStyleSelectValue(editor, docClassInfo.supportsChapters);
   const isStarredHeading = Boolean(
     editor?.isActive("heading") && editor.getAttributes("heading").starred,
@@ -166,6 +196,31 @@ export function WordRibbon({
     fontSize?: string | null;
     color?: string | null;
     highlight?: string | null;
+  };
+  const activeCustomSelectionFont =
+    activeStyleAttrs.fontFamily &&
+    activeStyleAttrs.fontFamily !== "serif" &&
+    activeStyleAttrs.fontFamily !== "sans" &&
+    activeStyleAttrs.fontFamily !== "mono" &&
+    activeStyleAttrs.fontFamily !== "smallcaps"
+      ? activeStyleAttrs.fontFamily
+      : null;
+  const displayedRibbonFont =
+    effectiveFontScope === "selection" && activeCustomSelectionFont
+      ? activeCustomSelectionFont
+      : activeDocFont;
+
+  const handleRibbonFontPick = (chosenFont: string) => {
+    if (effectiveFontScope === "selection" && hasTextSelection && editor) {
+      if (chosenFont === activeDocFont) {
+        applyLatexTextStylePatch(editor, { fontFamily: null });
+      } else {
+        onEnsurePackages?.(["fontspec"]);
+        applyLatexTextStylePatch(editor, { fontFamily: chosenFont });
+      }
+      return;
+    }
+    onChangeDocumentFont(chosenFont);
   };
 
   const applyHeadingCommand = (cmd: string) => {
@@ -249,6 +304,151 @@ export function WordRibbon({
       .map((bi) => ({ key: bi.key, hint: `L${bi.line}` })),
   ];
 
+  if (uiMode === "simple") {
+    return (
+      <div
+        className="wq-word-ribbon is-simple"
+        role="toolbar"
+        aria-label={t.uiModeSimple}
+      >
+        <div className="wq-ribbon-row wq-ribbon-simple-row">
+          <div className="wq-ribbon-group">
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              disabled={!editor?.can().undo()}
+              onClick={() => editor?.chain().focus().undo().run()}
+              title={`${t.ribbonUndo} (Ctrl+Z)`}
+            >
+              ↶
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              disabled={!editor?.can().redo()}
+              onClick={() => editor?.chain().focus().redo().run()}
+              title={`${t.ribbonRedo} (Ctrl+Y)`}
+            >
+              ↷
+            </button>
+          </div>
+
+          <div className="wq-ribbon-group">
+            <select
+              className="wq-ribbon-select"
+              value={headingStyleVal}
+              onChange={(e) => applyHeadingCommand(e.target.value)}
+              aria-label={t.ribbonStyleH1}
+            >
+              <option value="p">{t.ribbonStyleParagraph}</option>
+              {docClassInfo.supportsChapters && (
+                <option value="chapter">{t.ribbonStyleChapter}</option>
+              )}
+              <option value="section">{t.ribbonStyleH1}</option>
+              <option value="subsection">{t.ribbonStyleH2}</option>
+              <option value="subsubsection">{t.ribbonStyleH3}</option>
+            </select>
+          </div>
+
+          <div className="wq-ribbon-group">
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("bold") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleBold().run()}
+              title={`${t.ribbonBold} (Ctrl+B)`}
+            >
+              <strong>B</strong>
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("italic") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleItalic().run()}
+              title={`${t.ribbonItalic} (Ctrl+I)`}
+            >
+              <em>I</em>
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("bulletList") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleBulletList().run()}
+              title={t.ribbonBulletList}
+            >
+              •≡
+            </button>
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${editor?.isActive("orderedList") ? "active" : ""}`}
+              onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+              title={t.ribbonOrderedList}
+            >
+              1.
+            </button>
+          </div>
+
+          <div className="wq-ribbon-group">
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={onOpenImageTool}
+              title={t.ribbonInsertImage}
+            >
+              {t.ribbonInsertImage}
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={onOpenAdvancedTableTool}
+              title={t.ribbonInsertTable}
+            >
+              {t.ribbonInsertTable}
+            </button>
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={onInsertDisplayMath}
+              title={t.ribbonInsertDisplayMath}
+            >
+              ∑ {t.ribbonInsertDisplayMath}
+            </button>
+            {onOpenTikzStudio && (
+              <button
+                type="button"
+                className="wq-ribbon-btn"
+                onClick={onOpenTikzStudio}
+                title={t.btnTikz}
+              >
+                {t.btnTikz}
+              </button>
+            )}
+          </div>
+
+          <div className="wq-ribbon-group wq-ribbon-simple-cta">
+            {onOpenThemeTab && (
+              <button
+                type="button"
+                className="wq-ribbon-btn is-accent"
+                onClick={onOpenThemeTab}
+                title={t.btnDocumentStyle}
+              >
+                {t.btnDocumentStyle}
+              </button>
+            )}
+            {onOpenPdfPreview && (
+              <button
+                type="button"
+                className="wq-ribbon-btn is-primary"
+                onClick={onOpenPdfPreview}
+                title={`${t.btnPreviewPdf} (F7)`}
+              >
+                {t.btnPreviewPdf} (F7)
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="wq-word-ribbon" role="toolbar" aria-label="Ruban Microsoft Word LaTeX">
       <div className="wq-ribbon-tabs" role="tablist">
@@ -271,6 +471,50 @@ export function WordRibbon({
             {label}
           </button>
         ))}
+        {onTogglePageGrid && (
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              marginInlineStart: "auto",
+              marginInlineEnd: 6,
+            }}
+          >
+            <button
+              type="button"
+              className={`wq-ribbon-btn ${pageGridEnabled ? "is-active" : ""}`}
+              style={{
+                padding: "2px 8px",
+                fontSize: 11.5,
+                fontWeight: pageGridEnabled ? 700 : 500,
+              }}
+              onClick={onTogglePageGrid}
+              title="Afficher la grille en cm sur la feuille pour placer les décorations librement"
+            >
+              ⊞ Grille page {pageGridEnabled ? "ON" : "OFF"}
+            </button>
+            {pageGridEnabled && onChangePageGridStep && (
+              <select
+                value={pageGridStepCm}
+                onChange={(e) =>
+                  onChangePageGridStep(Number(e.target.value) === 1 ? 1 : 0.5)
+                }
+                style={{
+                  fontSize: 11,
+                  padding: "2px 5px",
+                  borderRadius: 4,
+                  border: "1px solid #334155",
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                }}
+              >
+                <option value={0.5}>0.5 cm</option>
+                <option value={1}>1 cm</option>
+              </select>
+            )}
+          </div>
+        )}
         <div className="wq-ribbon-class-pill" dir="ltr">
           \documentclass{"{"}
           {docClassInfo.docClass}
@@ -340,35 +584,43 @@ export function WordRibbon({
             )}
           </div>
 
-          {/* Police globale du document + famille & taille sur sélection */}
+          {/* Police globale du document OU sélection locale + famille & taille sur sélection */}
           <div className="wq-ribbon-group">
-            <select
-              className="wq-ribbon-select wq-ribbon-font-select"
-              aria-label={t.ribbonDocFontLabel}
-              title={t.ribbonDocFontLabel}
-              value={activeDocFont}
-              onChange={(e) => onChangeDocumentFont(e.target.value)}
-            >
-              {availableFonts.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
+            <FontPickerDropdown
+              compact
+              value={displayedRibbonFont || LATEX_ORIGINAL_MAIN_FONT}
+              installedFonts={availableFonts}
+              arabicFonts={availableArabicFonts}
+              role="all"
+              ariaLabel={t.ribbonDocFontLabel}
+              title={
+                effectiveFontScope === "selection"
+                  ? "Police sur la sélection (\\fontspec) — cliquez pour changer"
+                  : t.ribbonDocFontLabel
+              }
+              scopeSelector={{
+                hasSelection: hasTextSelection,
+                scope: effectiveFontScope,
+                onScopeChange: setFontScope,
+              }}
+              onChange={handleRibbonFontPick}
+              onHoverPreview={(f) => {
+                if (effectiveFontScope === "document") {
+                  onHoverPreviewFont?.(f);
+                }
+              }}
+            />
 
-            <select
-              className="wq-ribbon-select wq-ribbon-ar-font"
-              aria-label={t.ribbonArabicFontLabel}
-              title={t.ribbonArabicFontLabel}
+            <FontPickerDropdown
+              compact
               value={activeArabicFont}
-              onChange={(e) => onChangeArabicFont(e.target.value)}
-            >
-              {availableArabicFonts.map((f) => (
-                <option key={f} value={f}>
-                  ع · {f}
-                </option>
-              ))}
-            </select>
+              installedFonts={availableFonts}
+              arabicFonts={availableArabicFonts}
+              role="arabic"
+              ariaLabel={t.ribbonArabicFontLabel}
+              title={t.ribbonArabicFontLabel}
+              onChange={onChangeArabicFont}
+            />
 
             <select
               className="wq-ribbon-select"
@@ -476,53 +728,41 @@ export function WordRibbon({
               {"{ }"}
             </button>
 
-            <label className="wq-ribbon-color-pick" title={t.ribbonTextColor}>
-              <span>A</span>
-              <input
-                type="color"
-                value={activeStyleAttrs.color || textColor}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setTextColor(val);
+            <ColorPalettePicker
+              compact
+              allowReset
+              resetLabel="Couleur automatique"
+              buttonText="A"
+              title={t.ribbonTextColor}
+              value={activeStyleAttrs.color ?? undefined}
+              fallbackColor={textColor}
+              themePalette={themePalette}
+              onChange={(hex) => {
+                if (hex) {
+                  setTextColor(hex);
                   onEnsurePackages?.(["xcolor"]);
-                  applyLatexTextStylePatch(editor, { color: val });
-                }}
-              />
-            </label>
-            {activeStyleAttrs.color && (
-              <button
-                type="button"
-                className="wq-ribbon-btn"
-                onClick={() => applyLatexTextStylePatch(editor, { color: null })}
-                title="×"
-              >
-                ×A
-              </button>
-            )}
+                }
+                applyLatexTextStylePatch(editor, { color: hex ?? null });
+              }}
+            />
 
-            <label className="wq-ribbon-color-pick" title={t.ribbonHighlightColor}>
-              <span>🖍</span>
-              <input
-                type="color"
-                value={activeStyleAttrs.highlight || highlightColor}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setHighlightColor(val);
+            <ColorPalettePicker
+              compact
+              allowReset
+              resetLabel="Sans surlignage"
+              buttonText="🖍"
+              title={t.ribbonHighlightColor}
+              value={activeStyleAttrs.highlight ?? undefined}
+              fallbackColor={highlightColor}
+              themePalette={themePalette}
+              onChange={(hex) => {
+                if (hex) {
+                  setHighlightColor(hex);
                   onEnsurePackages?.(["xcolor"]);
-                  applyLatexTextStylePatch(editor, { highlight: val });
-                }}
-              />
-            </label>
-            {activeStyleAttrs.highlight && (
-              <button
-                type="button"
-                className="wq-ribbon-btn"
-                onClick={() => applyLatexTextStylePatch(editor, { highlight: null })}
-                title="×"
-              >
-                ×🖍
-              </button>
-            )}
+                }
+                applyLatexTextStylePatch(editor, { highlight: hex ?? null });
+              }}
+            />
           </div>
 
           {/* Alignement + Direction + Listes */}

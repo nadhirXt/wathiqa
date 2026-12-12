@@ -4,6 +4,9 @@ import { AppPdfDrawer } from "./components/AppPdfDrawer.tsx";
 import { AppSidebar } from "./components/AppSidebar.tsx";
 import { AppStatusBar } from "./components/AppStatusBar.tsx";
 import { AppTopBar } from "./components/AppTopBar.tsx";
+import { CommandPalette } from "./components/CommandPalette.tsx";
+import { TexMissingBanner } from "./components/TexMissingBanner.tsx";
+import { WelcomeScreen } from "./components/WelcomeScreen.tsx";
 import type { CodeMirrorHandle } from "./editor/CodeMirrorPane.tsx";
 import {
   WordVisualEditor,
@@ -46,6 +49,8 @@ export function App() {
   const setHoverPreviewFont = useThemeStore((s) => s.setHoverPreviewFont);
 
   const uiLang = useUiStore((s) => s.uiLang);
+  const uiMode = useUiStore((s) => s.uiMode);
+  const showWelcomeScreen = useUiStore((s) => s.showWelcomeScreen);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const sidebarTab = useUiStore((s) => s.sidebarTab);
   const showCodeWindow = useUiStore((s) => s.showCodeWindow);
@@ -54,8 +59,10 @@ export function App() {
   const isDraggingFiles = useUiStore((s) => s.isDraggingFiles);
   const setSidebarCollapsed = useUiStore((s) => s.setSidebarCollapsed);
   const setSidebarTab = useUiStore((s) => s.setSidebarTab);
+  const openDocumentStyleCard = useUiStore((s) => s.openDocumentStyleCard);
   const setShowCodeWindow = useUiStore((s) => s.setShowCodeWindow);
   const setCodeWindowMode = useUiStore((s) => s.setCodeWindowMode);
+  const setShowPdfViewer = useUiStore((s) => s.setShowPdfViewer);
   const setShowCoverPageStudio = useUiStore((s) => s.setShowCoverPageStudio);
   const openTikzStudio = useUiStore((s) => s.openTikzStudio);
   const setShowImageTool = useUiStore((s) => s.setShowImageTool);
@@ -89,6 +96,17 @@ export function App() {
     [compiler],
   );
 
+  const openPdfPreview = useCallback(() => {
+    setShowPdfViewer(true);
+    void compileFull();
+  }, [compileFull, setShowPdfViewer]);
+
+  const insertDisplayEquation = useCallback(() => {
+    visualEditorRef.current?.insertLatexBlockAtCursor(
+      "\\begin{equation}\n  E = mc^2\n\\end{equation}",
+    );
+  }, []);
+
   useKeyboardShortcuts({
     onSave: actions.handleSave,
     onCompileFull: compileFull,
@@ -104,6 +122,15 @@ export function App() {
         onSave={actions.handleSave}
         onCancelCompile={compiler.handleCancelCompile}
         onCompileFull={compileFull}
+      />
+
+      <TexMissingBanner />
+
+      <CommandPalette
+        onCompileFull={compileFull}
+        onSave={actions.handleSave}
+        onInsertDisplayEquation={insertDisplayEquation}
+        onApplyQuickPreset={actions.handleApplyQuickPreset}
       />
 
       <AppModalsHost
@@ -133,87 +160,101 @@ export function App() {
           onInsertLocalComponent={actions.handleInsertLocalComponent}
         />
 
-        <section
-          className="wq-editor-pane"
-          aria-label="Word Visuel"
-          style={derived.visualThemeStyle}
-        >
-          <WordVisualEditor
-            ref={visualEditorRef}
-            docSessionId={docSessionId}
-            value={doc.content}
-            projectTexPath={doc.path || null}
-            uiLang={uiLang}
-            hasChapters={outline.hasChapters}
-            docClassInfo={derived.docClassInfo}
-            chapterCount={derived.chapterCount}
-            outline={outline}
-            availableFonts={derived.availableFonts}
-            activeDocFont={derived.activeDocFont}
-            availableArabicFonts={derived.availableArabicFonts}
-            activeArabicFont={derived.activeArabicFont}
-            bilingualMode={bilingualMode}
-            effectiveMainLang={derived.effectiveMainLang}
-            arabicDigits={arabicDigits}
-            activeMarginsCm={activeThemeConfig?.marginsCm.top ?? 2.5}
-            activeMargins4Cm={activeThemeConfig?.marginsCm}
-            activePaperSize={activeThemeConfig?.paper}
-            activeLineSpacing={activeThemeConfig?.lineSpacing ?? "single"}
-            themePalette={activeThemeConfig?.palette}
-            themeColorRegistry={derived.themeColorRegistry}
-            bibEntries={projectAssets.bibEntries}
-            fullPageMode={!showCodeWindow && !showPdfViewer}
-            onChange={(nextContent) =>
-              setDoc((prev) => ({
-                ...prev,
-                content: compiler.applyAutoPackages(
-                  nextContent,
-                  prev.isReadonlyCorpus,
-                ),
-              }))
-            }
-            onCursorLineChange={(ln) =>
-              setCursor((prev) => ({ ...prev, line: ln }))
-            }
-            onEnsurePackages={actions.handleEnsurePackages}
-            onChangeDocumentFont={(font) =>
-              void actions.handleChangeDocumentFont(font)
-            }
-            onHoverPreviewFont={setHoverPreviewFont}
-            onChangeArabicFont={(font) =>
-              void actions.handleChangeArabicFont(font)
-            }
-            onChangeBilingualSettings={(patch) =>
-              void actions.handleChangeBilingualSettings(patch)
-            }
-            onChangeDocumentLayout={(patch) =>
-              void actions.handleChangeDocumentLayout(patch)
-            }
-            onUpdateTitleMeta={actions.handleUpdateTitleMeta}
-            onOpenThemeTab={() => {
-              setSidebarCollapsed(false);
-              setSidebarTab("theme");
-            }}
-            onJumpToLine={(ln) => compiler.jumpToSourceLine(ln, true)}
-            onSwitchToCodeMode={() => setShowCodeWindow(true)}
-            onOpenCoverPageStudio={() => setShowCoverPageStudio(true)}
-            customTikzHeadings={activeThemeConfig?.customTikzHeadings}
-            onOpenTikzHeadingStudio={(level) =>
-              openTikzStudio({ headingLevel: level, editTarget: null })
-            }
-            onEditTikzBlock={(payload, commitLatex) =>
-              openTikzStudio({
-                headingLevel: null,
-                editTarget: { payload, commitLatex },
-              })
-            }
-            onOpenImageTool={() => {
-              setDroppedImages([]);
-              setShowImageTool(true);
-            }}
-            onOpenAdvancedTableTool={() => setShowTableEditor(true)}
+        {showWelcomeScreen ? (
+          <WelcomeScreen
+            onCreateFromTemplate={actions.handleCreateProDocument}
+            onStartBlank={actions.handleNewDocument}
+            onOpenFile={actions.handleOpenFile}
           />
-        </section>
+        ) : (
+          <section
+            className="wq-editor-pane"
+            aria-label="Word Visuel"
+            style={derived.visualThemeStyle}
+          >
+            <WordVisualEditor
+              ref={visualEditorRef}
+              docSessionId={docSessionId}
+              value={doc.content}
+              projectTexPath={doc.path || null}
+              uiLang={uiLang}
+              uiMode={uiMode}
+              hasChapters={outline.hasChapters}
+              docClassInfo={derived.docClassInfo}
+              chapterCount={derived.chapterCount}
+              outline={outline}
+              availableFonts={derived.availableFonts}
+              activeDocFont={derived.activeDocFont}
+              availableArabicFonts={derived.availableArabicFonts}
+              activeArabicFont={derived.activeArabicFont}
+              bilingualMode={bilingualMode}
+              effectiveMainLang={derived.effectiveMainLang}
+              arabicDigits={arabicDigits}
+              activeMarginsCm={activeThemeConfig?.marginsCm.top ?? 2.5}
+              activeMargins4Cm={activeThemeConfig?.marginsCm}
+              activePaperSize={activeThemeConfig?.paper}
+              activeLineSpacing={activeThemeConfig?.lineSpacing ?? "single"}
+              themePalette={activeThemeConfig?.palette}
+              themeColorRegistry={derived.themeColorRegistry}
+              bibEntries={projectAssets.bibEntries}
+              fullPageMode={!showCodeWindow && !showPdfViewer}
+              onChange={(nextContent) =>
+                setDoc((prev) => ({
+                  ...prev,
+                  content: compiler.applyAutoPackages(
+                    nextContent,
+                    prev.isReadonlyCorpus,
+                  ),
+                }))
+              }
+              onCursorLineChange={(ln) =>
+                setCursor((prev) => ({ ...prev, line: ln }))
+              }
+              onEnsurePackages={actions.handleEnsurePackages}
+              onChangeDocumentFont={(font) =>
+                void actions.handleChangeDocumentFont(font)
+              }
+              onHoverPreviewFont={setHoverPreviewFont}
+              onChangeArabicFont={(font) =>
+                void actions.handleChangeArabicFont(font)
+              }
+              onChangeBilingualSettings={(patch) =>
+                void actions.handleChangeBilingualSettings(patch)
+              }
+              onChangeDocumentLayout={(patch) =>
+                void actions.handleChangeDocumentLayout(patch)
+              }
+              onUpdateTitleMeta={actions.handleUpdateTitleMeta}
+              onOpenThemeTab={() => {
+                setSidebarCollapsed(false);
+                setSidebarTab("theme");
+              }}
+              onOpenHeadingsStyleCard={() => openDocumentStyleCard("headings")}
+              onOpenTikzStudio={() =>
+                openTikzStudio({ headingLevel: null, editTarget: null })
+              }
+              onOpenPdfPreview={openPdfPreview}
+              onJumpToLine={(ln) => compiler.jumpToSourceLine(ln, true)}
+              onSwitchToCodeMode={() => setShowCodeWindow(true)}
+              onOpenCoverPageStudio={() => setShowCoverPageStudio(true)}
+              customTikzHeadings={activeThemeConfig?.customTikzHeadings}
+              onOpenTikzHeadingStudio={(level) =>
+                openTikzStudio({ headingLevel: level, editTarget: null })
+              }
+              onEditTikzBlock={(payload, commitLatex) =>
+                openTikzStudio({
+                  headingLevel: null,
+                  editTarget: { payload, commitLatex },
+                })
+              }
+              onOpenImageTool={() => {
+                setDroppedImages([]);
+                setShowImageTool(true);
+              }}
+              onOpenAdvancedTableTool={() => setShowTableEditor(true)}
+            />
+          </section>
+        )}
 
         {showCodeWindow && (
           <Suspense

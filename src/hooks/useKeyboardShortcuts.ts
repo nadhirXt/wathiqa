@@ -13,15 +13,24 @@ export function useKeyboardShortcuts({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const ui = useUiStore.getState();
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      const keyLower = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && keyLower === "k") {
+        e.preventDefault();
+        ui.setShowCommandPalette((prev) => !prev);
+      } else if (e.key === "Escape" && ui.showCommandPalette) {
+        e.preventDefault();
+        ui.setShowCommandPalette(false);
+      } else if ((e.ctrlKey || e.metaKey) && keyLower === "s") {
         e.preventDefault();
         void onSave();
       } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
+        ui.setShowWelcomeScreen(false);
         ui.setShowPdfViewer(true);
         void onCompileFull();
       } else if (e.key === "F7") {
         e.preventDefault();
+        ui.setShowWelcomeScreen(false);
         const next = !ui.showPdfViewer;
         ui.setShowPdfViewer(next);
         if (next) {

@@ -11,6 +11,7 @@ import "./styles/modals.css";
 import "./styles/theme-studio.css";
 import "./styles/tikz.css";
 import "./styles/editorial.css";
+import "./styles/ux-simple.css";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {

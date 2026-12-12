@@ -94,5 +94,18 @@ describe("Stores Zustand Wathiqa (R2)", () => {
     assert.equal(useUiStore.getState().tikzInitialHeadingLevel, "chapter");
     store.closeTikzStudio();
     assert.equal(useUiStore.getState().showTikzStudio, false);
+
+    store.openDocumentStyleCard("headings");
+    assert.equal(useUiStore.getState().sidebarTab, "theme");
+    assert.equal(useUiStore.getState().themeCardFocus, "headings");
+    assert.equal(useUiStore.getState().showWelcomeScreen, false);
+
+    store.addRecentDocument("/tmp/a.tex", "a.tex");
+    store.addRecentDocument("/tmp/b.tex", "b.tex");
+    assert.equal(useUiStore.getState().recentDocuments[0]?.fileName, "b.tex");
+
+    store.setShowCommandPalette(true);
+    assert.equal(useUiStore.getState().showCommandPalette, true);
+    store.setShowCommandPalette(false);
   });
 });

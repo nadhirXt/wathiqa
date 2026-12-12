@@ -28,8 +28,11 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const sidebarTab = useUiStore((s) => s.sidebarTab);
   const uiLang = useUiStore((s) => s.uiLang);
+  const uiMode = useUiStore((s) => s.uiMode);
+  const themeCardFocus = useUiStore((s) => s.themeCardFocus);
   const setSidebarTab = useUiStore((s) => s.setSidebarTab);
   const setShowImageTool = useUiStore((s) => s.setShowImageTool);
+  const setShowCoverPageStudio = useUiStore((s) => s.setShowCoverPageStudio);
 
   const doc = useDocumentStore((s) => s.doc);
   const docSessionId = useDocumentStore((s) => s.docSessionId);
@@ -81,7 +84,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           className={`wq-sidebar-tab ${sidebarTab === "theme" ? "active" : ""}`}
           onClick={() => setSidebarTab("theme")}
         >
-          <span>{t.sidebarTabTheme}</span>
+          <span>{uiMode === "simple" ? t.btnDocumentStyle : t.sidebarTabTheme}</span>
           {activeThemeConfig && (
             <span className="wq-theme-dot" aria-hidden="true" />
           )}
@@ -148,6 +151,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           isReadonlyCorpus={doc.isReadonlyCorpus}
           docContent={doc.content}
           uiLang={uiLang}
+          uiMode={uiMode}
+          focusedCard={themeCardFocus}
+          onOpenCoverPageStudio={() => setShowCoverPageStudio(true)}
           initialConfig={activeThemeConfig}
           onPreviewConfigChange={setActiveThemeConfig}
           onHoverPreviewFont={setHoverPreviewFont}
