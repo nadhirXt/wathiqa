@@ -1330,8 +1330,8 @@ export function ThemeStudioPanel({
                   <>
                     <div className="wq-theme-subtabs">
                       {(supportsChapters
-                        ? (["part", "chapter", "section", "subsection", "subsubsection", "paragraph"] as const)
-                        : (["part", "section", "subsection", "subsubsection", "paragraph"] as const)
+                        ? (["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"] as const)
+                        : (["part", "section", "subsection", "subsubsection", "paragraph", "subparagraph"] as const)
                       ).map((lvl) => (
                         <button
                           key={lvl}
@@ -1409,14 +1409,16 @@ export function ThemeStudioPanel({
                       </div>
                     )}
 
-                    {activeHeadingLvl === "paragraph" && (
+                    {(activeHeadingLvl === "paragraph" ||
+                      activeHeadingLvl === "subparagraph") && (
                       <div className="wq-img-grid" style={{ marginBottom: 8 }}>
                         <label>
-                          Affichage de \paragraph{"{}"}
+                          Affichage de \{activeHeadingLvl}
+                          {"{}"}
                           <select
                             value={activeHeadingStyle.paragraphHeadingMode ?? "runin"}
                             onChange={(e) =>
-                              updateHeadingLevel("paragraph", {
+                              updateHeadingLevel(activeHeadingLvl, {
                                 paragraphHeadingMode: e.target.value as ParagraphHeadingMode,
                               })
                             }
@@ -1428,10 +1430,14 @@ export function ThemeStudioPanel({
                         </label>
                         <div>
                           <span style={{ fontSize: 11, display: "block", marginBottom: 4 }}>
-                            Couleur titre \paragraph
+                            Couleur titre \{activeHeadingLvl}
                           </span>
                           <ColorPalettePicker
-                            value={config.colorOverrides?.paragraphHeading}
+                            value={
+                              activeHeadingLvl === "paragraph"
+                                ? config.colorOverrides?.paragraphHeading
+                                : config.colorOverrides?.subparagraphHeading
+                            }
                             fallbackColor={`#${normalizeHexColor(config.palette.primary, "1E3A5F")}`}
                             allowReset
                             resetLabel="Auto"
@@ -1441,7 +1447,9 @@ export function ThemeStudioPanel({
                                 ...prev,
                                 colorOverrides: {
                                   ...(prev.colorOverrides ?? {}),
-                                  paragraphHeading: hex,
+                                  ...(activeHeadingLvl === "paragraph"
+                                    ? { paragraphHeading: hex }
+                                    : { subparagraphHeading: hex }),
                                 },
                               }))
                             }

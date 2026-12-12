@@ -742,4 +742,105 @@ describe("Transpileur pur theme.json -> wathiqa-theme.tex + wathiqa-hash (T2.3 �
     );
     assert.ok(compileTempLatexProject("pdflatex", deepOut.texWithHeader, deepMain) > 2048);
   });
+
+  it("génère le Golden File TOC TikZ (T3.6) et compile les 4 presets titletoc+TikZ en 2 passes pdflatex", () => {
+    const goldenCfg: WathiqaThemeConfig = {
+      ...createThemePreset("academic"),
+      name: "TOC TikZ Moderne",
+      documentKind: "report",
+      secnumdepth: 4,
+      tocdepth: 4,
+      toc: {
+        enabled: true,
+        preset: "framed-tikz",
+        title: "Sommaire",
+        headerStyle: "banner",
+        badgeShape: "circle",
+        leaderStyle: "dots",
+        framed: true,
+      },
+    };
+    const parsedGolden = parseThemeConfig(serializeThemeConfig(goldenCfg));
+    assert.equal(parsedGolden.toc?.preset, "framed-tikz");
+    assert.equal(parsedGolden.toc?.badgeShape, "circle");
+    assert.equal(parsedGolden.toc?.framed, true);
+
+    const outGolden = transpileThemeToLatex(parsedGolden);
+    const expectedGolden = readFileSync(
+      resolve(GOLDEN_DIR, "theme-toc-tikz.golden.tex"),
+      "utf8",
+    );
+    assert.equal(outGolden.texWithHeader, expectedGolden);
+    assert.ok(verifyGeneratedLatex(outGolden.texWithHeader).isUntouched);
+    assert.ok(outGolden.packagesUsed.includes("titletoc"));
+    assert.ok(outGolden.packagesUsed.includes("tikz"));
+    assert.ok(outGolden.packagesUsed.includes("tcolorbox"));
+
+    // Compile en 2 passes pdflatex (pour peupler et rendre réellement le .toc)
+    const presetsToCompile: Array<{
+      preset: "classic" | "modern-badges" | "framed-tikz" | "academic-bilingual";
+      kind: "article" | "report";
+    }> = [
+      { preset: "framed-tikz", kind: "report" },
+      { preset: "modern-badges", kind: "article" },
+      { preset: "academic-bilingual", kind: "article" },
+    ];
+
+    for (const { preset, kind } of presetsToCompile) {
+      const cfg: WathiqaThemeConfig = {
+        ...createThemePreset("academic"),
+        documentKind: kind,
+        secnumdepth: 4,
+        tocdepth: 4,
+        toc: { enabled: true, preset },
+      };
+      const out = transpileThemeToLatex(cfg);
+      const bodyLines =
+        kind === "report"
+          ? [
+              "\\tableofcontents",
+              "\\part{Premiere Partie}",
+              "\\chapter{Introduction Generale}",
+              "\\section{Contexte}",
+              "\\subsection{Objectifs}",
+              "\\subsubsection{Details}",
+              "\\paragraph{Note}Texte du paragraphe.",
+            ]
+          : [
+              "\\tableofcontents",
+              "\\section{Introduction}",
+              "\\subsection{Methodologie}",
+              "\\subsubsection{Hypotheses}",
+              "\\paragraph{Remarque}Texte du paragraphe.",
+            ];
+      const mainTex = ensureThemeInputInDocument(
+        [
+          `\\documentclass[11pt,a4paper]{${kind}}`,
+          "\\usepackage[utf8]{inputenc}",
+          "\\usepackage[T1]{fontenc}",
+          "\\begin{document}",
+          ...bodyLines,
+          "\\end{document}",
+          "",
+        ].join("\n"),
+      );
+      const workDir = mkdtempSync(join(tmpdir(), `wathiqa-toc-${preset}-`));
+      try {
+        writeFileSync(join(workDir, "wathiqa-theme.tex"), out.texWithHeader, "utf8");
+        writeFileSync(join(workDir, "main.tex"), mainTex, "utf8");
+        // 2 passes pdflatex pour générer puis composer réellement la TOC stylisée
+        for (let pass = 0; pass < 2; pass++) {
+          execFileSync(
+            "pdflatex",
+            ["-interaction=nonstopmode", "-halt-on-error", "main.tex"],
+            { cwd: workDir, stdio: "pipe", timeout: 45_000 },
+          );
+        }
+        const st = statSync(join(workDir, "main.pdf"));
+        assert.ok(st.size > 2048, `PDF invalide pour TOC ${preset}`);
+      } finally {
+        rmSync(workDir, { recursive: true, force: true });
+      }
+    }
+  });
 });

@@ -6,6 +6,7 @@ import {
 } from "../tikz/tikzDecorations.ts";
 import { parseWfigJson } from "../tikz/transpileTikz.ts";
 import { parseTikzNumberingConfig } from "./numbering.ts";
+import { parseTocConfig } from "./toc.ts";
 import {
   ALL_THEME_PRESET_IDS,
   createThemePreset,
@@ -739,9 +740,7 @@ export function parseThemeConfig(rawJson: string): WathiqaThemeConfig {
   const secnumdepth = parseDepthCounter(parsed.secnumdepth, base.secnumdepth);
   const tocdepth = parseDepthCounter(parsed.tocdepth, base.tocdepth);
 
-  const toc: ThemeTocConfig | undefined = isPlainRecord(parsed.toc)
-    ? (parsed.toc as ThemeTocConfig)
-    : base.toc;
+  const toc: ThemeTocConfig | undefined = parseTocConfig(parsed.toc, base.toc);
   const pageFrame: ThemePageFrameConfig | undefined = isPlainRecord(
     parsed.pageFrame,
   )

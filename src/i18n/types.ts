@@ -244,6 +244,17 @@ export interface UiMessages {
   styleEditHeadingsCta: string;
   styleReadyT36Badge: string;
   styleReadyT37Badge: string;
+  tocPresetClassic: string;
+  tocPresetModernBadges: string;
+  tocPresetFramedTikz: string;
+  tocPresetAcademicBilingual: string;
+  tocBadgeShapeLabel: string;
+  tocLeaderStyleLabel: string;
+  tocHeaderStyleLabel: string;
+  tocFramedLabel: string;
+  depthSecnumLabel: string;
+  depthTocLabel: string;
+  depthDefaultOption: string;
   cmdPalettePlaceholder: string;
   cmdPaletteEmpty: string;
   cmdPaletteHint: string;

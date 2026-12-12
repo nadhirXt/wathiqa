@@ -199,10 +199,28 @@ export interface ThemeLanguageConfig {
 }
 
 /**
- * Emplacement extensible réservé pour la Table des matières stylisée (`T3.6` — `toc.ts`).
+ * Presets et options de la Table des matières stylisée (`T3.6` — `toc.ts`).
  */
+export type TocPresetId =
+  | "classic"
+  | "modern-badges"
+  | "framed-tikz"
+  | "academic-bilingual";
+
+export type TocHeaderStyle = "classic" | "rule" | "banner";
+export type TocBadgeShape = "none" | "circle" | "square" | "rounded" | "pill";
+export type TocLeaderStyle = "dots" | "line" | "none";
+
 export interface ThemeTocConfig {
   enabled?: boolean;
+  preset?: TocPresetId;
+  title?: string;
+  headerStyle?: TocHeaderStyle;
+  badgeShape?: TocBadgeShape;
+  leaderStyle?: TocLeaderStyle;
+  framed?: boolean;
+  primaryColor?: string;
+  accentColor?: string;
   [key: string]: unknown;
 }
 

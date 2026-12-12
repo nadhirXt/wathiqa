@@ -1,7 +1,12 @@
 import type React from "react";
 import {
   createThemePreset,
+  getTocPresetDefaults,
   type ThemeHeadingStyle,
+  type TocBadgeShape,
+  type TocHeaderStyle,
+  type TocLeaderStyle,
+  type TocPresetId,
   type WathiqaThemeConfig,
 } from "../../packages/transpilers/index.ts";
 import { UI_TRANSLATIONS, type UiLang } from "../i18n/index.ts";
@@ -84,8 +89,44 @@ export const DocumentStyleCards: React.FC<DocumentStyleCardsProps> = ({
           : "academic";
 
   const tocEnabled = Boolean(config.toc?.enabled);
-  const tocStyle =
-    typeof config.toc?.style === "string" ? config.toc.style : "classic";
+  const tocPreset: TocPresetId =
+    config.toc?.preset === "modern-badges" ||
+    config.toc?.preset === "framed-tikz" ||
+    config.toc?.preset === "academic-bilingual" ||
+    config.toc?.preset === "classic"
+      ? config.toc.preset
+      : "classic";
+  const tocPresetDefaults = getTocPresetDefaults(tocPreset);
+  const tocBadgeShape: TocBadgeShape =
+    config.toc?.badgeShape ?? tocPresetDefaults.badgeShape;
+  const tocLeaderStyle: TocLeaderStyle =
+    config.toc?.leaderStyle ?? tocPresetDefaults.leaderStyle;
+  const tocHeaderStyle: TocHeaderStyle =
+    config.toc?.headerStyle ?? tocPresetDefaults.headerStyle;
+  const tocFramed =
+    typeof config.toc?.framed === "boolean"
+      ? config.toc.framed
+      : tocPresetDefaults.framed;
+  const supportsChapters =
+    config.documentKind === "report" || config.documentKind === "book";
+  const depthOptions: ReadonlyArray<[number, string]> = supportsChapters
+    ? [
+        [-1, "\\part (-1)"],
+        [0, "\\chapter (0)"],
+        [1, "\\section (1)"],
+        [2, "\\subsection (2)"],
+        [3, "\\subsubsection (3)"],
+        [4, "\\paragraph (4)"],
+        [5, "\\subparagraph (5)"],
+      ]
+    : [
+        [0, "\\part (0)"],
+        [1, "\\section (1)"],
+        [2, "\\subsection (2)"],
+        [3, "\\subsubsection (3)"],
+        [4, "\\paragraph (4)"],
+        [5, "\\subparagraph (5)"],
+      ];
   const pageFrameEnabled = Boolean(config.pageFrame?.enabled);
 
   return (
@@ -189,14 +230,16 @@ export const DocumentStyleCards: React.FC<DocumentStyleCardsProps> = ({
         )}
       </section>
 
-      {/* Carte 4 : Table des matières (prêt pour T3.6) */}
+      {/* Carte 4 : Table des matières (T3.6 · titletoc + TikZ) & Profondeurs */}
       <section
         className={`wq-style-card ${focusedCard === "toc" ? "is-focused" : ""}`}
       >
         <div className="wq-style-card-head">
           <div className="wq-style-card-title-row">
             <strong>{t.styleCardTocTitle}</strong>
-            <span className="wq-badge wq-badge-info">{t.styleReadyT36Badge}</span>
+            {tocEnabled && (
+              <span className="wq-badge wq-badge-info">{t.styleReadyT36Badge}</span>
+            )}
           </div>
           <p>{t.styleCardTocDesc}</p>
         </div>
@@ -208,27 +251,186 @@ export const DocumentStyleCards: React.FC<DocumentStyleCardsProps> = ({
               onChange={(e) =>
                 onUpdateConfig((prev) => ({
                   ...prev,
-                  toc: { ...(prev.toc ?? {}), enabled: e.target.checked, style: tocStyle },
+                  toc: {
+                    ...(prev.toc ?? {}),
+                    enabled: e.target.checked,
+                    preset: tocPreset,
+                  },
                 }))
               }
             />
             <span>{t.ribbonInsertToc}</span>
           </label>
-          <select
-            className="wq-ribbon-select"
-            value={tocStyle}
-            disabled={!tocEnabled}
-            onChange={(e) =>
-              onUpdateConfig((prev) => ({
-                ...prev,
-                toc: { ...(prev.toc ?? {}), enabled: true, style: e.target.value },
-              }))
-            }
-          >
-            <option value="classic">{t.stylePresetAcademic}</option>
-            <option value="modern">{t.stylePresetModern}</option>
-            <option value="minimal">{t.stylePresetMinimal}</option>
-          </select>
+        </div>
+
+        <div className="wq-style-preset-grid">
+          {(
+            [
+              ["classic", t.tocPresetClassic],
+              ["modern-badges", t.tocPresetModernBadges],
+              ["framed-tikz", t.tocPresetFramedTikz],
+              ["academic-bilingual", t.tocPresetAcademicBilingual],
+            ] as ReadonlyArray<[TocPresetId, string]>
+          ).map(([presetId, label]) => (
+            <button
+              key={presetId}
+              type="button"
+              className={`wq-style-preset-pill ${tocEnabled && tocPreset === presetId ? "active" : ""}`}
+              onClick={() => {
+                const defs = getTocPresetDefaults(presetId);
+                onUpdateConfig((prev) => ({
+                  ...prev,
+                  toc: {
+                    ...(prev.toc ?? {}),
+                    enabled: true,
+                    preset: presetId,
+                    headerStyle: defs.headerStyle,
+                    badgeShape: defs.badgeShape,
+                    leaderStyle: defs.leaderStyle,
+                    framed: defs.framed,
+                  },
+                }));
+              }}
+            >
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+
+        {tocEnabled && (
+          <div className="wq-style-toc-grid">
+            <label className="wq-style-field">
+              <span>{t.tocBadgeShapeLabel}</span>
+              <select
+                className="wq-ribbon-select"
+                value={tocBadgeShape}
+                onChange={(e) =>
+                  onUpdateConfig((prev) => ({
+                    ...prev,
+                    toc: {
+                      ...(prev.toc ?? {}),
+                      enabled: true,
+                      preset: tocPreset,
+                      badgeShape: e.target.value as TocBadgeShape,
+                    },
+                  }))
+                }
+              >
+                <option value="none">—</option>
+                <option value="circle">● Cercle</option>
+                <option value="square">■ Carré</option>
+                <option value="rounded">▢ Arrondi</option>
+                <option value="pill">▭ Pilule</option>
+              </select>
+            </label>
+            <label className="wq-style-field">
+              <span>{t.tocLeaderStyleLabel}</span>
+              <select
+                className="wq-ribbon-select"
+                value={tocLeaderStyle}
+                onChange={(e) =>
+                  onUpdateConfig((prev) => ({
+                    ...prev,
+                    toc: {
+                      ...(prev.toc ?? {}),
+                      enabled: true,
+                      preset: tocPreset,
+                      leaderStyle: e.target.value as TocLeaderStyle,
+                    },
+                  }))
+                }
+              >
+                <option value="dots">······</option>
+                <option value="line">──────</option>
+                <option value="none">—</option>
+              </select>
+            </label>
+            <label className="wq-style-field">
+              <span>{t.tocHeaderStyleLabel}</span>
+              <select
+                className="wq-ribbon-select"
+                value={tocHeaderStyle}
+                onChange={(e) =>
+                  onUpdateConfig((prev) => ({
+                    ...prev,
+                    toc: {
+                      ...(prev.toc ?? {}),
+                      enabled: true,
+                      preset: tocPreset,
+                      headerStyle: e.target.value as TocHeaderStyle,
+                    },
+                  }))
+                }
+              >
+                <option value="classic">{t.tocPresetClassic}</option>
+                <option value="rule">Filet</option>
+                <option value="banner">Bandeau TikZ</option>
+              </select>
+            </label>
+            <label className="wq-img-checkbox" style={{ alignSelf: "end", paddingBottom: 4 }}>
+              <input
+                type="checkbox"
+                checked={tocFramed}
+                onChange={(e) =>
+                  onUpdateConfig((prev) => ({
+                    ...prev,
+                    toc: {
+                      ...(prev.toc ?? {}),
+                      enabled: true,
+                      preset: tocPreset,
+                      framed: e.target.checked,
+                    },
+                  }))
+                }
+              />
+              <span>{t.tocFramedLabel}</span>
+            </label>
+          </div>
+        )}
+
+        <div className="wq-style-toc-grid">
+          <label className="wq-style-field">
+            <span>{t.depthSecnumLabel}</span>
+            <select
+              className="wq-ribbon-select"
+              value={config.secnumdepth === undefined ? "" : String(config.secnumdepth)}
+              onChange={(e) => {
+                const raw = e.target.value;
+                onUpdateConfig((prev) => ({
+                  ...prev,
+                  secnumdepth: raw === "" ? undefined : Number(raw),
+                }));
+              }}
+            >
+              <option value="">{t.depthDefaultOption}</option>
+              {depthOptions.map(([val, lbl]) => (
+                <option key={val} value={String(val)}>
+                  {lbl}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="wq-style-field">
+            <span>{t.depthTocLabel}</span>
+            <select
+              className="wq-ribbon-select"
+              value={config.tocdepth === undefined ? "" : String(config.tocdepth)}
+              onChange={(e) => {
+                const raw = e.target.value;
+                onUpdateConfig((prev) => ({
+                  ...prev,
+                  tocdepth: raw === "" ? undefined : Number(raw),
+                }));
+              }}
+            >
+              <option value="">{t.depthDefaultOption}</option>
+              {depthOptions.map(([val, lbl]) => (
+                <option key={val} value={String(val)}>
+                  {lbl}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </section>
 

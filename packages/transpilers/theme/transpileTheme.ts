@@ -9,6 +9,14 @@ import {
 import { emitHeadingsSection } from "./headings.ts";
 import { emitTikzNumberingSection } from "./numbering.ts";
 import {
+  getTocPresetDefaults,
+  tocExtensionHook,
+  VALID_TOC_BADGE_SHAPES,
+  VALID_TOC_HEADER_STYLES,
+  VALID_TOC_LEADER_STYLES,
+  VALID_TOC_PRESETS,
+} from "./toc.ts";
+import {
   DEFAULT_THEME_SOURCE_PATH,
   LATEX_ORIGINAL_MAIN_FONT,
   LATEX_ORIGINAL_MONO_FONT,
@@ -67,6 +75,14 @@ export {
   ensureNamedThemeColorsForHexList,
 } from "./blocks.ts";
 export {
+  getTocPresetDefaults,
+  tocExtensionHook,
+  VALID_TOC_BADGE_SHAPES,
+  VALID_TOC_HEADER_STYLES,
+  VALID_TOC_LEADER_STYLES,
+  VALID_TOC_PRESETS,
+};
+export {
   checkThemeFileProtection,
   ensureThemeInputInDocument,
   injectInlineThemeInPreamble,
@@ -81,7 +97,9 @@ export {
  * brancher ici `tocExtensionHook` (`T3.6` — `toc.ts`) et `pageFrameExtensionHook`
  * (`T3.7` — `pageFrame.ts`) sans modifier l'assembleur central.
  */
-export const DEFAULT_THEME_EXTENSIONS: readonly ThemeExtensionHook[] = [];
+export const DEFAULT_THEME_EXTENSIONS: readonly ThemeExtensionHook[] = [
+  tocExtensionHook,
+];
 
 const GRANULAR_HEADING_LEVELS: readonly HeadingLevelId[] = [
   "part",
@@ -262,7 +280,12 @@ export function transpileThemeToLatex(
 ): TranspiledThemeResult {
   const ctx = buildThemeTranspileContext(config);
   const extensions = options?.extensions
-    ? [...DEFAULT_THEME_EXTENSIONS, ...options.extensions]
+    ? [
+        ...DEFAULT_THEME_EXTENSIONS.filter(
+          (def) => !options.extensions!.some((ext) => ext.id === def.id),
+        ),
+        ...options.extensions,
+      ]
     : DEFAULT_THEME_EXTENSIONS;
 
   const lines: string[] = [

@@ -151,6 +151,25 @@
   gap: 6px;
 }
 
+.wq-style-toc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.wq-style-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-secondary, #a1a7b3);
+}
+
+.wq-style-field select {
+  width: 100%;
+}
+
 /* Palette de commandes unique (Ctrl+K) */
 .wq-cmd-backdrop {
   position: fixed;
