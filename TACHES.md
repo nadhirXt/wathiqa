@@ -87,15 +87,21 @@
 
 ## Jalon 3 — Wathiqa Diagrams (`v1.0` · Mois 9 à 14)
 
-- [ ] **T3.1 — Schéma `.wfig.json` & Transpileur TikZ pur + Dependency Resolver**
+- [x] **T3.1 — Schéma `.wfig.json` & Transpileur TikZ pur + Dependency Resolver**
   - *Critère :* Génération déterministe de `figures/*.tex` avec calcul automatique minimal des `\usetikzlibrary{...}` et en-tête `wathiqa-hash`, validée par Golden Files et compilation TeX Live.
-- [ ] **T3.2 — Canvas vectoriel SVG TikZ (grille magnétique, nœuds, ancres, flèches, maths KaTeX)**
+- [x] **T3.2 — Canvas vectoriel SVG TikZ (grille magnétique, nœuds, ancres, flèches, maths KaTeX)**
   - *Critère :* Création et déplacement fluides à la souris, liaison magnétique sur ancres (`north`, `east`, etc.) et synchronisation avec les couleurs/polices de `theme.json`.
-- [ ] **T3.3 — Compilation isolée `standalone` (< 1 s) & Calibrage Anti-Overfull**
+- [x] **T3.3 — Compilation isolée `standalone` (< 1 s) & Calibrage Anti-Overfull**
   - *Critère :* Détection automatique des `Overfull \hbox` / dépassements de `\textwidth` dans le `.log` et alerte visuelle directe sur le canvas avec ajustement proposé.
-- [ ] **T3.4 — Bibliothèque de 5 Templates prêts à publier**
+- [x] **T3.4 — Bibliothèque de 5 Templates prêts à publier**
   - *Critère :* Thèse/Mémoire, Article scientifique (2 colonnes), Rapport institutionnel/bancaire, Feuille de TD/Examen (`tcolorbox`), Présentation Beamer — chacun compilant sans avertissement.
-- [ ] **T3.5 — Stabilisation multi-plateforme (Linux, Windows, macOS) pour `v1.0`**
+- [x] **T3.5 — Décoration TikZ des 7 niveaux de titres & Numérotation personnalisée**
+  - *Critère :* Support complet de `\part`, `\chapter`, `\section`, `\subsection`, `\subsubsection`, `\paragraph`, `\subparagraph` dans l'Atelier TikZ (`{NUM}` + `{TITRE}`) + décoration TikZ des numérotations (listes `enumerate`, numéros de pages, badges d'exercices/questions), compilé proprement via `wathiqa-theme.tex` sans casser la numérotation ni la TDM.
+- [ ] **T3.6 — Table des matières décorée en TikZ (En-tête + Lignes par niveau)**
+  - *Critère :* En-tête TikZ personnalisable pour « Table des matières » + lignes stylées par niveau via `titletoc`/TikZ (pastilles de numéros, couleurs, points de conduite, badges de numéros de page), compilé sans erreur sur `pdflatex` et `lualatex`.
+- [ ] **T3.7 — Cadres de page, En-têtes/Pieds & Boîtes Théorèmes/Exercices TikZ**
+  - *Critère :* Bordures/cadres et filigranes de page (`eso-pic` + TikZ), en-têtes/pieds de page décoratifs TikZ (`fancyhdr` + badges de page) et boîtes `tcolorbox` + overlay TikZ pour Théorèmes/Définitions/Exercices, configurables visuellement et compilant sans avertissement.
+- [ ] **T3.8 — Stabilisation multi-plateforme (Linux, Windows, macOS) pour `v1.0`**
   - *Critère :* Installateurs `.deb`/`.AppImage`, `.msi` et `.dmg` fonctionnels hors ligne avec TeX Live local.
 
 **🎯 Critère de sortie Jalon 3 (`v1.0`) :** Scénarios S01 à S10 tous validés par le créateur sur de vrais documents.

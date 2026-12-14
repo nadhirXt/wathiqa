@@ -5,6 +5,7 @@ import {
   createThemePreset,
   ensureThemeInputInDocument,
   injectInlineThemeInPreamble,
+  isActiveHeadingDecoration,
   LATEX_ORIGINAL_MAIN_FONT,
   LATEX_ORIGINAL_MATH_FONT,
   LATEX_ORIGINAL_MONO_FONT,
@@ -13,6 +14,7 @@ import {
   PAIRED_MATH_FONTS,
   parseThemeConfig,
   sanitizeIdentifierName,
+  type HeadingLevelId,
   type ThemeDocumentKind,
   type ThemeInjectionMode,
   type ThemePaletteConfig,
@@ -826,6 +828,151 @@ export function buildVisualThemeCssVars(
   const itemB = config.tikzNumbering?.itemizeBadge;
   const descB = config.tikzNumbering?.descriptionBadge;
 
+  const hexToRgbaCss = (hex: string, alpha: number): string => {
+    const clean = normalizeHexColor(hex, "1E3A8A");
+    const r = Number.parseInt(clean.slice(0, 2), 16);
+    const g = Number.parseInt(clean.slice(2, 4), 16);
+    const b = Number.parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  };
+
+  const headingDecoVars: Record<string, string> = {};
+  const decoLevels: readonly HeadingLevelId[] = [
+    "part",
+    "chapter",
+    "section",
+    "subsection",
+    "subsubsection",
+  ];
+  for (const lvl of decoLevels) {
+    const spec = config.headingDecorations?.[lvl];
+    if (!isActiveHeadingDecoration(spec)) continue;
+    const acc = `#${normalizeHexColor(spec.accentColor ?? primary, primary)}`;
+    const sec = `#${normalizeHexColor(spec.secondaryColor ?? accent, accent)}`;
+    const isDark =
+      spec.boxStyle === "solid-banner" || spec.boxStyle === "gradient";
+    const fg = `#${normalizeHexColor(
+      spec.textColor ?? (isDark ? "#FFFFFF" : primary),
+      isDark ? "FFFFFF" : primary,
+    )}`;
+    const numFg = `#${normalizeHexColor(spec.numTextColor ?? "#FFFFFF", "FFFFFF")}`;
+    const rPx = Math.round(clampNumber(spec.cornerRadiusMm ?? 2, 0, 8, 2, 1) * 3);
+
+    const bg =
+      spec.boxStyle === "soft-band"
+        ? hexToRgbaCss(acc, 0.1)
+        : spec.boxStyle === "solid-banner"
+          ? acc
+          : spec.boxStyle === "gradient"
+            ? `linear-gradient(90deg, ${acc}, ${sec})`
+            : spec.boxStyle === "framed"
+              ? hexToRgbaCss(acc, 0.05)
+              : spec.boxStyle === "tab"
+                ? hexToRgbaCss(acc, 0.08)
+                : "transparent";
+
+    const borderCss =
+      spec.boxStyle === "framed"
+        ? `1.5px solid ${acc}`
+        : spec.boxStyle === "tab"
+          ? `1px solid ${hexToRgbaCss(acc, 0.34)}`
+          : "none";
+
+    const borderStart =
+      spec.boxStyle === "tab"
+        ? `4px solid ${acc}`
+        : spec.lineStyle === "left-bar"
+          ? `3.5px solid ${sec}`
+          : "none";
+
+    const borderBottom =
+      spec.lineStyle === "underline"
+        ? `2px solid ${sec}`
+        : spec.lineStyle === "double-rule"
+          ? `3px double ${sec}`
+          : spec.lineStyle === "accent-line"
+            ? `1px solid ${hexToRgbaCss(sec, 0.35)}`
+            : "none";
+
+    const pad =
+      spec.boxStyle !== "none"
+        ? "9px 13px"
+        : spec.lineStyle === "left-bar"
+          ? "4px 6px 4px 12px"
+          : "4px 0 6px";
+
+    const shadow =
+      spec.dropShadow && spec.boxStyle !== "none"
+        ? "0 3px 10px rgba(15, 23, 42, 0.15)"
+        : "none";
+
+    const isCircle = spec.numShape === "circle";
+    const isHex = spec.numShape === "hexagon";
+    const isRibbon = spec.numShape === "ribbon";
+    const isPill = spec.numShape === "pill";
+    const isSquare = spec.numShape === "square";
+    const isGiant = spec.numShape === "giant";
+
+    const numBg = isGiant
+      ? "transparent"
+      : isDark
+        ? "rgba(255, 255, 255, 0.22)"
+        : acc;
+    const numColor = isGiant ? (isDark ? numFg : acc) : numFg;
+    const numBorder =
+      !isGiant && isDark ? "1px solid rgba(255, 255, 255, 0.45)" : "none";
+    const numRadius =
+      isCircle || isPill
+        ? "999px"
+        : isSquare || isHex || isRibbon || isGiant
+          ? "0px"
+          : `${Math.max(2, Math.min(8, rPx))}px`;
+    const numClip = isHex
+      ? "polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0% 50%)"
+      : isRibbon
+        ? "polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%)"
+        : "none";
+    const numPad = isGiant
+      ? "0 10px 0 0"
+      : isCircle || isHex
+        ? "0 4px"
+        : isRibbon
+          ? "2px 13px 2px 8px"
+          : "2px 8px";
+    const numShadow =
+      spec.dropShadow && spec.boxStyle === "none" && !isGiant
+        ? "0 2px 5px rgba(15, 23, 42, 0.2)"
+        : "none";
+
+    const compactBadge = isCircle || isHex || isGiant;
+    const safePrefix = (spec.prefixLabel ?? "")
+      .replace(/["\\\r\n]/g, "")
+      .trim();
+    const cssPrefix =
+      safePrefix && !compactBadge ? `"${safePrefix} "` : `""`;
+
+    const k = `--wq-hdeco-${lvl}`;
+    headingDecoVars[`${k}-bg`] = bg;
+    headingDecoVars[`${k}-fg`] = fg;
+    headingDecoVars[`${k}-border`] = borderCss;
+    headingDecoVars[`${k}-border-start`] = borderStart;
+    headingDecoVars[`${k}-border-bottom`] = borderBottom;
+    headingDecoVars[`${k}-pad`] = pad;
+    headingDecoVars[`${k}-radius`] = `${rPx}px`;
+    headingDecoVars[`${k}-shadow`] = shadow;
+    headingDecoVars[`${k}-align`] = spec.align ?? "left";
+    headingDecoVars[`${k}-accent`] = acc;
+    headingDecoVars[`${k}-sec`] = sec;
+    headingDecoVars[`${k}-num-bg`] = numBg;
+    headingDecoVars[`${k}-num-fg`] = numColor;
+    headingDecoVars[`${k}-num-border`] = numBorder;
+    headingDecoVars[`${k}-num-radius`] = numRadius;
+    headingDecoVars[`${k}-num-clip`] = numClip;
+    headingDecoVars[`${k}-num-pad`] = numPad;
+    headingDecoVars[`${k}-num-shadow`] = numShadow;
+    headingDecoVars[`${k}-prefix`] = cssPrefix;
+  }
+
   return {
     "--wq-doc-primary": primary,
     "--wq-doc-accent": accent,
@@ -860,7 +1007,36 @@ export function buildVisualThemeCssVars(
     "--wq-desc-fg": `#${normalizeHexColor(descB?.textColor ?? "#FFFFFF", "FFFFFF")}`,
     "--wq-desc-border": `#${normalizeHexColor(descB?.strokeColor ?? descB?.fillColor ?? primary, primary)}`,
     "--wq-desc-radius": badgeRadius(descB?.shape),
+    ...headingDecoVars,
   };
+}
+
+/**
+ * Attributs `data-hdeco-*` posés sur `.wq-editor-pane` pour activer le rendu
+ * temps réel des décorations de titres directement sur la feuille Word.
+ */
+export function buildHeadingDecorationDataAttrs(
+  config: WathiqaThemeConfig | null,
+): Record<string, string> {
+  if (!config?.headingDecorations) return {};
+  const attrs: Record<string, string> = {};
+  const levels: readonly HeadingLevelId[] = [
+    "part",
+    "chapter",
+    "section",
+    "subsection",
+    "subsubsection",
+  ];
+  for (const lvl of levels) {
+    const spec = config.headingDecorations[lvl];
+    if (!isActiveHeadingDecoration(spec)) continue;
+    attrs[`data-hdeco-${lvl}`] = "1";
+    attrs[`data-hdeco-${lvl}-num`] = spec.numShape;
+    if (spec.lineStyle !== "none") {
+      attrs[`data-hdeco-${lvl}-line`] = spec.lineStyle;
+    }
+  }
+  return attrs;
 }
 
 export function buildFontOptionsList(

@@ -1,11 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import fs, { readFileSync } from "node:fs";
+import os from "node:os";
+import path, { resolve } from "node:path";
 import {
   ensureLatexPackages,
   parseFiguresInSource,
   transpileFigureLatex,
+  transpileWordInteractiveFigure,
   updateIncludegraphicsWidthAtLine,
 } from "./transpileImage.ts";
 
@@ -107,5 +110,108 @@ describe("Transpileur pur Images & Golden Files (T1.8 — S01 & S02)", () => {
       ),
       "options supplémentaires et commentaires conservés",
     );
+  });
+
+  it("génère les 4 modes d'image style Word (Fixe [H], Habillage wrapfigure, Grille 3 col., Libre X/Y TikZ) et compile en pdflatex", () => {
+    const fixed = transpileWordInteractiveFigure({
+      layoutMode: "fixed",
+      imagePath: "example-image-a",
+      widthFraction: 0.6,
+      alignment: "right",
+      caption: "Image fixe alignée à droite.",
+      label: "fig:fixe",
+    });
+    assert.match(fixed.latex, /\\begin\{figure\}\[H\]/);
+    assert.match(fixed.latex, /\\raggedleft/);
+
+    const wrapped = transpileWordInteractiveFigure({
+      layoutMode: "wrap",
+      wrapSide: "l",
+      imagePath: "example-image-b",
+      widthFraction: 0.35,
+      alignment: "center",
+      caption: "Image habillée à gauche.",
+      label: "fig:wrap",
+    });
+    assert.match(wrapped.latex, /\\begin\{wrapfigure\}\{l\}\{0\.35\\textwidth\}/);
+
+    const grid3 = transpileWordInteractiveFigure({
+      layoutMode: "grid",
+      imagePath: "example-image-a",
+      widthFraction: 1,
+      alignment: "center",
+      caption: "Grille de 3 figures.",
+      label: "fig:grid3",
+      gridItems: [
+        { imagePath: "example-image-a", caption: "A" },
+        { imagePath: "example-image-b", caption: "B" },
+        { imagePath: "example-image-c", caption: "C" },
+      ],
+    });
+    assert.equal((grid3.latex.match(/\\begin\{subfigure\}\[b\]\{0\.31\\textwidth\}/g) ?? []).length, 3);
+
+    const free = transpileWordInteractiveFigure({
+      layoutMode: "free",
+      imagePath: "example-image-a",
+      widthFraction: 0.3,
+      alignment: "center",
+      caption: "Position libre exacte.",
+      label: "fig:free",
+      freeXCm: 11.5,
+      freeYCm: 4.2,
+      freeLayer: "front",
+    });
+    assert.match(free.latex, /\\AddToShipoutPictureFG\*/);
+    assert.match(free.latex, /\\LenToUnit\{11\.5cm\},\\LenToUnit\{-4\.2cm\}/);
+
+    const freeBehind = transpileWordInteractiveFigure({
+      layoutMode: "free",
+      imagePath: "example-image-b",
+      widthFraction: 0.25,
+      alignment: "center",
+      caption: "",
+      label: "",
+      freeXCm: 2.0,
+      freeYCm: 12.5,
+      freeLayer: "behind",
+    });
+    assert.match(freeBehind.latex, /\\AddToShipoutPictureBG\*/);
+
+    const allPkgs = Array.from(
+      new Set([
+        ...fixed.requiredPackages,
+        ...wrapped.requiredPackages,
+        ...grid3.requiredPackages,
+        ...free.requiredPackages,
+        ...freeBehind.requiredPackages,
+      ]),
+    );
+    const baseDoc = [
+      "\\documentclass[12pt,a4paper]{article}",
+      "\\usepackage[utf8]{inputenc}",
+      "\\usepackage[T1]{fontenc}",
+      "\\begin{document}",
+      "\\section{Test des 4 modes Word}",
+      fixed.latex,
+      wrapped.latex,
+      "Texte long qui contourne l'image en mode habillage exactement comme dans Microsoft Word sans jamais provoquer de dérive flottante aléatoire.",
+      grid3.latex,
+      free.latex,
+      freeBehind.latex,
+      "\\end{document}",
+    ].join("\n\n");
+    const readyDoc = ensureLatexPackages(baseDoc, allPkgs);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wathiqa-img4-"));
+    try {
+      fs.writeFileSync(path.join(tmpDir, "main.tex"), readyDoc, "utf8");
+      execFileSync("pdflatex", ["-interaction=nonstopmode", "-halt-on-error", "main.tex"], {
+        cwd: tmpDir,
+        stdio: "pipe",
+      });
+      assert.ok(fs.statSync(path.join(tmpDir, "main.pdf")).size > 15_000);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

@@ -8,10 +8,14 @@ import {
 import {
   QUICK_PALETTES,
   buildFontOptionsList,
+  buildHeadingDecorationDataAttrs,
+  buildMathFontOptions,
   buildVisualThemeCssVars,
   canApplyThemeInWorkspace,
   canSaveThemeToDisk,
   detectDocumentKindFromSource,
+  exportThemeAsSty,
+  partitionFontCatalog,
   prepareDocumentForTheme,
   resolveThemeStudioInitialState,
   suggestInitialPresetForSource,
@@ -39,15 +43,16 @@ describe("Client et machine à états Studio de Thèmes (T2.4 — S07 & S10)", (
       "article",
     );
     assert.equal(suggestInitialPresetForSource("\\documentclass{beamer}"), "beamer");
-    assert.equal(suggestInitialPresetForSource("\\documentclass{report}"), "corporate");
-    assert.equal(suggestInitialPresetForSource("\\documentclass{article}"), "academic");
+    assert.equal(suggestInitialPresetForSource("\\documentclass{report}"), "thesis");
+    assert.equal(suggestInitialPresetForSource("\\documentclass{book}"), "book-academic");
+    assert.equal(suggestInitialPresetForSource("\\documentclass{article}"), "latex-classic");
   });
 
   it("gère l'état initial : nouveau projet, thème intact et détection de conflit S10", () => {
     // 1. Nouveau projet sans fichier thème
     const fresh = resolveThemeStudioInitialState(null, "\\documentclass{report}\n");
     assert.equal(fresh.guardMode, "normal");
-    assert.equal(fresh.config.profile, "corporate");
+    assert.equal(fresh.config.profile, "thesis");
     assert.equal(fresh.config.documentKind, "report");
     assert.equal(fresh.protection.status, "missing");
 
@@ -99,13 +104,41 @@ describe("Client et machine à états Studio de Thèmes (T2.4 — S07 & S10)", (
     assert.equal(canSaveThemeToDisk(afterRevert, false, false), false);
   });
 
-  it("déduplique les polices système et expose 4 palettes rapides complètes", () => {
+  it("déduplique les polices système et expose 5 palettes rapides complètes", () => {
     const fonts = buildFontOptionsList(
       ["Amiri", "FreeSerif", "FreeSans", "FreeSerif"],
       "CustomFont",
     );
     assert.deepEqual(fonts, ["CustomFont", "Amiri", "FreeSerif", "FreeSans"]);
-    assert.equal(QUICK_PALETTES.length, 4);
+    assert.equal(QUICK_PALETTES.length, 5);
+  });
+
+  it("épingle Latin Modern Roman en n°1, filtre les polices académiques installées et prépare le .sty", () => {
+    const partitioned = partitionFontCatalog(
+      ["TeX Gyre Termes", "Roboto", "FreeSerif", "Amiri"],
+      ["Amiri", "Noto Naskh Arabic"],
+      "all",
+    );
+    assert.equal(partitioned.pinned[0]?.family, "Latin Modern Roman");
+    assert.equal(partitioned.pinned[0]?.isLatexOriginal, true);
+    assert.ok(partitioned.academic.some((f) => f.family === "TeX Gyre Termes"));
+    assert.equal(
+      partitioned.academic.some((f) => f.family === "EB Garamond"),
+      false,
+    );
+    assert.ok(partitioned.system.some((f) => f.family === "Roboto"));
+
+    const mathOpts = buildMathFontOptions(
+      ["Latin Modern Math", "TeX Gyre Termes Math"],
+      "TeX Gyre Termes",
+    );
+    assert.equal(mathOpts[0]?.value, "latex-default");
+    assert.equal(mathOpts[1]?.value, "auto-match");
+    assert.ok(mathOpts[1]?.label.includes("TeX Gyre Termes Math"));
+
+    const sty = exportThemeAsSty(createThemePreset("latex-classic"), "mon-theme");
+    assert.ok(sty.includes("\\ProvidesPackage{mon-theme}"));
+    assert.ok(sty.includes("\\endinput"));
   });
 
   it("débloque l'application dans l'espace de travail sur brouillon et corpus tout en respectant S10", () => {
@@ -186,5 +219,94 @@ describe("Client et machine à états Studio de Thèmes (T2.4 — S07 & S10)", (
     assert.equal(bwVars["--wq-doc-accent"], "#444444");
     assert.equal(bwVars["--wq-doc-line-height"], "2.25");
     assert.equal(bwVars["--wq-doc-h1-border"], "none");
+
+    // Surcharges libres + aperçu police au survol + inline_preamble
+    const customVars = buildVisualThemeCssVars(
+      {
+        ...createThemePreset("latex-classic"),
+        colorOverrides: {
+          pageBackground: "#FFFDF7",
+          sectionHeading: "#7C2D12",
+          subsectionHeading: "#0F52BA",
+        },
+        typography: {
+          paragraphMode: "parskip",
+          parSkipPt: 8,
+        },
+      },
+      "TeX Gyre Pagella",
+    );
+    assert.equal(customVars["--wq-doc-page-bg"], "#FFFDF7");
+    assert.equal(customVars["--wq-doc-h1-color"], "#7C2D12");
+    assert.equal(customVars["--wq-doc-h2-color"], "#0F52BA");
+    assert.ok(customVars["--wq-doc-font-main"]?.includes("TeX Gyre Pagella"));
+
+    const inlineSrc = prepareDocumentForTheme(
+      "\\documentclass{article}\n\\usepackage[margin=2cm]{geometry}\n\\begin{document}\nHi\n\\end{document}\n",
+      {
+        injectInput: true,
+        documentKind: "article",
+        injectionMode: "inline_preamble",
+        texBody: "\\usepackage{xcolor}",
+        customMarginsEnabled: false,
+      },
+    );
+    assert.ok(inlineSrc.includes("% [wathiqa-theme:start]"));
+    assert.ok(inlineSrc.includes("\\usepackage[margin=2cm]{geometry}"));
+    const backToExternal = prepareDocumentForTheme(inlineSrc, {
+      injectInput: true,
+      documentKind: "article",
+      injectionMode: "external_file",
+    });
+    assert.ok(backToExternal.includes("\\input{wathiqa-theme.tex}"));
+    assert.equal(backToExternal.includes("% [wathiqa-theme:start]"), false);
+  });
+
+  it("génère les variables CSS et attributs data-hdeco-* pour le rendu live des décorations de titres", () => {
+    assert.deepEqual(buildHeadingDecorationDataAttrs(null), {});
+
+    const decoratedCfg = {
+      ...createThemePreset("academic"),
+      documentKind: "report" as const,
+      headingDecorations: {
+        chapter: {
+          enabled: true,
+          numShape: "rounded" as const,
+          boxStyle: "gradient" as const,
+          lineStyle: "none" as const,
+          accentColor: "#1E3A8A",
+          secondaryColor: "#0F766E",
+          textColor: "#FFFFFF",
+          prefixLabel: "Chapitre",
+          dropShadow: true,
+          cornerRadiusMm: 3,
+          align: "left" as const,
+        },
+        section: {
+          enabled: true,
+          numShape: "hexagon" as const,
+          boxStyle: "tab" as const,
+          lineStyle: "accent-line" as const,
+          accentColor: "#003A70",
+          secondaryColor: "#D49B15",
+          align: "left" as const,
+        },
+      },
+    };
+
+    const vars = buildVisualThemeCssVars(decoratedCfg);
+    assert.ok(vars["--wq-hdeco-chapter-bg"]?.includes("linear-gradient"));
+    assert.equal(vars["--wq-hdeco-chapter-fg"], "#FFFFFF");
+    assert.equal(vars["--wq-hdeco-chapter-prefix"], '"Chapitre "');
+    assert.ok(vars["--wq-hdeco-section-num-clip"]?.includes("polygon("));
+    assert.equal(vars["--wq-hdeco-section-border-start"], "4px solid #003A70");
+
+    const attrs = buildHeadingDecorationDataAttrs(decoratedCfg);
+    assert.equal(attrs["data-hdeco-chapter"], "1");
+    assert.equal(attrs["data-hdeco-chapter-num"], "rounded");
+    assert.equal(attrs["data-hdeco-section"], "1");
+    assert.equal(attrs["data-hdeco-section-num"], "hexagon");
+    assert.equal(attrs["data-hdeco-section-line"], "accent-line");
+    assert.equal(attrs["data-hdeco-subsection"], undefined);
   });
 });

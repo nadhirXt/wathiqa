@@ -5,6 +5,12 @@ import {
   type CustomTikzHeadingsMap,
 } from "../tikz/tikzDecorations.ts";
 import { parseWfigJson } from "../tikz/transpileTikz.ts";
+import {
+  ALL_HEADING_DECORATION_LEVELS,
+  VALID_HEADING_BOX_STYLES,
+  VALID_HEADING_LINE_STYLES,
+  VALID_HEADING_NUM_SHAPES,
+} from "./headingDecorations.ts";
 import { parseTikzNumberingConfig } from "./numbering.ts";
 import { parseTocConfig } from "./toc.ts";
 import {
@@ -36,11 +42,16 @@ import {
 import type {
   AcademicChapterVisualStyle,
   HeadingAlign,
+  HeadingBoxStyle,
+  HeadingDecorationSpec,
+  HeadingDecorationsMap,
   HeadingFontRole,
   HeadingLatexSize,
   HeadingLevelId,
   HeadingLevelStyle,
+  HeadingLineStyle,
   HeadingNumberingStyle,
+  HeadingNumShape,
   HeadingRuleKind,
   ParagraphHeadingMode,
   ThemeCalloutConfig,
@@ -703,6 +714,66 @@ export function parseThemeConfig(rawJson: string): WathiqaThemeConfig {
     }
   }
 
+  let headingDecorations: HeadingDecorationsMap | undefined =
+    base.headingDecorations;
+  if (isPlainRecord(parsed.headingDecorations)) {
+    const decoOut: HeadingDecorationsMap = {};
+    for (const lvl of ALL_HEADING_DECORATION_LEVELS) {
+      const cand = parsed.headingDecorations[lvl];
+      if (!isPlainRecord(cand)) continue;
+      const numShape: HeadingNumShape =
+        typeof cand.numShape === "string" &&
+        (VALID_HEADING_NUM_SHAPES as readonly string[]).includes(cand.numShape)
+          ? (cand.numShape as HeadingNumShape)
+          : "none";
+      const boxStyle: HeadingBoxStyle =
+        typeof cand.boxStyle === "string" &&
+        (VALID_HEADING_BOX_STYLES as readonly string[]).includes(cand.boxStyle)
+          ? (cand.boxStyle as HeadingBoxStyle)
+          : "none";
+      const lineStyle: HeadingLineStyle =
+        typeof cand.lineStyle === "string" &&
+        (VALID_HEADING_LINE_STYLES as readonly string[]).includes(cand.lineStyle)
+          ? (cand.lineStyle as HeadingLineStyle)
+          : "none";
+      const align: HeadingAlign | undefined =
+        typeof cand.align === "string" &&
+        (VALID_HEADING_ALIGNS as readonly string[]).includes(cand.align)
+          ? (cand.align as HeadingAlign)
+          : undefined;
+      const accentColor = normalizeOptionalHexColor(cand.accentColor);
+      const secondaryColor = normalizeOptionalHexColor(cand.secondaryColor);
+      const textColor = normalizeOptionalHexColor(cand.textColor);
+      const numTextColor = normalizeOptionalHexColor(cand.numTextColor);
+      const prefixLabel =
+        typeof cand.prefixLabel === "string"
+          ? cand.prefixLabel.replace(/[{}\\%#$^_~\r\n]/g, "").slice(0, 32)
+          : undefined;
+      const cornerRadiusMm =
+        typeof cand.cornerRadiusMm === "number"
+          ? clampNumber(cand.cornerRadiusMm, 0, 8, 2, 1)
+          : undefined;
+      const parsedSpec: HeadingDecorationSpec = {
+        enabled: Boolean(cand.enabled),
+        numShape,
+        boxStyle,
+        lineStyle,
+        ...(accentColor ? { accentColor } : {}),
+        ...(secondaryColor ? { secondaryColor } : {}),
+        ...(textColor ? { textColor } : {}),
+        ...(numTextColor ? { numTextColor } : {}),
+        ...(prefixLabel !== undefined ? { prefixLabel } : {}),
+        ...(typeof cand.dropShadow === "boolean" ? { dropShadow: cand.dropShadow } : {}),
+        ...(cornerRadiusMm !== undefined ? { cornerRadiusMm } : {}),
+        ...(align ? { align } : {}),
+      };
+      decoOut[lvl] = parsedSpec;
+    }
+    if (Object.keys(decoOut).length > 0) {
+      headingDecorations = decoOut;
+    }
+  }
+
   let customTikzHeadings: CustomTikzHeadingsMap | undefined =
     base.customTikzHeadings;
   if (isPlainRecord(parsed.customTikzHeadings)) {
@@ -779,6 +850,7 @@ export function parseThemeConfig(rawJson: string): WathiqaThemeConfig {
     ...(typography !== undefined ? { typography } : {}),
     ...(components !== undefined ? { components } : {}),
     ...(customSwatches !== undefined ? { customSwatches } : {}),
+    ...(headingDecorations !== undefined ? { headingDecorations } : {}),
     ...(customTikzHeadings !== undefined ? { customTikzHeadings } : {}),
     ...(tikzNumbering !== undefined ? { tikzNumbering } : {}),
     ...(secnumdepth !== undefined ? { secnumdepth } : {}),

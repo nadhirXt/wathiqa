@@ -1,4 +1,5 @@
 import { transpileCustomTikzHeadingsLatex } from "../tikz/tikzDecorations.ts";
+import { emitHeadingDecorationsLatex } from "./headingDecorations.ts";
 import { emitHeadingNumberingOverride } from "./numbering.ts";
 import { defaultHeadingLevelStyle } from "./presets.ts";
 import {
@@ -324,6 +325,10 @@ export function emitHeadingsSection(
         `\\titleformat{\\subsubsection}{${headFontCmd}\\normalsize\\bfseries\\color{${subsubRef}}}{\\thesubsubsection}{0.5em}{}`,
       );
     }
+  }
+
+  if (flags.hasHeadingDecorations) {
+    emitHeadingDecorationsLatex(ctx, lines);
   }
 
   if (flags.hasCustomTikzHeadings) {

@@ -61,6 +61,63 @@ export type HeadingRuleKind =
   | "left-bar"
   | "framed";
 
+export type HeadingNumShape =
+  | "none"
+  | "circle"
+  | "square"
+  | "rounded"
+  | "pill"
+  | "hexagon"
+  | "ribbon"
+  | "giant";
+
+export type HeadingBoxStyle =
+  | "none"
+  | "soft-band"
+  | "solid-banner"
+  | "gradient"
+  | "framed"
+  | "tab";
+
+export type HeadingLineStyle =
+  | "none"
+  | "underline"
+  | "double-rule"
+  | "left-bar"
+  | "accent-line";
+
+export interface HeadingDecorationSpec {
+  enabled: boolean;
+  /** Forme du badge de numéro ({NUM}) */
+  numShape: HeadingNumShape;
+  /** Conteneur visuel autour du titre */
+  boxStyle: HeadingBoxStyle;
+  /** Ligne ou connecteur décoratif */
+  lineStyle: HeadingLineStyle;
+  /** Couleur principale (badge, bandeau ou barre) */
+  accentColor?: string;
+  /** Couleur secondaire (dégradé ou filet) */
+  secondaryColor?: string;
+  /** Couleur du texte du titre */
+  textColor?: string;
+  /** Couleur du texte dans le badge numéro */
+  numTextColor?: string;
+  /** Préfixe optionnel avant le numéro (ex. "Chapitre", "Partie") */
+  prefixLabel?: string;
+  /** Ombre portée légère */
+  dropShadow?: boolean;
+  /** Rayon d'arrondi en mm (0..8) */
+  cornerRadiusMm?: number;
+  /** Alignement du titre */
+  align?: HeadingAlign;
+  /** Police libre du titre : vide / "latex-original" (Computer Modern par défaut), "serif", "sans", "mono" ou nom de police système. */
+  fontFamily?: string;
+}
+
+export type HeadingDecorationsMap = Partial<
+  Record<HeadingLevelId, HeadingDecorationSpec>
+>;
+
 export interface HeadingLevelStyle {
   fontRole: HeadingFontRole;
   customFont?: string;
@@ -259,6 +316,8 @@ export interface WathiqaThemeConfig {
   components?: ThemeDocumentComponentsConfig;
   /** Registre automatique de nuances nommées (`wathiqaSwatch1..N` -> `#RRGGBB`) centralisées dans `wathiqa-theme.tex`. */
   customSwatches?: Record<string, string>;
+  /** Décorations visuelles modulaires par niveau de titre (badge + conteneur + ligne). */
+  headingDecorations?: HeadingDecorationsMap;
   /** Styles de titres TikZ dessinés dans l'Atelier TikZ et assignés aux 7 niveaux (\part à \subparagraph). */
   customTikzHeadings?: CustomTikzHeadingsMap;
   /** Décorations TikZ des numérotations (listes enumerate, numéros de page, exercices). */
@@ -340,6 +399,7 @@ export interface ThemeTranspileContext {
     headHeightPt: number;
   };
   flags: {
+    hasHeadingDecorations: boolean;
     hasCustomTikzHeadings: boolean;
     headingsMode: "latex-default" | "preset" | "granular";
     willEmitTitlesec: boolean;

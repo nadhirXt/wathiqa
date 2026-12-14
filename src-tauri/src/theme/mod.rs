@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
 const WATHIQA_SOURCE_PREFIX: &str = "% Généré par Wathiqa — source : ";
@@ -18,12 +19,16 @@ const WATHIQA_HASH_PREFIX: &str = "% wathiqa-hash: sha256:";
 pub enum ThemeError {
     #[error("Enregistrez d'abord le fichier .tex dans un dossier projet avant d'appliquer un thème ({0}).")]
     InvalidProjectPath(String),
+    #[error("Identifiant de thème personnel invalide ({0}).")]
+    InvalidThemeId(String),
     #[error("Écriture refusée : {0} appartient au dossier protégé corpus/ (lecture seule).")]
     ReadOnlyCorpus(String),
     #[error("Le fichier {0} a été modifié manuellement (empreinte wathiqa-hash différente). Choisissez « Garder ma version » ou « Revenir à la version visuelle ».")]
     ManuallyModified(String),
     #[error("{0}")]
     Fs(#[from] FsError),
+    #[error("Sérialisation JSON thème impossible : {0}")]
+    Json(String),
     #[error("Erreur disque sur {path} : {source}")]
     Io {
         path: String,
@@ -46,7 +51,18 @@ impl Serialize for ThemeError {
 pub struct SystemFontsCatalog {
     pub all_fonts: Vec<String>,
     pub arabic_fonts: Vec<String>,
+    #[serde(default)]
+    pub math_fonts: Vec<String>,
     pub source: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedUserThemeItem {
+    pub id: String,
+    pub name: String,
+    pub updated_at: u64,
+    pub theme_json: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -94,12 +110,32 @@ fn fallback_all_fonts() -> Vec<String> {
         "DejaVu Sans Mono".to_string(),
         "FreeSans".to_string(),
         "FreeSerif".to_string(),
+        "Latin Modern Math".to_string(),
+        "Latin Modern Mono".to_string(),
         "Latin Modern Roman".to_string(),
+        "Latin Modern Sans".to_string(),
     ]
 }
 
 fn fallback_arabic_fonts() -> Vec<String> {
     vec!["Amiri".to_string(), "FreeSerif".to_string()]
+}
+
+fn fallback_math_fonts() -> Vec<String> {
+    vec!["Latin Modern Math".to_string()]
+}
+
+pub fn extract_math_fonts_from_families(all_fonts: &[String]) -> Vec<String> {
+    let math: Vec<String> = all_fonts
+        .iter()
+        .filter(|family| family.to_ascii_lowercase().contains("math"))
+        .cloned()
+        .collect();
+    if math.is_empty() {
+        fallback_math_fonts()
+    } else {
+        math
+    }
 }
 
 fn query_fc_list(pattern: &str) -> Option<Vec<String>> {
@@ -131,9 +167,14 @@ pub fn list_system_fonts() -> SystemFontsCatalog {
         "fallback".to_string()
     };
 
+    let all_fonts = all_opt.unwrap_or_else(fallback_all_fonts);
+    let arabic_fonts = arabic_opt.unwrap_or_else(fallback_arabic_fonts);
+    let math_fonts = extract_math_fonts_from_families(&all_fonts);
+
     SystemFontsCatalog {
-        all_fonts: all_opt.unwrap_or_else(fallback_all_fonts),
-        arabic_fonts: arabic_opt.unwrap_or_else(fallback_arabic_fonts),
+        all_fonts,
+        arabic_fonts,
+        math_fonts,
         source,
     }
 }
@@ -252,6 +293,147 @@ pub fn save_project_theme(
     })
 }
 
+fn sanitize_user_theme_id(raw_id: &str) -> Result<String, ThemeError> {
+    let cleaned: String = raw_id
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(64)
+        .collect();
+    if cleaned.is_empty() {
+        return Err(ThemeError::InvalidThemeId(raw_id.to_string()));
+    }
+    Ok(cleaned)
+}
+
+fn resolve_user_themes_dir() -> PathBuf {
+    if let Ok(override_dir) = std::env::var("WATHIQA_THEMES_DIR") {
+        let trimmed = override_dir.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    #[cfg(target_os = "windows")]
+    if let Ok(app_data) = std::env::var("APPDATA") {
+        let trimmed = app_data.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed).join("wathiqa").join("themes");
+        }
+    }
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+        let trimmed = xdg.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed).join("wathiqa").join("themes");
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let trimmed = home.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed)
+                .join(".config")
+                .join("wathiqa")
+                .join("themes");
+        }
+    }
+    std::env::temp_dir().join("wathiqa-themes")
+}
+
+pub fn list_user_themes_in_dir(dir: &Path) -> Result<Vec<SavedUserThemeItem>, ThemeError> {
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let entries = fs::read_dir(dir).map_err(|source| ThemeError::Io {
+        path: dir.display().to_string(),
+        source,
+    })?;
+
+    let mut items = Vec::new();
+    for entry_res in entries {
+        let Ok(entry) = entry_res else {
+            continue;
+        };
+        let path = entry.path();
+        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        if let Ok(parsed) = serde_json::from_str::<SavedUserThemeItem>(&raw) {
+            items.push(parsed);
+        }
+    }
+    items.sort_by(|a, b| {
+        b.updated_at
+            .cmp(&a.updated_at)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    Ok(items)
+}
+
+pub fn save_user_theme_in_dir(
+    dir: &Path,
+    id: &str,
+    name: &str,
+    theme_json: &str,
+) -> Result<SavedUserThemeItem, ThemeError> {
+    let safe_id = sanitize_user_theme_id(id)?;
+    let trimmed_name = name.trim();
+    let safe_name = if trimmed_name.is_empty() {
+        safe_id.clone()
+    } else {
+        trimmed_name.chars().take(120).collect()
+    };
+    let updated_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+
+    let item = SavedUserThemeItem {
+        id: safe_id.clone(),
+        name: safe_name,
+        updated_at,
+        theme_json: theme_json.to_string(),
+    };
+    let serialized = serde_json::to_string_pretty(&item)
+        .map_err(|e| ThemeError::Json(e.to_string()))?;
+    let target = dir.join(format!("{safe_id}.json"));
+    write_tex_file_atomic(&target, &format!("{serialized}\n"), LineEnding::Lf, false)?;
+    Ok(item)
+}
+
+pub fn delete_user_theme_in_dir(dir: &Path, id: &str) -> Result<bool, ThemeError> {
+    let safe_id = sanitize_user_theme_id(id)?;
+    let target = dir.join(format!("{safe_id}.json"));
+    if !target.is_file() {
+        return Ok(false);
+    }
+    fs::remove_file(&target).map_err(|source| ThemeError::Io {
+        path: target.display().to_string(),
+        source,
+    })?;
+    Ok(true)
+}
+
+pub fn list_user_themes() -> Result<Vec<SavedUserThemeItem>, ThemeError> {
+    let dir = resolve_user_themes_dir();
+    list_user_themes_in_dir(&dir)
+}
+
+pub fn save_user_theme(
+    id: &str,
+    name: &str,
+    theme_json: &str,
+) -> Result<SavedUserThemeItem, ThemeError> {
+    let dir = resolve_user_themes_dir();
+    save_user_theme_in_dir(&dir, id, name, theme_json)
+}
+
+pub fn delete_user_theme(id: &str) -> Result<bool, ThemeError> {
+    let dir = resolve_user_themes_dir();
+    delete_user_theme_in_dir(&dir, id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,8 +484,45 @@ DejaVu Sans
         let catalog = list_system_fonts();
         assert!(!catalog.all_fonts.is_empty());
         assert!(!catalog.arabic_fonts.is_empty());
+        assert!(!catalog.math_fonts.is_empty());
         assert!(catalog.all_fonts.iter().any(|f| f == "FreeSerif"));
         assert!(catalog.arabic_fonts.iter().any(|f| f == "Amiri"));
+        assert!(catalog
+            .math_fonts
+            .iter()
+            .any(|f| f.to_ascii_lowercase().contains("math")));
+    }
+
+    #[test]
+    fn user_themes_crud_roundtrip_and_rejects_invalid_ids() {
+        let dir = make_temp_dir("user-themes");
+        assert!(list_user_themes_in_dir(&dir).unwrap().is_empty());
+
+        assert!(matches!(
+            save_user_theme_in_dir(&dir, "../..", "Invalid", "{}"),
+            Err(ThemeError::InvalidThemeId(_))
+        ));
+
+        let saved = save_user_theme_in_dir(
+            &dir,
+            "my-academic-1",
+            "Mon Thème Thèse",
+            "{\"schemaVersion\":1}",
+        )
+        .unwrap();
+        assert_eq!(saved.id, "my-academic-1");
+        assert_eq!(saved.name, "Mon Thème Thèse");
+
+        let list = list_user_themes_in_dir(&dir).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, "my-academic-1");
+        assert_eq!(list[0].theme_json, "{\"schemaVersion\":1}");
+
+        assert_eq!(delete_user_theme_in_dir(&dir, "my-academic-1").unwrap(), true);
+        assert_eq!(delete_user_theme_in_dir(&dir, "my-academic-1").unwrap(), false);
+        assert!(list_user_themes_in_dir(&dir).unwrap().is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

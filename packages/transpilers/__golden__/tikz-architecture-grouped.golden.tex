@@ -1,0 +1,22 @@
+% Généré par Wathiqa — source : .wathiqa/figures/architecture-grouped.wfig.json
+% wathiqa-hash: sha256:15418fe1519c053e9d02573a54e37d917a3df13c60b5ea05d10340213d27b087
+% wathiqa-tikz-libraries: arrows.meta,backgrounds,fit,shadows
+\begingroup
+\definecolor{wfigC1}{HTML}{EFF6FF}
+\definecolor{wfigC2}{HTML}{1E3A5F}
+\definecolor{wfigC3}{HTML}{F8FAFC}
+\definecolor{wfigC4}{HTML}{ECFDF5}
+\definecolor{wfigC5}{HTML}{0F766E}
+\definecolor{wfigC6}{HTML}{F1F5F9}
+\definecolor{wfigC7}{HTML}{64748B}
+\begin{tikzpicture}[font=\small]
+  \node[rectangle, rounded corners=3pt, draw=wfigC2, fill=wfigC1, drop shadow, minimum width=2.6cm, minimum height=1cm, align=center] (ui) at (0, 0) {Éditeur \\ Visuel};
+  \node[rectangle, rounded corners=3pt, draw=wfigC2, fill=wfigC3, minimum width=2.6cm, minimum height=1cm] (ast) at (4, 0) {Codec AST};
+  \node[rectangle, draw=wfigC5, fill=wfigC4, minimum width=2.6cm, minimum height=1cm] (tex) at (8, 0) {LuaLaTeX};
+  \draw[{Stealth[length=2.5mm]}-{Stealth[length=2.5mm]}] (ui) -- node[above, font=\footnotesize] {Sync} (ast);
+  \draw[-{Stealth[length=2.5mm]}] (ast) -| node[above, font=\footnotesize] {.tex} (tex);
+  \begin{scope}[on background layer]
+    \node[fit=(ui) (ast), inner sep=5mm, rounded corners=4pt, draw=wfigC7, fill=wfigC6, dashed, label={[font=\footnotesize\bfseries]above:Frontend Wathiqa}] (grpFront) {};
+  \end{scope}
+\end{tikzpicture}
+\endgroup

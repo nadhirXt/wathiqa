@@ -2,15 +2,18 @@ import type React from "react";
 import {
   createThemePreset,
   getTocPresetDefaults,
+  type HeadingLevelId,
   type ThemeHeadingStyle,
   type TocBadgeShape,
   type TocHeaderStyle,
   type TocLeaderStyle,
   type TocPresetId,
+  type WathiqaFigureSpec,
   type WathiqaThemeConfig,
 } from "../../packages/transpilers/index.ts";
 import { UI_TRANSLATIONS, type UiLang } from "../i18n/index.ts";
 import type { ThemeStyleCardId } from "../stores/useUiStore.ts";
+import { HeadingDecorationBuilder } from "./HeadingDecorationBuilder.tsx";
 
 export type QuickGlobalPresetId =
   | "academic"
@@ -25,6 +28,11 @@ export interface DocumentStyleCardsProps {
   focusedCard: ThemeStyleCardId | null;
   onUpdateConfig: (updater: (prev: WathiqaThemeConfig) => WathiqaThemeConfig) => void;
   onOpenCoverPageStudio: () => void;
+  onEnableChapters?: () => void;
+  onOpenTikzForLevel?: (
+    level: HeadingLevelId,
+    seedFigure: WathiqaFigureSpec,
+  ) => void;
   onSwitchToProTab?: (tab: "themes" | "fonts" | "colors" | "structure" | "components") => void;
 }
 
@@ -75,6 +83,8 @@ export const DocumentStyleCards: React.FC<DocumentStyleCardsProps> = ({
   focusedCard,
   onUpdateConfig,
   onOpenCoverPageStudio,
+  onEnableChapters,
+  onOpenTikzForLevel,
   onSwitchToProTab,
 }) => {
   const t = UI_TRANSLATIONS[uiLang];
@@ -219,6 +229,16 @@ export const DocumentStyleCards: React.FC<DocumentStyleCardsProps> = ({
             </button>
           ))}
         </div>
+
+        <HeadingDecorationBuilder
+          config={config}
+          uiLang={uiLang}
+          supportsChapters={supportsChapters}
+          onUpdateConfig={onUpdateConfig}
+          onEnableChapters={onEnableChapters}
+          onOpenTikzForLevel={onOpenTikzForLevel}
+        />
+
         {uiMode === "pro" && onSwitchToProTab && (
           <button
             type="button"

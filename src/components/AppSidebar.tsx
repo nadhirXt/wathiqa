@@ -16,6 +16,7 @@ export interface AppSidebarProps {
   onJumpToLine: (lineNumber: number, flashHighlight?: boolean) => void;
   onAppliedTheme: (payload: AppliedThemePayload) => void;
   onInsertLocalComponent: (latexBlock: string, requiredPackages: string[]) => void;
+  onEnableChapters?: () => void;
 }
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
@@ -24,6 +25,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onJumpToLine,
   onAppliedTheme,
   onInsertLocalComponent,
+  onEnableChapters,
 }) => {
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const sidebarTab = useUiStore((s) => s.sidebarTab);
@@ -33,6 +35,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const setSidebarTab = useUiStore((s) => s.setSidebarTab);
   const setShowImageTool = useUiStore((s) => s.setShowImageTool);
   const setShowCoverPageStudio = useUiStore((s) => s.setShowCoverPageStudio);
+  const openTikzStudio = useUiStore((s) => s.openTikzStudio);
 
   const doc = useDocumentStore((s) => s.doc);
   const docSessionId = useDocumentStore((s) => s.docSessionId);
@@ -154,6 +157,14 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           uiMode={uiMode}
           focusedCard={themeCardFocus}
           onOpenCoverPageStudio={() => setShowCoverPageStudio(true)}
+          onEnableChapters={onEnableChapters}
+          onOpenTikzForLevel={(level, seedFigure) =>
+            openTikzStudio({
+              headingLevel: level,
+              headingFigure: seedFigure,
+              editTarget: null,
+            })
+          }
           initialConfig={activeThemeConfig}
           onPreviewConfigChange={setActiveThemeConfig}
           onHoverPreviewFont={setHoverPreviewFont}

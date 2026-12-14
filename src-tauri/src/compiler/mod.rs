@@ -128,6 +128,10 @@ pub struct CompileRequest {
     /// Écrit uniquement dans le dossier temporaire de build (jamais dans `corpus/`).
     #[serde(default)]
     pub ephemeral_theme_tex: Option<String>,
+    /// Fichiers éphémères additionnels (ex. `.wathiqa/wathiqa-page-cover.tex`) pour brouillons
+    /// non enregistrés ou aperçu isolé `corpus/`. Jamais écrits dans `corpus/`.
+    #[serde(default)]
+    pub ephemeral_files: Option<std::collections::HashMap<String, String>>,
     /// Option opt-in par projet autorisant `-shell-escape` (`minted`, `svg`, `gnuplot`).
     /// Toujours bloquée sur le dossier protégé `corpus/`.
     #[serde(default)]
@@ -226,8 +230,10 @@ pub fn detect_tex_engine(source: &str) -> (TexEngine, EngineSource) {
         }
         if conditional_depth == 0
             && (code.contains("\\usepackage{fontspec}")
+                || code.contains("\\usepackage{unicode-math}")
                 || code.contains("\\usepackage{polyglossia}")
                 || code.contains("\\babelprovide")
+                || code.contains("\\fontspec{")
                 || code.contains("\\input{wathiqa-theme")
                 || code.contains("\\input{./wathiqa-theme"))
         {
@@ -235,11 +241,17 @@ pub fn detect_tex_engine(source: &str) -> (TexEngine, EngineSource) {
         }
     }
 
-    if contains_arabic_script(source) {
+    if contains_inline_fontspec(source) || contains_arabic_script(source) {
         return (TexEngine::LuaLatex, EngineSource::AutoFontspec);
     }
 
     (TexEngine::PdfLatex, EngineSource::Default)
+}
+
+fn contains_inline_fontspec(source: &str) -> bool {
+    source.lines().map(strip_comment).any(|code| {
+        code.contains("\\fontspec{") || code.contains("\\usepackage{unicode-math}")
+    })
 }
 
 fn is_arabic_codepoint(c: char) -> bool {
@@ -595,6 +607,7 @@ impl CompilerManager {
             &req.content,
             false,
             req.ephemeral_theme_tex.as_deref(),
+            req.ephemeral_files.as_ref(),
             req.allow_shell_escape,
             req.custom_tex_bin_dir.as_deref(),
         )?;
@@ -641,6 +654,7 @@ impl CompilerManager {
             &req.content,
             false,
             req.ephemeral_theme_tex.as_deref(),
+            req.ephemeral_files.as_ref(),
             req.allow_shell_escape,
             req.custom_tex_bin_dir.as_deref(),
         )?;
@@ -796,6 +810,7 @@ impl CompilerManager {
             &req.content,
             false,
             req.ephemeral_theme_tex.as_deref(),
+            req.ephemeral_files.as_ref(),
             req.allow_shell_escape,
             req.custom_tex_bin_dir.as_deref(),
         )?;
@@ -924,6 +939,7 @@ impl CompilerManager {
             &effective_content,
             use_live_stem,
             req.ephemeral_theme_tex.as_deref(),
+            req.ephemeral_files.as_ref(),
             req.allow_shell_escape,
             req.custom_tex_bin_dir.as_deref(),
         )?;
@@ -1092,11 +1108,45 @@ fn sanitize_job_stem(raw_stem: &str) -> String {
     }
 }
 
+fn sync_ephemeral_files_in_dir(
+    target_dir: &Path,
+    ephemeral_files: Option<&std::collections::HashMap<String, String>>,
+) -> Result<bool, CompilerError> {
+    let Some(files) = ephemeral_files else {
+        return Ok(false);
+    };
+    let mut wrote_any = false;
+    for (rel_raw, content) in files {
+        let rel = rel_raw.trim().replace('\\', "/");
+        if rel.is_empty()
+            || rel.starts_with('/')
+            || rel.contains("..")
+            || rel.contains(':')
+        {
+            continue;
+        }
+        let dest = target_dir.join(&rel);
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).map_err(|source| CompilerError::Io {
+                path: parent.display().to_string(),
+                source,
+            })?;
+        }
+        fs::write(&dest, content.as_bytes()).map_err(|source| CompilerError::Io {
+            path: dest.display().to_string(),
+            source,
+        })?;
+        wrote_any = true;
+    }
+    Ok(wrote_any)
+}
+
 fn prepare_workspace(
     source_path: Option<&str>,
     content: &str,
     live_suffix: bool,
     ephemeral_theme_tex: Option<&str>,
+    ephemeral_files: Option<&std::collections::HashMap<String, String>>,
     allow_shell_escape: bool,
     custom_tex_bin_dir: Option<&str>,
 ) -> Result<PreparedWorkspace, CompilerError> {
@@ -1142,6 +1192,7 @@ fn prepare_workspace(
                 source,
             })?;
             sync_ephemeral_theme_in_dir(&out_dir, ephemeral_theme_tex)?;
+            sync_ephemeral_files_in_dir(&out_dir, ephemeral_files)?;
             return Ok(PreparedWorkspace {
                 cwd: out_dir.clone(),
                 cache_dir,
@@ -1168,12 +1219,15 @@ fn prepare_workspace(
             path: staged_tex_path.display().to_string(),
             source,
         })?;
-        let extra_texinputs_dir = if !parent.join("wathiqa-theme.tex").is_file()
-            && sync_ephemeral_theme_in_dir(&out_dir, ephemeral_theme_tex)?
-        {
+        let wrote_eph_theme = !parent.join("wathiqa-theme.tex").is_file()
+            && sync_ephemeral_theme_in_dir(&out_dir, ephemeral_theme_tex)?;
+        if !wrote_eph_theme {
+            sync_ephemeral_theme_in_dir(&out_dir, None)?;
+        }
+        let wrote_eph_files = sync_ephemeral_files_in_dir(&out_dir, ephemeral_files)?;
+        let extra_texinputs_dir = if wrote_eph_theme || wrote_eph_files {
             Some(out_dir.clone())
         } else {
-            sync_ephemeral_theme_in_dir(&out_dir, None)?;
             None
         };
         let mirror_pdf_to = Some(parent.join(format!("{orig_stem}.pdf")));
@@ -1210,6 +1264,7 @@ fn prepare_workspace(
         source,
     })?;
     sync_ephemeral_theme_in_dir(&out_dir, ephemeral_theme_tex)?;
+    sync_ephemeral_files_in_dir(&out_dir, ephemeral_files)?;
     Ok(PreparedWorkspace {
         cwd: out_dir.clone(),
         cache_dir,
@@ -1495,6 +1550,79 @@ fn cancelled_result(
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TikzStandaloneResult {
+    pub success: bool,
+    pub duration_ms: u64,
+    pub pdf_path: Option<String>,
+    pub log_text: String,
+    pub error_summary: Option<String>,
+}
+
+/// Compilation isolée ultra-rapide (< 1 s) d'un schéma TikZ `standalone` pour
+/// vérification PDF et calibrage Anti-Overfull (`T3.3`).
+pub fn compile_tikz_standalone(standalone_tex: &str) -> Result<TikzStandaloneResult, CompilerError> {
+    let start = Instant::now();
+    let work_dir = std::env::temp_dir().join("wathiqa-tikz-standalone");
+    fs::create_dir_all(&work_dir).map_err(|source| CompilerError::Io {
+        path: work_dir.display().to_string(),
+        source,
+    })?;
+
+    let tex_path = work_dir.join("probe.tex");
+    let pdf_path = work_dir.join("probe.pdf");
+    let log_path = work_dir.join("probe.log");
+
+    let _ = fs::remove_file(&pdf_path);
+    fs::write(&tex_path, standalone_tex.as_bytes()).map_err(|source| CompilerError::Io {
+        path: tex_path.display().to_string(),
+        source,
+    })?;
+
+    let mut cmd = Command::new("pdflatex");
+    cmd.current_dir(&work_dir)
+        .args([
+            "-interaction=nonstopmode",
+            "-halt-on-error",
+            "-no-shell-escape",
+            "probe.tex",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let output: Output = cmd
+        .output()
+        .map_err(|e| CompilerError::SpawnFailed(format!("pdflatex standalone: {e}")))?;
+
+    let duration_ms = start.elapsed().as_millis() as u64;
+    let log_text = fs::read_to_string(&log_path)
+        .unwrap_or_else(|_| String::from_utf8_lossy(&output.stdout).into_owned());
+
+    let success = output.status.success() && pdf_path.is_file();
+    let error_summary = if success {
+        None
+    } else {
+        log_text
+            .lines()
+            .find(|l| l.starts_with("! "))
+            .map(|l| l.trim().to_string())
+            .or_else(|| Some("Échec de compilation standalone pdflatex.".to_string()))
+    };
+
+    Ok(TikzStandaloneResult {
+        success,
+        duration_ms,
+        pdf_path: if success {
+            Some(pdf_path.display().to_string())
+        } else {
+            None
+        },
+        log_text,
+        error_summary,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1548,6 +1676,19 @@ mod tests {
         assert_eq!(
             detect_tex_engine(explicit_pdf),
             (TexEngine::PdfLatex, EngineSource::MagicComment)
+        );
+
+        // Police locale {\fontspec{...}} dans le corps ou unicode-math -> LuaLaTeX
+        let inline_fontspec = "\\documentclass{article}\n\\begin{document}\n{\\fontspec{TeX Gyre Pagella} Texte}\\end{document}";
+        assert_eq!(
+            detect_tex_engine(inline_fontspec),
+            (TexEngine::LuaLatex, EngineSource::AutoFontspec)
+        );
+
+        let unicode_math = "\\documentclass{article}\n\\usepackage{unicode-math}\n\\begin{document}\n$x$\\end{document}";
+        assert_eq!(
+            detect_tex_engine(unicode_math),
+            (TexEngine::LuaLatex, EngineSource::AutoFontspec)
         );
     }
 
@@ -1926,6 +2067,7 @@ Lent
             &content,
             false,
             Some(eph_theme),
+            None,
             false,
             None,
         )
@@ -1943,6 +2085,7 @@ Lent
             Some(&corpus_file.display().to_string()),
             &content,
             false,
+            None,
             None,
             false,
             None,
@@ -2032,6 +2175,7 @@ Lent
             Some(&corpus_file.display().to_string()),
             &content,
             false,
+            None,
             None,
             true,
             None,

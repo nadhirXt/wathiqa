@@ -21,6 +21,7 @@ import type { PdfPreviewHandle } from "./preview/PdfPreviewPane.tsx";
 import { useDocumentStore } from "./stores/useDocumentStore.ts";
 import { useThemeStore } from "./stores/useThemeStore.ts";
 import { useUiStore, type WorkspaceViewMode } from "./stores/useUiStore.ts";
+import { buildHeadingDecorationDataAttrs } from "./themeClient.ts";
 
 export type { WorkspaceViewMode };
 
@@ -166,6 +167,9 @@ export function App() {
           onJumpToLine={compiler.jumpToSourceLine}
           onAppliedTheme={actions.handleAppliedTheme}
           onInsertLocalComponent={actions.handleInsertLocalComponent}
+          onEnableChapters={() =>
+            void actions.handleChangeDocumentLayout({ docClass: "report" })
+          }
         />
 
         {showWelcomeScreen ? (
@@ -179,6 +183,7 @@ export function App() {
             className="wq-editor-pane"
             aria-label="Word Visuel"
             style={derived.visualThemeStyle}
+            {...buildHeadingDecorationDataAttrs(activeThemeConfig)}
             data-enum-badge={
               activeThemeConfig?.tikzNumbering?.enumerateBadge?.enabled
                 ? activeThemeConfig.tikzNumbering.enumerateBadge.shape

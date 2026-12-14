@@ -3,11 +3,14 @@
 pub mod compiler;
 pub mod diagnostics;
 pub mod fs;
+pub mod pages;
 pub mod synctex;
 pub mod texenv;
 pub mod theme;
 
-use compiler::{CompileRequest, CompileResult, CompilerError, CompilerManager};
+use compiler::{
+    CompileRequest, CompileResult, CompilerError, CompilerManager, TikzStandaloneResult,
+};
 use diagnostics::QuickFix;
 use fs::{DirEntryItem, FsError, ImportedImage, LineEnding, SaveResult, TexDocument};
 use std::path::{Path, PathBuf};
@@ -20,7 +23,12 @@ use texenv::{
     LocalPackageIndex, PackageInstallResult, ProjectCompletionAssets, TexEnvManager,
     TexEnvironmentInfo,
 };
-use theme::{LoadedProjectTheme, SavedProjectTheme, SystemFontsCatalog, ThemeError};
+use pages::{
+    LoadedProjectVisualPages, SavedVisualPage, VisualPageError,
+};
+use theme::{
+    LoadedProjectTheme, SavedProjectTheme, SavedUserThemeItem, SystemFontsCatalog, ThemeError,
+};
 
 #[tauri::command]
 fn open_tex_document(path: String) -> Result<TexDocument, FsError> {
@@ -62,6 +70,15 @@ async fn compile_tex_document(
 #[tauri::command]
 fn cancel_tex_compilation(compiler: State<'_, Arc<CompilerManager>>) -> Result<bool, CompilerError> {
     compiler.cancel_active()
+}
+
+#[tauri::command]
+async fn compile_tikz_standalone(
+    standalone_tex: String,
+) -> Result<TikzStandaloneResult, CompilerError> {
+    tauri::async_runtime::spawn_blocking(move || compiler::compile_tikz_standalone(&standalone_tex))
+        .await
+        .map_err(|e| CompilerError::SpawnFailed(e.to_string()))?
 }
 
 #[tauri::command]
@@ -128,6 +145,25 @@ fn save_project_theme(
 }
 
 #[tauri::command]
+fn list_user_themes() -> Result<Vec<SavedUserThemeItem>, ThemeError> {
+    theme::list_user_themes()
+}
+
+#[tauri::command]
+fn save_user_theme(
+    id: String,
+    name: String,
+    theme_json: String,
+) -> Result<SavedUserThemeItem, ThemeError> {
+    theme::save_user_theme(&id, &name, &theme_json)
+}
+
+#[tauri::command]
+fn delete_user_theme(id: String) -> Result<bool, ThemeError> {
+    theme::delete_user_theme(&id)
+}
+
+#[tauri::command]
 fn detect_tex_environment(custom_bin_dir: Option<String>) -> TexEnvironmentInfo {
     texenv::detect_tex_environment(custom_bin_dir.as_deref())
 }
@@ -181,6 +217,38 @@ async fn scan_project_completion_assets(
     .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn list_project_visual_pages(
+    project_tex_path: String,
+) -> Result<LoadedProjectVisualPages, VisualPageError> {
+    pages::list_project_visual_pages(&project_tex_path)
+}
+
+#[tauri::command]
+fn save_project_visual_page(
+    project_tex_path: String,
+    page_id: String,
+    page_json: String,
+    page_tex: String,
+    force_overwrite_manual: bool,
+) -> Result<SavedVisualPage, VisualPageError> {
+    pages::save_project_visual_page(
+        &project_tex_path,
+        &page_id,
+        &page_json,
+        &page_tex,
+        force_overwrite_manual,
+    )
+}
+
+#[tauri::command]
+fn delete_project_visual_page(
+    project_tex_path: String,
+    page_id: String,
+) -> Result<bool, VisualPageError> {
+    pages::delete_project_visual_page(&project_tex_path, &page_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -192,6 +260,7 @@ pub fn run() {
             list_directory,
             compile_tex_document,
             cancel_tex_compilation,
+            compile_tikz_standalone,
             read_compiled_pdf,
             read_project_image,
             synctex_forward,
@@ -201,6 +270,12 @@ pub fn run() {
             list_system_fonts,
             load_project_theme,
             save_project_theme,
+            list_user_themes,
+            save_user_theme,
+            delete_user_theme,
+            list_project_visual_pages,
+            save_project_visual_page,
+            delete_project_visual_page,
             detect_tex_environment,
             index_local_packages,
             install_missing_package,

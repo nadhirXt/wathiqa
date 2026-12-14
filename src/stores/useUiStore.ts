@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type {
   TikzEmbeddedPayload,
   TikzHeadingLevel,
+  WathiqaFigureSpec,
 } from "../../packages/transpilers/index.ts";
 import {
   loadSavedUiLang,
@@ -116,6 +117,7 @@ export interface UiStoreState {
   showPdfViewer: boolean;
   pdfViewerFullscreen: boolean;
   tikzInitialHeadingLevel: TikzHeadingLevel | null;
+  tikzInitialHeadingFigure: WathiqaFigureSpec | null;
   tikzEditTarget: TikzEditTarget | null;
   isDraggingFiles: boolean;
   statusMsg: string;
@@ -145,6 +147,7 @@ export interface UiStoreState {
   setPdfViewerFullscreen: (full: boolean | ((prev: boolean) => boolean)) => void;
   openTikzStudio: (opts?: {
     headingLevel?: TikzHeadingLevel | null;
+    headingFigure?: WathiqaFigureSpec | null;
     editTarget?: TikzEditTarget | null;
   }) => void;
   closeTikzStudio: () => void;
@@ -179,6 +182,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   showPdfViewer: false,
   pdfViewerFullscreen: false,
   tikzInitialHeadingLevel: null,
+  tikzInitialHeadingFigure: null,
   tikzEditTarget: null,
   isDraggingFiles: false,
   statusMsg: UI_TRANSLATIONS[INITIAL_LANG].readyStatus,
@@ -256,12 +260,15 @@ export const useUiStore = create<UiStoreState>((set) => ({
   openTikzStudio: (opts) =>
     set({
       tikzInitialHeadingLevel: opts?.headingLevel ?? null,
+      tikzInitialHeadingFigure: opts?.headingFigure ?? null,
       tikzEditTarget: opts?.editTarget ?? null,
       showTikzStudio: true,
     }),
   closeTikzStudio: () =>
     set({
       showTikzStudio: false,
+      tikzInitialHeadingLevel: null,
+      tikzInitialHeadingFigure: null,
       tikzEditTarget: null,
     }),
   setIsDraggingFiles: (isDraggingFiles) => set({ isDraggingFiles }),

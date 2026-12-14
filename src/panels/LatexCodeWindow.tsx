@@ -1,0 +1,253 @@
+import React, { useEffect, useRef, useState } from "react";
+import {
+  CodeMirrorPane,
+  type CodeMirrorHandle,
+  type CursorStatus,
+} from "../editor/CodeMirrorPane.tsx";
+import type { LatexCompletionProviderData } from "../editor/intellisense/latexCompletionExtension.ts";
+import type { UiLang } from "../i18n/translations.ts";
+
+export type CodeWindowLayoutMode = "drawer" | "floating";
+export type CodeWindowActiveTab = "document" | "theme";
+
+export interface LatexCodeWindowProps {
+  editorRef: React.RefObject<CodeMirrorHandle | null>;
+  docSessionId: number;
+  docFileName: string;
+  docContent: string;
+  themeTexContent: string;
+  uiLang: UiLang;
+  layoutMode: CodeWindowLayoutMode;
+  completionData: Omit<LatexCompletionProviderData, "uiLang">;
+  onChangeLayoutMode: (mode: CodeWindowLayoutMode) => void;
+  onChangeDocContent: (nextContent: string) => void;
+  onCursorChange: (status: CursorStatus) => void;
+  onForwardSync: () => void;
+  onClose: () => void;
+}
+
+export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
+  editorRef,
+  docSessionId,
+  docFileName,
+  docContent,
+  themeTexContent,
+  uiLang,
+  layoutMode,
+  completionData,
+  onChangeLayoutMode,
+  onChangeDocContent,
+  onCursorChange,
+  onForwardSync,
+  onClose,
+}) => {
+  const [activeTab, setActiveTab] = useState<CodeWindowActiveTab>("document");
+  const [drawerWidth, setDrawerWidth] = useState<number>(500);
+  const [floatRect, setFloatRect] = useState({ x: 140, y: 76, w: 680, h: 540 });
+  const dragRef = useRef<{
+    kind: "drawer-resize" | "float-move" | "float-resize";
+    startX: number;
+    startY: number;
+    origW: number;
+    origH: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const dx = e.clientX - d.startX;
+      const dy = e.clientY - d.startY;
+      if (d.kind === "drawer-resize") {
+        setDrawerWidth(Math.max(320, Math.min(920, d.origW - dx)));
+      } else if (d.kind === "float-move") {
+        setFloatRect((prev) => ({
+          ...prev,
+          x: Math.max(8, Math.min(window.innerWidth - 160, d.origX + dx)),
+          y: Math.max(44, Math.min(window.innerHeight - 80, d.origY + dy)),
+        }));
+      } else if (d.kind === "float-resize") {
+        setFloatRect((prev) => ({
+          ...prev,
+          w: Math.max(360, Math.min(window.innerWidth - 40, d.origW + dx)),
+          h: Math.max(260, Math.min(window.innerHeight - 60, d.origH + dy)),
+        }));
+      }
+    };
+    const onUp = () => {
+      dragRef.current = null;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, []);
+
+  const headerBar = (
+    <div
+      className="wq-codewin-header"
+      dir="ltr"
+      onPointerDown={(e) => {
+        if (layoutMode !== "floating") return;
+        if ((e.target as HTMLElement).closest("button")) return;
+        dragRef.current = {
+          kind: "float-move",
+          startX: e.clientX,
+          startY: e.clientY,
+          origW: floatRect.w,
+          origH: floatRect.h,
+          origX: floatRect.x,
+          origY: floatRect.y,
+        };
+      }}
+      style={{
+        cursor: layoutMode === "floating" ? "move" : "default",
+      }}
+    >
+      <div className="wq-codewin-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "document"}
+          className={`wq-codewin-tab ${activeTab === "document" ? "active" : ""}`}
+          onClick={() => setActiveTab("document")}
+        >
+          {docFileName || "document.tex"}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "theme"}
+          className={`wq-codewin-tab ${activeTab === "theme" ? "active" : ""}`}
+          onClick={() => setActiveTab("theme")}
+        >
+          wathiqa-theme.tex
+        </button>
+      </div>
+
+      <div className="wq-codewin-actions">
+        {activeTab === "document" && (
+          <button
+            type="button"
+            className="wq-codewin-btn"
+            onClick={() => editorRef.current?.openSearch()}
+            title="Rechercher dans le code"
+          >
+            
+          </button>
+        )}
+        <button
+          type="button"
+          className="wq-codewin-btn"
+          onClick={() =>
+            onChangeLayoutMode(layoutMode === "drawer" ? "floating" : "drawer")
+          }
+          title={
+            layoutMode === "drawer"
+              ? "Détacher en fenêtre flottante"
+              : "Ancrer en panneau latéral droit"
+          }
+        >
+          {layoutMode === "drawer" ? "↗ Détacher" : "⇥ Ancrer"}
+        </button>
+        <button
+          type="button"
+          className="wq-codewin-btn"
+          onClick={onClose}
+          title="Fermer la fenêtre Code LaTeX"
+        >
+          
+        </button>
+      </div>
+    </div>
+  );
+
+  const bodyContent = (
+    <div className="wq-codewin-body">
+      {activeTab === "document" ? (
+        <CodeMirrorPane
+          ref={editorRef}
+          docSessionId={docSessionId}
+          value={docContent}
+          mode="code"
+          uiLang={uiLang}
+          completionData={completionData}
+          onChange={onChangeDocContent}
+          onCursorChange={onCursorChange}
+          onForwardSync={onForwardSync}
+        />
+      ) : (
+        <div className="wq-codewin-theme-readonly" dir="ltr">
+          <div className="wq-codewin-theme-note">
+            Fichier de présentation généré automatiquement (`.wathiqa/wathiqa-theme.tex`) — séparation stricte Contenu / Style.
+          </div>
+          <pre className="wq-codewin-theme-pre">{themeTexContent}</pre>
+        </div>
+      )}
+    </div>
+  );
+
+  if (layoutMode === "floating") {
+    return (
+      <section
+        className="wq-codewin-floating"
+        aria-label="Fenêtre flottante Code LaTeX"
+        style={{
+          left: floatRect.x,
+          top: floatRect.y,
+          width: floatRect.w,
+          height: floatRect.h,
+        }}
+      >
+        {headerBar}
+        {bodyContent}
+        <div
+          className="wq-codewin-float-resizer"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            dragRef.current = {
+              kind: "float-resize",
+              startX: e.clientX,
+              startY: e.clientY,
+              origW: floatRect.w,
+              origH: floatRect.h,
+              origX: floatRect.x,
+              origY: floatRect.y,
+            };
+          }}
+        />
+      </section>
+    );
+  }
+
+  return (
+    <aside
+      className="wq-codewin-drawer"
+      aria-label="Panneau latéral Code LaTeX"
+      style={{ width: drawerWidth }}
+    >
+      <div
+        className="wq-codewin-drawer-handle"
+        title="Glisser pour redimensionner"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          dragRef.current = {
+            kind: "drawer-resize",
+            startX: e.clientX,
+            startY: e.clientY,
+            origW: drawerWidth,
+            origH: 0,
+            origX: 0,
+            origY: 0,
+          };
+        }}
+      />
+      {headerBar}
+      {bodyContent}
+    </aside>
+  );
+};

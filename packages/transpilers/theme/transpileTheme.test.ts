@@ -7,11 +7,13 @@ import { join, resolve } from "node:path";
 import { verifyGeneratedLatex } from "../hash/guard.ts";
 import {
   ACADEMIC_PRESET_IDS,
+  HEADING_DECORATION_STARTERS,
   THEME_PRESET_IDS,
   checkThemeFileProtection,
   createThemePreset,
   defaultHeadingLevelStyle,
   ensureThemeInputInDocument,
+  headingDecorationToTikzFigure,
   injectInlineThemeInPreamble,
   normalizeHexColor,
   parseThemeConfig,
@@ -842,5 +844,135 @@ describe("Transpileur pur theme.json -> wathiqa-theme.tex + wathiqa-hash (T2.3 �
         rmSync(workDir, { recursive: true, force: true });
       }
     }
+  });
+
+  it("sérialise, transpile et compile (pdflatex + lualatex) le Constructeur modulaire de décorations de titres (y compris titres étoilés *)", () => {
+    const cfg: WathiqaThemeConfig = {
+      ...createThemePreset("academic"),
+      documentKind: "report",
+      headingDecorations: {
+        part: {
+          enabled: true,
+          numShape: "giant",
+          boxStyle: "none",
+          lineStyle: "double-rule",
+          accentColor: "#1E3A8A",
+          secondaryColor: "#B45309",
+          prefixLabel: "Partie",
+          align: "center",
+          cornerRadiusMm: 0,
+        },
+        chapter: {
+          enabled: true,
+          numShape: "rounded",
+          boxStyle: "gradient",
+          lineStyle: "none",
+          accentColor: "#1E3A8A",
+          secondaryColor: "#0F766E",
+          textColor: "#FFFFFF",
+          numTextColor: "#FFFFFF",
+          prefixLabel: "Chapitre",
+          dropShadow: true,
+          cornerRadiusMm: 3,
+          align: "left",
+        },
+        section: {
+          enabled: true,
+          numShape: "ribbon",
+          boxStyle: "tab",
+          lineStyle: "accent-line",
+          accentColor: "#1E3A8A",
+          secondaryColor: "#2563EB",
+          cornerRadiusMm: 2,
+          align: "left",
+        },
+        subsection: {
+          enabled: true,
+          numShape: "hexagon",
+          boxStyle: "framed",
+          lineStyle: "none",
+          accentColor: "#0F766E",
+          secondaryColor: "#14B8A6",
+          dropShadow: true,
+          cornerRadiusMm: 2,
+          align: "left",
+        },
+        subsubsection: {
+          enabled: true,
+          numShape: "circle",
+          boxStyle: "none",
+          lineStyle: "left-bar",
+          accentColor: "#7C2D12",
+          secondaryColor: "#D97706",
+          align: "left",
+        },
+      },
+    };
+
+    // 1. Aller-retour JSON déterministe
+    const jsonStr = serializeThemeConfig(cfg);
+    const parsed = parseThemeConfig(jsonStr);
+    assert.equal(parsed.headingDecorations?.chapter?.boxStyle, "gradient");
+    assert.equal(parsed.headingDecorations?.chapter?.numShape, "rounded");
+    assert.equal(parsed.headingDecorations?.section?.numShape, "ribbon");
+    assert.equal(parsed.headingDecorations?.subsection?.numShape, "hexagon");
+    assert.equal(parsed.headingDecorations?.part?.align, "center");
+
+    // 2. Transpilation LaTeX & vérification des garde-fous
+    const out = transpileThemeToLatex(parsed);
+    assert.ok(out.texBody.includes("\\wathiqaDecoHeadingChapter"));
+    assert.ok(out.texBody.includes("\\wathiqaDecoHeadingSection"));
+    assert.ok(out.texBody.includes("\\wathiqaDecoHeadingSubsection"));
+    assert.ok(out.texBody.includes("name=\\chapter,numberless"));
+    assert.ok(out.texBody.includes("name=\\section,numberless"));
+    assert.ok(out.texBody.includes("shapes.geometric"));
+    assert.ok(out.texBody.includes("shapes.symbols"));
+    assert.ok(out.texBody.includes("shadows"));
+    assert.equal(out.texBody.includes("transparent"), false);
+    assert.ok(verifyGeneratedLatex(out.texWithHeader).isUntouched);
+
+    // 3. Passerelle hybride vers l'Atelier TikZ Pro
+    for (const starter of HEADING_DECORATION_STARTERS) {
+      const fig = headingDecorationToTikzFigure(
+        "section",
+        { ...starter.spec, enabled: true },
+        cfg.palette,
+      );
+      assert.ok(fig.nodes.length >= 2);
+      assert.ok(
+        fig.nodes.some((n) => n.label.includes("{TITRE}")),
+        `{TITRE} absent pour ${starter.id}`,
+      );
+      assert.ok(
+        fig.nodes.some((n) => n.label.includes("{NUM}")),
+        `{NUM} absent pour ${starter.id}`,
+      );
+    }
+
+    // 4. Compilation réelle pdflatex & lualatex avec TOC + titres numérotés et étoilés (*)
+    const mainTex = ensureThemeInputInDocument(
+      [
+        "\\documentclass[11pt,a4paper]{report}",
+        "\\begin{document}",
+        "\\tableofcontents",
+        "\\part{Cadre Général}",
+        "\\chapter*{Introduction Générale}",
+        "Texte d'introduction sans numéro.",
+        "\\chapter{Analyse et Méthodologie}",
+        "\\section{Collecte des données}",
+        "\\subsection{Échantillonnage}",
+        "\\subsubsection{Critères retenus}",
+        "\\section*{Remarque finale}",
+        "Paragraphe de conclusion.",
+        "\\end{document}",
+        "",
+      ].join("\n"),
+    );
+
+    const pdfSize = compileTempLatexProject("pdflatex", out.texWithHeader, mainTex);
+    assert.ok(pdfSize > 4096, "PDF pdflatex trop petit");
+
+    const luaSize = compileTempLatexProject("lualatex", out.texWithHeader, mainTex);
+    assert.ok(luaSize > 4096, "PDF lualatex trop petit");
   });
 });

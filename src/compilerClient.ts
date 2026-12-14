@@ -24,6 +24,7 @@ export interface CompileRequest {
   mode?: CompileMode;
   cursorLine?: number;
   ephemeralThemeTex?: string | null;
+  ephemeralFiles?: Record<string, string> | null;
   allowShellEscape?: boolean;
   customTexBinDir?: string | null;
 }
@@ -106,8 +107,10 @@ export function previewDetectedEngine(source: string): TexEngine {
     if (
       conditionalDepth === 0 &&
       (clean.includes("\\usepackage{fontspec}") ||
+        clean.includes("\\usepackage{unicode-math}") ||
         clean.includes("\\usepackage{polyglossia}") ||
         clean.includes("\\babelprovide") ||
+        clean.includes("\\fontspec{") ||
         clean.includes("\\input{wathiqa-theme") ||
         clean.includes("\\input{./wathiqa-theme"))
     ) {
@@ -117,7 +120,11 @@ export function previewDetectedEngine(source: string): TexEngine {
 
   for (const rawLine of lines) {
     const code = rawLine.replace(/(?<!\\)%.*$/, "");
-    if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(code)) {
+    if (
+      code.includes("\\fontspec{") ||
+      code.includes("\\usepackage{unicode-math}") ||
+      /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(code)
+    ) {
       return "lualatex";
     }
   }
@@ -133,4 +140,20 @@ export async function compileTexDocument(
 
 export async function cancelTexCompilation(): Promise<boolean> {
   return invoke<boolean>("cancel_tex_compilation");
+}
+
+export interface TikzStandaloneResult {
+  success: boolean;
+  durationMs: number;
+  pdfPath: string | null;
+  logText: string;
+  errorSummary: string | null;
+}
+
+export async function compileTikzStandalone(
+  standaloneTex: string,
+): Promise<TikzStandaloneResult> {
+  return invoke<TikzStandaloneResult>("compile_tikz_standalone", {
+    standaloneTex,
+  });
 }

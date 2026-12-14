@@ -55,6 +55,7 @@ export interface TikzStudioModalProps {
   uiLang?: UiLang;
   initialPayload?: TikzEmbeddedPayload | null;
   initialHeadingLevel?: TikzHeadingLevel | null;
+  initialHeadingFigure?: WathiqaFigureSpec | null;
   customTikzHeadings?: CustomTikzHeadingsMap;
   onAssignTikzHeading?: (
     level: TikzHeadingLevel,
@@ -320,6 +321,7 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
   uiLang = "fr",
   initialPayload = null,
   initialHeadingLevel = null,
+  initialHeadingFigure = null,
   customTikzHeadings,
   onAssignTikzHeading,
   tikzNumbering,
@@ -481,12 +483,12 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
     setSelectedEdgeId(null);
   }, [isOpen, initialPayload]);
 
-  // Auto-load a specific heading level (part..subparagraph) when opened from the Word heading bar
+  // Auto-load a specific heading level (part..subparagraph) when opened from the Word heading bar or Decoration Builder
   useEffect(() => {
     if (!isOpen || !initialHeadingLevel || initialPayload) return;
     const assigned = customTikzHeadings?.[initialHeadingLevel];
     const tpl = headingTemplates.find((t) => t.level === initialHeadingLevel);
-    const source = assigned ?? tpl?.figure;
+    const source = initialHeadingFigure ?? assigned ?? tpl?.figure;
     if (!source) return;
     const cloned = JSON.parse(JSON.stringify(source)) as WathiqaFigureSpec;
     setStudioMode("decoration");
@@ -498,7 +500,7 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
     setSelectedNodeId(cloned.nodes[0]?.id ?? null);
     setSelectedEdgeId(null);
     setInspectorTab("document");
-  }, [isOpen, initialHeadingLevel, initialPayload, customTikzHeadings, headingTemplates]);
+  }, [isOpen, initialHeadingLevel, initialHeadingFigure, initialPayload, customTikzHeadings, headingTemplates]);
 
   const deps = useMemo(() => resolveTikzDependencies(spec), [spec]);
   const estimatedWidthCm = useMemo(() => estimateTikzWidthCm(spec), [spec]);
@@ -1677,7 +1679,7 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
                               window.setTimeout(() => setSaveFeedback(null), 2000);
                             }}
                           >
-                            
+                            ×
                           </button>
                         )}
                       </div>

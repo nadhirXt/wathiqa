@@ -6,6 +6,17 @@ import {
   emitColorPaletteSection,
   emitHeaderFooterSection,
 } from "./blocks.ts";
+import {
+  ALL_HEADING_DECORATION_LEVELS,
+  defaultHeadingDecoration,
+  hasAnyActiveHeadingDecoration,
+  HEADING_DECORATION_STARTERS,
+  headingDecorationToTikzFigure,
+  isActiveHeadingDecoration,
+  VALID_HEADING_BOX_STYLES,
+  VALID_HEADING_LINE_STYLES,
+  VALID_HEADING_NUM_SHAPES,
+} from "./headingDecorations.ts";
 import { emitHeadingsSection } from "./headings.ts";
 import { emitTikzNumberingSection } from "./numbering.ts";
 import {
@@ -74,6 +85,17 @@ export {
   buildThemeColorRegistry,
   ensureNamedThemeColorsForHexList,
 } from "./blocks.ts";
+export {
+  ALL_HEADING_DECORATION_LEVELS,
+  defaultHeadingDecoration,
+  hasAnyActiveHeadingDecoration,
+  HEADING_DECORATION_STARTERS,
+  headingDecorationToTikzFigure,
+  isActiveHeadingDecoration,
+  VALID_HEADING_BOX_STYLES,
+  VALID_HEADING_LINE_STYLES,
+  VALID_HEADING_NUM_SHAPES,
+};
 export {
   getTocPresetDefaults,
   tocExtensionHook,
@@ -196,6 +218,8 @@ function buildThemeTranspileContext(
       overrides?.subparagraphHeading ||
       overrides?.headingRule,
   );
+  const hasHeadingDecorations =
+    !isBeamer && hasAnyActiveHeadingDecoration(config.headingDecorations);
   const hasCustomTikzHeadings = Boolean(
     !isBeamer &&
       config.customTikzHeadings &&
@@ -209,6 +233,7 @@ function buildThemeTranspileContext(
     (headingsMode !== "latex-default" ||
       hasHeadingColorOverrides ||
       Boolean(headingsFont) ||
+      hasHeadingDecorations ||
       hasCustomTikzHeadings);
   const willEmitTheoremsTcb = config.theorems?.mode === "tcolorbox-academic";
 
@@ -246,6 +271,7 @@ function buildThemeTranspileContext(
       ),
     },
     flags: {
+      hasHeadingDecorations,
       hasCustomTikzHeadings,
       headingsMode,
       willEmitTitlesec,

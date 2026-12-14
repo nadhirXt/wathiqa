@@ -1,0 +1,18 @@
+% Généré par Wathiqa — source : .wathiqa/figures/flowchart-basic.wfig.json
+% wathiqa-hash: sha256:4bd1a4e02e4a329e259811b228e51aaca035d5a9ed53cb5c00e39e474dd7a485
+% wathiqa-tikz-libraries: arrows.meta,shapes.geometric
+\begingroup
+\definecolor{wfigC1}{HTML}{F8FAFC}
+\definecolor{wfigC2}{HTML}{1E3A5F}
+\definecolor{wfigC3}{HTML}{FFFBEB}
+\definecolor{wfigC4}{HTML}{B45309}
+\definecolor{wfigC5}{HTML}{ECFDF5}
+\definecolor{wfigC6}{HTML}{0F766E}
+\begin{tikzpicture}[font=\small]
+  \node[rectangle, rounded corners=3pt, draw=wfigC2, fill=wfigC1, minimum width=2.6cm, minimum height=0.9cm] (start) at (0, 3) {Entrée $x$};
+  \node[diamond, draw=wfigC4, fill=wfigC3, minimum width=2.4cm, minimum height=1.4cm] (check) at (0, 1) {$x > 0$ ?};
+  \node[rectangle, draw=wfigC6, fill=wfigC5, minimum width=2.4cm, minimum height=0.9cm] (ok) at (4, 1) {Valider};
+  \draw[-{Stealth[length=2.5mm]}] (start.south) -- (check.north);
+  \draw[-{Stealth[length=2.5mm]}] (check.east) -- node[above, font=\footnotesize] {Oui} (ok.west);
+\end{tikzpicture}
+\endgroup

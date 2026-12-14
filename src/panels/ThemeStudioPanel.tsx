@@ -25,6 +25,7 @@ import {
   type ThemePaperSize,
   type ThemeProfileId,
   transpileThemeToLatex,
+  type WathiqaFigureSpec,
   type WathiqaThemeConfig,
 } from "../../packages/transpilers/index.ts";
 import { ColorPalettePicker } from "../components/ColorPalettePicker.tsx";
@@ -84,6 +85,11 @@ interface ThemeStudioPanelProps {
   uiMode?: "simple" | "pro";
   focusedCard?: ThemeStyleCardId | null;
   onOpenCoverPageStudio?: () => void;
+  onEnableChapters?: () => void;
+  onOpenTikzForLevel?: (
+    level: HeadingLevelId,
+    seedFigure: WathiqaFigureSpec,
+  ) => void;
   layout?: "docked" | "modal";
   initialConfig?: WathiqaThemeConfig | null;
   onPreviewConfigChange?: (config: WathiqaThemeConfig) => void;
@@ -139,6 +145,8 @@ export function ThemeStudioPanel({
   uiMode = "pro",
   focusedCard = null,
   onOpenCoverPageStudio,
+  onEnableChapters,
+  onOpenTikzForLevel,
   layout = "docked",
   initialConfig = null,
   onPreviewConfigChange,
@@ -300,6 +308,26 @@ export function ThemeStudioPanel({
     }
     onPreviewConfigChangeRef.current?.(config);
   }, [config, isLoading]);
+
+  // Synchronise les mises à jour externes (ex. assignation depuis l'Atelier TikZ ou passage en Rapport)
+  useEffect(() => {
+    if (isLoading || !initialConfig) return;
+    setConfig((prev) => {
+      const sameCustom =
+        prev.customTikzHeadings === initialConfig.customTikzHeadings;
+      const sameKind = prev.documentKind === initialConfig.documentKind;
+      if (sameCustom && sameKind) return prev;
+      return {
+        ...prev,
+        documentKind: initialConfig.documentKind,
+        customTikzHeadings: initialConfig.customTikzHeadings,
+      };
+    });
+  }, [
+    isLoading,
+    initialConfig?.customTikzHeadings,
+    initialConfig?.documentKind,
+  ]);
 
   const transpiled = useMemo(() => transpileThemeToLatex(config), [config]);
 
@@ -2190,6 +2218,11 @@ export function ThemeStudioPanel({
                 focusedCard={focusedCard}
                 onUpdateConfig={setConfig}
                 onOpenCoverPageStudio={() => onOpenCoverPageStudio?.()}
+                onEnableChapters={() => {
+                  setConfig((prev) => ({ ...prev, documentKind: "report" }));
+                  onEnableChapters?.();
+                }}
+                onOpenTikzForLevel={onOpenTikzForLevel}
               />
             </fieldset>
           ) : (
@@ -2206,6 +2239,11 @@ export function ThemeStudioPanel({
                     focusedCard={focusedCard}
                     onUpdateConfig={setConfig}
                     onOpenCoverPageStudio={() => onOpenCoverPageStudio?.()}
+                    onEnableChapters={() => {
+                      setConfig((prev) => ({ ...prev, documentKind: "report" }));
+                      onEnableChapters?.();
+                    }}
+                    onOpenTikzForLevel={onOpenTikzForLevel}
                     onSwitchToProTab={setStudioTab}
                   />
                 </fieldset>

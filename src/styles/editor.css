@@ -814,3 +814,370 @@
   pointer-events: none;
 }
 
+/* =========================================================================
+   Aperçu temps réel des décorations de titres directement sur la feuille Word
+   ========================================================================= */
+
+/* --- PARTIE (\part) --- */
+.wq-editor-pane[data-hdeco-part] .wq-tiptap-prosemirror h1[data-latex-cmd="part"] {
+  position: relative;
+  background: var(--wq-hdeco-part-bg, transparent);
+  color: var(--wq-hdeco-part-fg, var(--wq-doc-h1-color));
+  border: var(--wq-hdeco-part-border, none);
+  border-inline-start: var(--wq-hdeco-part-border-start, none);
+  border-bottom: var(--wq-hdeco-part-border-bottom, none);
+  padding: var(--wq-hdeco-part-pad, 4px 0 6px);
+  border-radius: var(--wq-hdeco-part-radius, 6px);
+  box-shadow: var(--wq-hdeco-part-shadow, none);
+  text-align: var(--wq-hdeco-part-align, left);
+}
+
+.wq-editor-pane[data-hdeco-part] .wq-tiptap-prosemirror h1[data-latex-cmd="part"]:not([data-starred="true"])::before {
+  content: var(--wq-hdeco-part-prefix, "") counter(wq-h1, upper-roman);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  background: var(--wq-hdeco-part-num-bg, var(--wq-doc-primary));
+  color: var(--wq-hdeco-part-num-fg, #ffffff);
+  border: var(--wq-hdeco-part-num-border, none);
+  border-radius: var(--wq-hdeco-part-num-radius, 6px);
+  clip-path: var(--wq-hdeco-part-num-clip, none);
+  padding: var(--wq-hdeco-part-num-pad, 2px 8px);
+  box-shadow: var(--wq-hdeco-part-num-shadow, none);
+  min-width: 1.85em;
+  min-height: 1.85em;
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1;
+  margin-inline-end: 10px;
+}
+
+.wq-editor-pane[data-hdeco-part-num="none"] .wq-tiptap-prosemirror h1[data-latex-cmd="part"]::before {
+  content: none;
+  display: none;
+}
+
+.wq-editor-pane[data-hdeco-part-num="giant"] .wq-tiptap-prosemirror h1[data-latex-cmd="part"]:not([data-starred="true"])::before {
+  font-size: 1.65em;
+  min-width: auto;
+  min-height: auto;
+  border-inline-end: 2px solid var(--wq-hdeco-part-sec, var(--wq-doc-accent));
+}
+
+.wq-editor-pane[data-hdeco-part-line="accent-line"] .wq-tiptap-prosemirror h1[data-latex-cmd="part"]::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: -1px;
+  width: 78px;
+  height: 3px;
+  background: var(--wq-hdeco-part-accent, var(--wq-doc-primary));
+  border-radius: 2px;
+}
+
+/* --- CHAPITRE (\chapter) --- */
+.wq-editor-pane[data-hdeco-chapter] .wq-tiptap-prosemirror h1[data-latex-cmd="chapter"],
+.wq-editor-pane[data-hdeco-chapter] .wq-word-page.has-chapters .wq-tiptap-prosemirror h1:not([data-latex-cmd]) {
+  position: relative;
+  background: var(--wq-hdeco-chapter-bg, transparent);
+  color: var(--wq-hdeco-chapter-fg, var(--wq-doc-h1-color));
+  border: var(--wq-hdeco-chapter-border, none);
+  border-inline-start: var(--wq-hdeco-chapter-border-start, none);
+  border-bottom: var(--wq-hdeco-chapter-border-bottom, none);
+  padding: var(--wq-hdeco-chapter-pad, 4px 0 6px);
+  border-radius: var(--wq-hdeco-chapter-radius, 6px);
+  box-shadow: var(--wq-hdeco-chapter-shadow, none);
+  text-align: var(--wq-hdeco-chapter-align, left);
+}
+
+.wq-editor-pane[data-hdeco-chapter] .wq-tiptap-prosemirror h1[data-latex-cmd="chapter"]:not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-chapter] .wq-word-page.has-chapters .wq-tiptap-prosemirror h1:not([data-latex-cmd]):not([data-starred="true"])::before {
+  content: var(--wq-hdeco-chapter-prefix, "") counter(wq-h1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  background: var(--wq-hdeco-chapter-num-bg, var(--wq-doc-primary));
+  color: var(--wq-hdeco-chapter-num-fg, #ffffff);
+  border: var(--wq-hdeco-chapter-num-border, none);
+  border-radius: var(--wq-hdeco-chapter-num-radius, 6px);
+  clip-path: var(--wq-hdeco-chapter-num-clip, none);
+  padding: var(--wq-hdeco-chapter-num-pad, 2px 8px);
+  box-shadow: var(--wq-hdeco-chapter-num-shadow, none);
+  min-width: 1.85em;
+  min-height: 1.85em;
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1;
+  margin-inline-end: 10px;
+}
+
+.wq-editor-pane[data-hdeco-chapter-num="none"] .wq-tiptap-prosemirror h1[data-latex-cmd="chapter"]::before,
+.wq-editor-pane[data-hdeco-chapter-num="none"] .wq-word-page.has-chapters .wq-tiptap-prosemirror h1:not([data-latex-cmd])::before {
+  content: none;
+  display: none;
+}
+
+.wq-editor-pane[data-hdeco-chapter-num="giant"] .wq-tiptap-prosemirror h1[data-latex-cmd="chapter"]:not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-chapter-num="giant"] .wq-word-page.has-chapters .wq-tiptap-prosemirror h1:not([data-latex-cmd]):not([data-starred="true"])::before {
+  font-size: 1.65em;
+  min-width: auto;
+  min-height: auto;
+  border-inline-end: 2px solid var(--wq-hdeco-chapter-sec, var(--wq-doc-accent));
+}
+
+.wq-editor-pane[data-hdeco-chapter-line="accent-line"] .wq-tiptap-prosemirror h1[data-latex-cmd="chapter"]::after,
+.wq-editor-pane[data-hdeco-chapter-line="accent-line"] .wq-word-page.has-chapters .wq-tiptap-prosemirror h1:not([data-latex-cmd])::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: -1px;
+  width: 78px;
+  height: 3px;
+  background: var(--wq-hdeco-chapter-accent, var(--wq-doc-primary));
+  border-radius: 2px;
+}
+
+/* --- SECTION (\section) --- */
+.wq-editor-pane[data-hdeco-section] .wq-tiptap-prosemirror h1[data-latex-cmd="section"],
+.wq-editor-pane[data-hdeco-section] .wq-tiptap-prosemirror h2[data-latex-cmd="section"],
+.wq-editor-pane[data-hdeco-section] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h1:not([data-latex-cmd]),
+.wq-editor-pane[data-hdeco-section] .wq-word-page.has-chapters .wq-tiptap-prosemirror h2:not([data-latex-cmd]) {
+  position: relative;
+  background: var(--wq-hdeco-section-bg, transparent);
+  color: var(--wq-hdeco-section-fg, var(--wq-doc-h1-color));
+  border: var(--wq-hdeco-section-border, none);
+  border-inline-start: var(--wq-hdeco-section-border-start, none);
+  border-bottom: var(--wq-hdeco-section-border-bottom, none);
+  padding: var(--wq-hdeco-section-pad, 4px 0 6px);
+  border-radius: var(--wq-hdeco-section-radius, 6px);
+  box-shadow: var(--wq-hdeco-section-shadow, none);
+  text-align: var(--wq-hdeco-section-align, left);
+}
+
+.wq-editor-pane[data-hdeco-section] .wq-tiptap-prosemirror h1[data-latex-cmd="section"]:not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-section] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h1:not([data-latex-cmd]):not([data-starred="true"])::before {
+  content: var(--wq-hdeco-section-prefix, "") counter(wq-h1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  background: var(--wq-hdeco-section-num-bg, var(--wq-doc-primary));
+  color: var(--wq-hdeco-section-num-fg, #ffffff);
+  border: var(--wq-hdeco-section-num-border, none);
+  border-radius: var(--wq-hdeco-section-num-radius, 6px);
+  clip-path: var(--wq-hdeco-section-num-clip, none);
+  padding: var(--wq-hdeco-section-num-pad, 2px 8px);
+  box-shadow: var(--wq-hdeco-section-num-shadow, none);
+  min-width: 1.75em;
+  min-height: 1.75em;
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1;
+  margin-inline-end: 9px;
+}
+
+.wq-editor-pane[data-hdeco-section] .wq-tiptap-prosemirror h2[data-latex-cmd="section"]:not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-section] .wq-word-page.has-chapters .wq-tiptap-prosemirror h2:not([data-latex-cmd]):not([data-starred="true"])::before {
+  content: var(--wq-hdeco-section-prefix, "") counter(wq-h1) "." counter(wq-h2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  background: var(--wq-hdeco-section-num-bg, var(--wq-doc-primary));
+  color: var(--wq-hdeco-section-num-fg, #ffffff);
+  border: var(--wq-hdeco-section-num-border, none);
+  border-radius: var(--wq-hdeco-section-num-radius, 6px);
+  clip-path: var(--wq-hdeco-section-num-clip, none);
+  padding: var(--wq-hdeco-section-num-pad, 2px 8px);
+  box-shadow: var(--wq-hdeco-section-num-shadow, none);
+  min-width: 1.75em;
+  min-height: 1.75em;
+  font-size: 0.74em;
+  font-weight: 700;
+  line-height: 1;
+  margin-inline-end: 9px;
+}
+
+.wq-editor-pane[data-hdeco-section-num="none"] .wq-tiptap-prosemirror h1[data-latex-cmd="section"]::before,
+.wq-editor-pane[data-hdeco-section-num="none"] .wq-tiptap-prosemirror h2[data-latex-cmd="section"]::before,
+.wq-editor-pane[data-hdeco-section-num="none"] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h1:not([data-latex-cmd])::before,
+.wq-editor-pane[data-hdeco-section-num="none"] .wq-word-page.has-chapters .wq-tiptap-prosemirror h2:not([data-latex-cmd])::before {
+  content: none;
+  display: none;
+}
+
+.wq-editor-pane[data-hdeco-section-num="giant"] .wq-tiptap-prosemirror h1[data-latex-cmd="section"]:not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-section-num="giant"] .wq-tiptap-prosemirror h2[data-latex-cmd="section"]:not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-section-num="giant"] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h1:not([data-latex-cmd]):not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-section-num="giant"] .wq-word-page.has-chapters .wq-tiptap-prosemirror h2:not([data-latex-cmd]):not([data-starred="true"])::before {
+  font-size: 1.5em;
+  min-width: auto;
+  min-height: auto;
+  border-inline-end: 2px solid var(--wq-hdeco-section-sec, var(--wq-doc-accent));
+}
+
+.wq-editor-pane[data-hdeco-section-line="accent-line"] .wq-tiptap-prosemirror h1[data-latex-cmd="section"]::after,
+.wq-editor-pane[data-hdeco-section-line="accent-line"] .wq-tiptap-prosemirror h2[data-latex-cmd="section"]::after,
+.wq-editor-pane[data-hdeco-section-line="accent-line"] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h1:not([data-latex-cmd])::after,
+.wq-editor-pane[data-hdeco-section-line="accent-line"] .wq-word-page.has-chapters .wq-tiptap-prosemirror h2:not([data-latex-cmd])::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: -1px;
+  width: 68px;
+  height: 2.5px;
+  background: var(--wq-hdeco-section-accent, var(--wq-doc-primary));
+  border-radius: 2px;
+}
+
+/* --- SOUS-SECTION (\subsection) --- */
+.wq-editor-pane[data-hdeco-subsection] .wq-tiptap-prosemirror h2[data-latex-cmd="subsection"],
+.wq-editor-pane[data-hdeco-subsection] .wq-tiptap-prosemirror h3[data-latex-cmd="subsection"],
+.wq-editor-pane[data-hdeco-subsection] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h2:not([data-latex-cmd]),
+.wq-editor-pane[data-hdeco-subsection] .wq-word-page.has-chapters .wq-tiptap-prosemirror h3:not([data-latex-cmd]) {
+  position: relative;
+  background: var(--wq-hdeco-subsection-bg, transparent);
+  color: var(--wq-hdeco-subsection-fg, var(--wq-doc-h2-color));
+  border: var(--wq-hdeco-subsection-border, none);
+  border-inline-start: var(--wq-hdeco-subsection-border-start, none);
+  border-bottom: var(--wq-hdeco-subsection-border-bottom, none);
+  padding: var(--wq-hdeco-subsection-pad, 4px 0 5px);
+  border-radius: var(--wq-hdeco-subsection-radius, 6px);
+  box-shadow: var(--wq-hdeco-subsection-shadow, none);
+  text-align: var(--wq-hdeco-subsection-align, left);
+}
+
+.wq-editor-pane[data-hdeco-subsection] .wq-tiptap-prosemirror h2[data-latex-cmd="subsection"]:not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-subsection] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h2:not([data-latex-cmd]):not([data-starred="true"])::before {
+  content: var(--wq-hdeco-subsection-prefix, "") counter(wq-h1) "." counter(wq-h2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  background: var(--wq-hdeco-subsection-num-bg, var(--wq-doc-primary));
+  color: var(--wq-hdeco-subsection-num-fg, #ffffff);
+  border: var(--wq-hdeco-subsection-num-border, none);
+  border-radius: var(--wq-hdeco-subsection-num-radius, 6px);
+  clip-path: var(--wq-hdeco-subsection-num-clip, none);
+  padding: var(--wq-hdeco-subsection-num-pad, 2px 7px);
+  box-shadow: var(--wq-hdeco-subsection-num-shadow, none);
+  min-width: 1.65em;
+  min-height: 1.65em;
+  font-size: 0.74em;
+  font-weight: 700;
+  line-height: 1;
+  margin-inline-end: 8px;
+}
+
+.wq-editor-pane[data-hdeco-subsection] .wq-tiptap-prosemirror h3[data-latex-cmd="subsection"]:not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-subsection] .wq-word-page.has-chapters .wq-tiptap-prosemirror h3:not([data-latex-cmd]):not([data-starred="true"])::before {
+  content: var(--wq-hdeco-subsection-prefix, "") counter(wq-h1) "." counter(wq-h2) "." counter(wq-h3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  background: var(--wq-hdeco-subsection-num-bg, var(--wq-doc-primary));
+  color: var(--wq-hdeco-subsection-num-fg, #ffffff);
+  border: var(--wq-hdeco-subsection-num-border, none);
+  border-radius: var(--wq-hdeco-subsection-num-radius, 6px);
+  clip-path: var(--wq-hdeco-subsection-num-clip, none);
+  padding: var(--wq-hdeco-subsection-num-pad, 2px 7px);
+  box-shadow: var(--wq-hdeco-subsection-num-shadow, none);
+  min-width: 1.65em;
+  min-height: 1.65em;
+  font-size: 0.76em;
+  font-weight: 700;
+  line-height: 1;
+  margin-inline-end: 8px;
+}
+
+.wq-editor-pane[data-hdeco-subsection-num="none"] .wq-tiptap-prosemirror h2[data-latex-cmd="subsection"]::before,
+.wq-editor-pane[data-hdeco-subsection-num="none"] .wq-tiptap-prosemirror h3[data-latex-cmd="subsection"]::before,
+.wq-editor-pane[data-hdeco-subsection-num="none"] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h2:not([data-latex-cmd])::before,
+.wq-editor-pane[data-hdeco-subsection-num="none"] .wq-word-page.has-chapters .wq-tiptap-prosemirror h3:not([data-latex-cmd])::before {
+  content: none;
+  display: none;
+}
+
+.wq-editor-pane[data-hdeco-subsection-num="giant"] .wq-tiptap-prosemirror h2[data-latex-cmd="subsection"]:not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-subsection-num="giant"] .wq-tiptap-prosemirror h3[data-latex-cmd="subsection"]:not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-subsection-num="giant"] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h2:not([data-latex-cmd]):not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-subsection-num="giant"] .wq-word-page.has-chapters .wq-tiptap-prosemirror h3:not([data-latex-cmd]):not([data-starred="true"])::before {
+  font-size: 1.38em;
+  min-width: auto;
+  min-height: auto;
+  border-inline-end: 2px solid var(--wq-hdeco-subsection-sec, var(--wq-doc-accent));
+}
+
+.wq-editor-pane[data-hdeco-subsection-line="accent-line"] .wq-tiptap-prosemirror h2[data-latex-cmd="subsection"]::after,
+.wq-editor-pane[data-hdeco-subsection-line="accent-line"] .wq-tiptap-prosemirror h3[data-latex-cmd="subsection"]::after,
+.wq-editor-pane[data-hdeco-subsection-line="accent-line"] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h2:not([data-latex-cmd])::after,
+.wq-editor-pane[data-hdeco-subsection-line="accent-line"] .wq-word-page.has-chapters .wq-tiptap-prosemirror h3:not([data-latex-cmd])::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: -1px;
+  width: 56px;
+  height: 2.5px;
+  background: var(--wq-hdeco-subsection-accent, var(--wq-doc-primary));
+  border-radius: 2px;
+}
+
+/* --- SOUS-SOUS-SECTION (\subsubsection) --- */
+.wq-editor-pane[data-hdeco-subsubsection] .wq-tiptap-prosemirror h3[data-latex-cmd="subsubsection"],
+.wq-editor-pane[data-hdeco-subsubsection] .wq-tiptap-prosemirror h4[data-latex-cmd="subsubsection"],
+.wq-editor-pane[data-hdeco-subsubsection] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h3:not([data-latex-cmd]) {
+  position: relative;
+  background: var(--wq-hdeco-subsubsection-bg, transparent);
+  color: var(--wq-hdeco-subsubsection-fg, var(--wq-doc-h3-color));
+  border: var(--wq-hdeco-subsubsection-border, none);
+  border-inline-start: var(--wq-hdeco-subsubsection-border-start, none);
+  border-bottom: var(--wq-hdeco-subsubsection-border-bottom, none);
+  padding: var(--wq-hdeco-subsubsection-pad, 3px 0 4px);
+  border-radius: var(--wq-hdeco-subsubsection-radius, 5px);
+  box-shadow: var(--wq-hdeco-subsubsection-shadow, none);
+  text-align: var(--wq-hdeco-subsubsection-align, left);
+}
+
+.wq-editor-pane[data-hdeco-subsubsection] .wq-tiptap-prosemirror h3[data-latex-cmd="subsubsection"]:not([data-starred="true"])::before,
+.wq-editor-pane[data-hdeco-subsubsection] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h3:not([data-latex-cmd]):not([data-starred="true"])::before {
+  content: var(--wq-hdeco-subsubsection-prefix, "") counter(wq-h1) "." counter(wq-h2) "." counter(wq-h3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  background: var(--wq-hdeco-subsubsection-num-bg, var(--wq-doc-primary));
+  color: var(--wq-hdeco-subsubsection-num-fg, #ffffff);
+  border: var(--wq-hdeco-subsubsection-num-border, none);
+  border-radius: var(--wq-hdeco-subsubsection-num-radius, 5px);
+  clip-path: var(--wq-hdeco-subsubsection-num-clip, none);
+  padding: var(--wq-hdeco-subsubsection-num-pad, 1px 6px);
+  box-shadow: var(--wq-hdeco-subsubsection-num-shadow, none);
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-inline-end: 7px;
+}
+
+.wq-editor-pane[data-hdeco-subsubsection-num="none"] .wq-tiptap-prosemirror h3[data-latex-cmd="subsubsection"]::before,
+.wq-editor-pane[data-hdeco-subsubsection-num="none"] .wq-tiptap-prosemirror h4[data-latex-cmd="subsubsection"]::before,
+.wq-editor-pane[data-hdeco-subsubsection-num="none"] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h3:not([data-latex-cmd])::before {
+  content: none;
+  display: none;
+}
+
+.wq-editor-pane[data-hdeco-subsubsection-line="accent-line"] .wq-tiptap-prosemirror h3[data-latex-cmd="subsubsection"]::after,
+.wq-editor-pane[data-hdeco-subsubsection-line="accent-line"] .wq-tiptap-prosemirror h4[data-latex-cmd="subsubsection"]::after,
+.wq-editor-pane[data-hdeco-subsubsection-line="accent-line"] .wq-word-page:not(.has-chapters) .wq-tiptap-prosemirror h3:not([data-latex-cmd])::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: -1px;
+  width: 48px;
+  height: 2px;
+  background: var(--wq-hdeco-subsubsection-accent, var(--wq-doc-primary));
+  border-radius: 2px;
+}
+

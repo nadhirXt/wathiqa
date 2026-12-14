@@ -358,3 +358,162 @@ export function updateIncludegraphicsWidthAtLine(
 
   return lines.join(hasCrlf ? "\r\n" : "\n");
 }
+
+/* =========================================================================
+   4 Modes Word-Style Image Placement (Fixed [H], Wrapfigure, Grid 2-3, Free X/Y)
+   ========================================================================= */
+
+export type WordImageLayoutMode = "fixed" | "wrap" | "grid" | "free";
+
+export interface WordGridImageSlot {
+  imagePath: string;
+  caption?: string;
+  label?: string;
+}
+
+export interface WordInteractiveFigureSpec {
+  layoutMode: WordImageLayoutMode;
+  imagePath: string;
+  /** Fraction de `\textwidth` (`0.10`..`1.00`), équivalent à ~`widthFraction * 16 cm`. */
+  widthFraction: number;
+  alignment: FigureAlignment;
+  placement?: string;
+  caption: string;
+  label: string;
+  /** Pour `layoutMode === "wrap"` : `'l'` (gauche) ou `'r'` (droite). */
+  wrapSide?: "l" | "r";
+  /** Pour `layoutMode === "grid"` : 2 ou 3 images côte à côte. */
+  gridItems?: WordGridImageSlot[];
+  /** Pour `layoutMode === "free"` : coordonnées exactes en `cm` depuis le coin haut-gauche de la page. */
+  freeXCm?: number;
+  freeYCm?: number;
+  /** Pour `layoutMode === "free"` : couche devant (`front`) ou derrière (`behind`) le texte. */
+  freeLayer?: "front" | "behind";
+}
+
+function fmtCm(val: number | undefined, fallback: number): string {
+  const n = typeof val === "number" && Number.isFinite(val) ? Math.max(0, Math.min(28, val)) : fallback;
+  const rounded = Math.round(n * 100) / 100;
+  return Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+export function transpileWordInteractiveFigure(
+  spec: WordInteractiveFigureSpec,
+): TranspiledFigure {
+  const cleanFrac = clampWidthFraction(spec.widthFraction);
+  const imgPath = sanitizeLatexPath(spec.imagePath) || "example-image-a";
+  const cap = spec.caption.trim();
+  const lbl = sanitizeLatexLabel(spec.label);
+
+  // Mode 2 : Habillage texte (`wrapfigure`)
+  if (spec.layoutMode === "wrap") {
+    const side = spec.wrapSide === "r" ? "r" : "l";
+    const wrapFrac = Math.min(0.75, Math.max(0.18, cleanFrac));
+    const widthExpr = `${wrapFrac.toFixed(2).replace(/0$/, "")}\\textwidth`;
+    const lines: string[] = [
+      `\\begin{wrapfigure}{${side}}{${widthExpr}}`,
+      "  \\centering",
+      `  \\includegraphics[width=\\linewidth]{${imgPath}}`,
+    ];
+    if (cap) lines.push(`  \\caption{${cap}}`);
+    if (lbl) lines.push(`  \\label{${lbl}}`);
+    lines.push("\\end{wrapfigure}");
+    return {
+      latex: `${lines.join("\n")}\n`,
+      requiredPackages: ["graphicx", "wrapfig"],
+    };
+  }
+
+  // Mode 3 : Côte à côte 2 ou 3 colonnes (`subcaption`)
+  if (spec.layoutMode === "grid") {
+    const rawItems =
+      spec.gridItems && spec.gridItems.length >= 2
+        ? spec.gridItems.slice(0, 3)
+        : [
+            { imagePath: imgPath, caption: "" },
+            { imagePath: "example-image-b", caption: "" },
+          ];
+    const colFrac = rawItems.length === 3 ? "0.31" : "0.48";
+    const lines: string[] = [
+      "\\begin{figure}[H]",
+      "  \\centering",
+    ];
+    rawItems.forEach((slot, idx) => {
+      const slotPath = sanitizeLatexPath(slot.imagePath) || "example-image-a";
+      lines.push(`  \\begin{subfigure}[b]{${colFrac}\\textwidth}`);
+      lines.push("    \\centering");
+      lines.push(`    \\includegraphics[width=\\textwidth]{${slotPath}}`);
+      if (slot.caption?.trim()) {
+        lines.push(`    \\caption{${slot.caption.trim()}}`);
+      }
+      const slotLbl = slot.label ? sanitizeLatexLabel(slot.label) : "";
+      if (slotLbl) {
+        lines.push(`    \\label{${slotLbl}}`);
+      }
+      lines.push("  \\end{subfigure}");
+      if (idx < rawItems.length - 1) {
+        lines.push("  \\hfill");
+      }
+    });
+    if (cap) lines.push(`  \\caption{${cap}}`);
+    if (lbl) lines.push(`  \\label{${lbl}}`);
+    lines.push("\\end{figure}");
+    return {
+      latex: `${lines.join("\n")}\n`,
+      requiredPackages: ["graphicx", "float", "subcaption"],
+    };
+  }
+
+  // Mode 4 : Position libre exacte `(X, Y cm)` sur la page (`eso-pic` 1 passe, devant ou derrière le texte)
+  if (spec.layoutMode === "free") {
+    const xStr = fmtCm(spec.freeXCm, 3);
+    const yStr = fmtCm(spec.freeYCm, 5);
+    const layer = spec.freeLayer === "behind" ? "behind" : "front";
+    const shipoutCmd =
+      layer === "behind" ? "\\AddToShipoutPictureBG*" : "\\AddToShipoutPictureFG*";
+    const boxWidthExpr =
+      cleanFrac >= 0.995
+        ? "\\textwidth"
+        : `${cleanFrac.toFixed(2).replace(/0$/, "")}\\textwidth`;
+    const pkgs = ["graphicx", "eso-pic"];
+    const lines: string[] = [
+      `% wathiqa:free-figure-begin layer=${layer}`,
+      `${shipoutCmd}{%`,
+      "  \\AtPageUpperLeft{%",
+      `    \\put(\\LenToUnit{${xStr}cm},\\LenToUnit{-${yStr}cm}){%`,
+      "      \\raisebox{-\\height}{%",
+      `        \\begin{minipage}{${boxWidthExpr}}`,
+      "          \\centering",
+      `          \\includegraphics[width=\\linewidth]{${imgPath}}`,
+    ];
+    if (cap) {
+      pkgs.push("caption");
+      lines.push(`          \\captionof{figure}{${cap}}`);
+      if (lbl) {
+        lines.push(`          \\label{${lbl}}`);
+      }
+    }
+    lines.push("        \\end{minipage}%");
+    lines.push("      }%");
+    lines.push("    }%");
+    lines.push("  }%");
+    lines.push("}");
+    lines.push("% wathiqa:free-figure-end");
+    return {
+      latex: `${lines.join("\n")}\n`,
+      requiredPackages: pkgs,
+    };
+  }
+
+  // Mode 1 (Défaut) : Fixe ici (`[H]`, alignement gauche / centre / droite, sans dérive flottante)
+  const placement = spec.placement ? normalizePlacement(spec.placement) : "H";
+  return transpileFigureLatex({
+    kind: "single",
+    imagePath: imgPath,
+    widthFraction: cleanFrac,
+    placement,
+    alignment: spec.alignment || "center",
+    caption: cap,
+    label: spec.label,
+  });
+}

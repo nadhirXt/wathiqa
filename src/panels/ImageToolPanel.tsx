@@ -27,12 +27,12 @@ interface ImageToolPanelProps {
 }
 
 const PLACEMENT_OPTIONS = [
-  { value: "htbp", label: "htbp (Auto recommandé)" },
+  { value: "H", label: "H (Fixe ici — défaut Word)" },
+  { value: "htbp", label: "htbp (Flottant LaTeX auto)" },
   { value: "h!", label: "h! (Ici en priorité)" },
   { value: "t", label: "t (Haut de page)" },
   { value: "b", label: "b (Bas de page)" },
   { value: "p", label: "p (Page dédiée)" },
-  { value: "H", label: "H (Position stricte)" },
 ];
 
 export function ImageToolPanel({
@@ -58,7 +58,7 @@ export function ImageToolPanel({
     initialPaths[0] ?? "example-image-a",
   );
   const [widthPercent, setWidthPercent] = useState<number>(75);
-  const [placement, setPlacement] = useState<string>("htbp");
+  const [placement, setPlacement] = useState<string>("H");
   const [alignment, setAlignment] = useState<FigureAlignment>("center");
   const [caption, setCaption] = useState<string>("Légende de la figure.");
   const [label, setLabel] = useState<string>(

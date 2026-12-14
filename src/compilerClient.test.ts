@@ -44,6 +44,14 @@ describe("Détection de moteur et libellés deux vitesses (T1.3 & T1.5)", () => 
       previewDetectedEngine("\\documentclass{article}\n% تعليق عربي فقط\n\\begin{document}\nBonjour\\end{document}"),
       "pdflatex",
     );
+    assert.equal(
+      previewDetectedEngine("\\documentclass{article}\n\\begin{document}\n{\\fontspec{TeX Gyre Pagella} Texte}\\end{document}"),
+      "lualatex",
+    );
+    assert.equal(
+      previewDetectedEngine("\\documentclass{article}\n\\usepackage{unicode-math}\n\\begin{document}\n$x$\\end{document}"),
+      "lualatex",
+    );
   });
 
   it("formate clairement le mode d'accélération affiché à l'utilisateur", () => {

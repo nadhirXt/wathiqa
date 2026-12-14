@@ -125,6 +125,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   const showCoverPageStudio = useUiStore((s) => s.showCoverPageStudio);
   const showTexEnvModal = useUiStore((s) => s.showTexEnvModal);
   const tikzInitialHeadingLevel = useUiStore((s) => s.tikzInitialHeadingLevel);
+  const tikzInitialHeadingFigure = useUiStore(
+    (s) => s.tikzInitialHeadingFigure,
+  );
   const tikzEditTarget = useUiStore((s) => s.tikzEditTarget);
 
   const setErrorMsg = useUiStore((s) => s.setErrorMsg);
@@ -242,6 +245,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             uiLang={uiLang}
             initialPayload={tikzEditTarget?.payload ?? null}
             initialHeadingLevel={tikzInitialHeadingLevel}
+            initialHeadingFigure={tikzInitialHeadingFigure}
             customTikzHeadings={activeThemeConfig?.customTikzHeadings}
             onAssignTikzHeading={onAssignTikzHeading}
             tikzNumbering={activeThemeConfig?.tikzNumbering}
