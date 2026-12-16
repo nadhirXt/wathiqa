@@ -77,7 +77,7 @@ function resolveVisualColor(
   if (palette) {
     if (trimmed === "WathiqaPrimary") return `#${normalizeHexColor(palette.primary, "1E3A5F")}`;
     if (trimmed === "WathiqaAccent") return `#${normalizeHexColor(palette.accent, "0F766E")}`;
-    if (trimmed === "WathiqaText") return `#${normalizeHexColor(palette.text, "0F172A")}`;
+    if (trimmed === "WathiqaText") return `#${normalizeHexColor(palette.text, "181A1F")}`;
     if (trimmed === "WathiqaMuted") return `#${normalizeHexColor(palette.muted, "64748B")}`;
     if (trimmed === "WathiqaSurface") return `#${normalizeHexColor(palette.surface, "F8FAFC")}`;
     if (trimmed === "WathiqaBorder") return `#${normalizeHexColor(palette.border, "CBD5E1")}`;
@@ -200,22 +200,11 @@ const KatexInlineLabel: React.FC<{
   return (
     <div
       ref={hostRef}
+      className="wq-tikz-label-box"
       style={{
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        textAlign: "center",
         color,
         fontSize: fontSizePx,
         fontFamily: fontFamily || '"Latin Modern Roman", Georgia, serif',
-        lineHeight: 1.2,
-        pointerEvents: "none",
-        userSelect: "none",
-        padding: "2px 4px",
-        boxSizing: "border-box",
       }}
     />
   );
@@ -428,12 +417,12 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
     }
 
     const isSelected = edge.id === selectedEdgeId;
-    const stroke = resolveVisualColor(edge.strokeColor, "#1e293b", themePalette);
+    const stroke = resolveVisualColor(edge.strokeColor, "#334155", themePalette);
 
     return (
       <g
         key={edge.id}
-        style={{ cursor: "pointer" }}
+        className="wq-tikz-edge-hit"
         onPointerDown={(e) => {
           e.stopPropagation();
           onSelectNode(null);
@@ -455,7 +444,7 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
           <foreignObject x={midX - 58} y={midY - 22} width={116} height={24}>
             <KatexInlineLabel
               text={edge.label}
-              color={isSelected ? "#1d4ed8" : "#0f172a"}
+              color={isSelected ? "#1d4ed8" : "#181a1f"}
               fontSizePx={11}
               fontFamily={themeFontFamily}
             />
@@ -468,6 +457,7 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
   return (
     <div
       tabIndex={0}
+      className="wq-tikz-canvas-card"
       onKeyDown={(e) => {
         if (e.key === "Delete" || e.key === "Backspace") {
           if (selectedNodeId || selectedEdgeId) {
@@ -475,14 +465,6 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
             onDeleteSelection();
           }
         }
-      }}
-      style={{
-        display: "inline-block",
-        background: "#ffffff",
-        borderRadius: 8,
-        boxShadow: "0 16px 40px rgba(0,0,0,0.45)",
-        outline: "none",
-        overflow: "hidden",
       }}
     >
       <svg
@@ -494,7 +476,7 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
           onSelectNode(null);
           onSelectEdge(null);
         }}
-        style={{ display: "block", userSelect: "none" }}
+        className="wq-tikz-canvas-svg"
       >
         <defs>
           <marker
@@ -520,7 +502,7 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
             <path d="M 10 1.2 L 0 5 L 10 8.8 L 7.8 5 z" fill="context-stroke" />
           </marker>
           <filter id="wq-tikz-shadow" x="-15%" y="-15%" width="135%" height="135%">
-            <feDropShadow dx="2" dy="2.5" stdDeviation="2" floodColor="#0f172a" floodOpacity="0.22" />
+            <feDropShadow dx="2" dy="2.5" stdDeviation="2" floodColor="#181a1f" floodOpacity="0.22" />
           </filter>
           <pattern
             id="wq-tikz-grid"
@@ -647,7 +629,7 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
           const isHovered = node.id === hoveredNodeId;
           const fill = resolveVisualColor(node.fillColor, "#ffffff", themePalette);
           const stroke = resolveVisualColor(node.strokeColor, "#1e3a5f", themePalette);
-          const textColor = resolveVisualColor(node.textColor, "#0f172a", themePalette);
+          const textColor = resolveVisualColor(node.textColor, "#181a1f", themePalette);
           const sw = Math.max(1.2, (node.strokeWidthPt ?? 0.8) * 1.6);
           const dash = strokeDash(node.strokeStyle);
           const filter = node.dropShadow ? "url(#wq-tikz-shadow)" : undefined;
@@ -668,7 +650,7 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
           return (
             <g
               key={node.id}
-              style={{ cursor: "move" }}
+              className="wq-tikz-node-group"
               onPointerEnter={() => setHoveredNodeId(node.id)}
               onPointerLeave={() => setHoveredNodeId((prev) => (prev === node.id ? null : prev))}
               onPointerDown={(e) => {
@@ -712,9 +694,8 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
                 {/* KaTeX-capable node label with full per-node typography */}
                 <foreignObject x={x} y={y} width={w} height={h}>
                   <div
+                    className="wq-tikz-node-fo-wrap"
                     style={{
-                      width: "100%",
-                      height: "100%",
                       fontWeight: node.fontBold ? 700 : 500,
                       fontStyle: node.fontItalic ? "italic" : "normal",
                       textAlign: node.textAlign ?? "center",
@@ -743,7 +724,7 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
                     fill="#3b6fd9"
                     stroke="#ffffff"
                     strokeWidth={1.5}
-                    style={{ cursor: "nwse-resize" }}
+                    className="wq-tikz-handle-se"
                     onPointerDown={(ev) => {
                       ev.stopPropagation();
                       setResizingNode({
@@ -768,7 +749,7 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
                     fill="#3b6fd9"
                     stroke="#ffffff"
                     strokeWidth={1.2}
-                    style={{ cursor: "ew-resize" }}
+                    className="wq-tikz-handle-e"
                     onPointerDown={(ev) => {
                       ev.stopPropagation();
                       setResizingNode({
@@ -793,7 +774,7 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
                     fill="#3b6fd9"
                     stroke="#ffffff"
                     strokeWidth={1.2}
-                    style={{ cursor: "ns-resize" }}
+                    className="wq-tikz-handle-s"
                     onPointerDown={(ev) => {
                       ev.stopPropagation();
                       setResizingNode({
@@ -828,7 +809,7 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
                     fill="#ffffff"
                     stroke="#3b6fd9"
                     strokeWidth={2}
-                    style={{ cursor: "grab" }}
+                    className="wq-tikz-handle-rot"
                     onPointerDown={(ev) => {
                       ev.stopPropagation();
                       setRotatingNode({ id: node.id, cx, cy });
@@ -852,7 +833,7 @@ export const TikzSvgCanvas: React.FC<TikzSvgCanvasProps> = ({
                       fill="#ffffff"
                       stroke="#3b6fd9"
                       strokeWidth={1.8}
-                      style={{ cursor: "crosshair" }}
+                      className="wq-tikz-anchor-port"
                       onPointerDown={(ev) => {
                         ev.stopPropagation();
                         setConnecting({

@@ -1,4 +1,5 @@
 import { type CSSProperties, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   buildThemeColorRegistry,
   LATEX_ORIGINAL_MAIN_FONT,
@@ -16,15 +17,25 @@ import { useThemeStore } from "../stores/useThemeStore.ts";
 import { buildFontOptionsList } from "../themeClient.ts";
 
 export function useWorkspaceDerivedState() {
-  const docContent = useDocumentStore((s) => s.doc.content);
-  const entries = useDocumentStore((s) => s.entries);
-  const projectAssets = useDocumentStore((s) => s.projectAssets);
-  const bilingualMode = useDocumentStore((s) => s.bilingualMode);
+  const { docContent, entries, projectAssets, bilingualMode } =
+    useDocumentStore(
+      useShallow((s) => ({
+        docContent: s.doc.content,
+        entries: s.entries,
+        projectAssets: s.projectAssets,
+        bilingualMode: s.bilingualMode,
+      })),
+    );
 
-  const activeThemeConfig = useThemeStore((s) => s.activeThemeConfig);
-  const ephemeralTheme = useThemeStore((s) => s.ephemeralTheme);
-  const fontsCatalog = useThemeStore((s) => s.fontsCatalog);
-  const liveCssVars = useThemeStore((s) => s.liveCssVars);
+  const { activeThemeConfig, ephemeralTheme, fontsCatalog, liveCssVars } =
+    useThemeStore(
+      useShallow((s) => ({
+        activeThemeConfig: s.activeThemeConfig,
+        ephemeralTheme: s.ephemeralTheme,
+        fontsCatalog: s.fontsCatalog,
+        liveCssVars: s.liveCssVars,
+      })),
+    );
 
   const localPackageIndex = useCompilerStore((s) => s.localPackageIndex);
 

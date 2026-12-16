@@ -20,6 +20,11 @@ import {
 import { emitHeadingsSection } from "./headings.ts";
 import { emitTikzNumberingSection } from "./numbering.ts";
 import {
+  pageFrameExtensionHook,
+  VALID_PAGE_FRAME_BADGE_STYLES,
+  VALID_PAGE_FRAME_BORDER_STYLES,
+} from "./pageFrame.ts";
+import {
   getTocPresetDefaults,
   tocExtensionHook,
   VALID_TOC_BADGE_SHAPES,
@@ -105,6 +110,11 @@ export {
   VALID_TOC_PRESETS,
 };
 export {
+  pageFrameExtensionHook,
+  VALID_PAGE_FRAME_BADGE_STYLES,
+  VALID_PAGE_FRAME_BORDER_STYLES,
+};
+export {
   checkThemeFileProtection,
   ensureThemeInputInDocument,
   injectInlineThemeInPreamble,
@@ -121,6 +131,7 @@ export {
  */
 export const DEFAULT_THEME_EXTENSIONS: readonly ThemeExtensionHook[] = [
   tocExtensionHook,
+  pageFrameExtensionHook,
 ];
 
 const GRANULAR_HEADING_LEVELS: readonly HeadingLevelId[] = [

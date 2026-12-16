@@ -1,9 +1,11 @@
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { getUiDirection, UI_TRANSLATIONS, type UiLang } from "../i18n/index.ts";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { getUiDirection, UI_TRANSLATIONS } from "../i18n/index.ts";
 import type { QuickGlobalPresetId } from "../panels/DocumentStyleCards.tsx";
 import { useDocumentStore } from "../stores/useDocumentStore.ts";
 import { useUiStore } from "../stores/useUiStore.ts";
+import { IconSearch } from "./UiIcons.tsx";
 
 import {
   filterPaletteCommands,
@@ -17,35 +19,61 @@ export interface CommandPaletteProps {
   onSave: () => Promise<void>;
   onInsertDisplayEquation: () => void;
   onApplyQuickPreset: (preset: QuickGlobalPresetId) => void;
+  onImportDocx?: () => void;
 }
 
-export const CommandPalette: React.FC<CommandPaletteProps> = ({
+export const CommandPalette: React.FC<CommandPaletteProps> = memo(({
   onCompileFull,
   onSave,
   onInsertDisplayEquation,
   onApplyQuickPreset,
+  onImportDocx,
 }) => {
-  const isOpen = useUiStore((s) => s.showCommandPalette);
-  const uiLang = useUiStore((s) => s.uiLang);
-  const uiMode = useUiStore((s) => s.uiMode);
-  const setShowCommandPalette = useUiStore((s) => s.setShowCommandPalette);
-  const setShowWelcomeScreen = useUiStore((s) => s.setShowWelcomeScreen);
-  const setShowTableEditor = useUiStore((s) => s.setShowTableEditor);
-  const setShowImageTool = useUiStore((s) => s.setShowImageTool);
-  const openTikzStudio = useUiStore((s) => s.openTikzStudio);
-  const setShowCoverPageStudio = useUiStore((s) => s.setShowCoverPageStudio);
-  const openDocumentStyleCard = useUiStore((s) => s.openDocumentStyleCard);
-  const setUiMode = useUiStore((s) => s.setUiMode);
-  const setUiLang = useUiStore((s) => s.setUiLang);
-  const setShowPdfViewer = useUiStore((s) => s.setShowPdfViewer);
-  const setShowMathSymbols = useUiStore((s) => s.setShowMathSymbols);
-  const setShowCodeWindow = useUiStore((s) => s.setShowCodeWindow);
-  const setShowTexEnvModal = useUiStore((s) => s.setShowTexEnvModal);
+  const {
+    isOpen,
+    uiLang,
+    uiMode,
+    setShowCommandPalette,
+    setShowWelcomeScreen,
+    setShowTableEditor,
+    setShowImageTool,
+    openTikzStudio,
+    setShowCoverPageStudio,
+    openDocumentStyleCard,
+    setUiMode,
+    setUiLang,
+    setShowPdfViewer,
+    setShowMathSymbols,
+    setShowCodeWindow,
+    setShowTexEnvModal,
+    setShowBibManager,
+  } = useUiStore(
+    useShallow((s) => ({
+      isOpen: s.showCommandPalette,
+      uiLang: s.uiLang,
+      uiMode: s.uiMode,
+      setShowCommandPalette: s.setShowCommandPalette,
+      setShowWelcomeScreen: s.setShowWelcomeScreen,
+      setShowTableEditor: s.setShowTableEditor,
+      setShowImageTool: s.setShowImageTool,
+      openTikzStudio: s.openTikzStudio,
+      setShowCoverPageStudio: s.setShowCoverPageStudio,
+      openDocumentStyleCard: s.openDocumentStyleCard,
+      setUiMode: s.setUiMode,
+      setUiLang: s.setUiLang,
+      setShowPdfViewer: s.setShowPdfViewer,
+      setShowMathSymbols: s.setShowMathSymbols,
+      setShowCodeWindow: s.setShowCodeWindow,
+      setShowTexEnvModal: s.setShowTexEnvModal,
+      setShowBibManager: s.setShowBibManager,
+    })),
+  );
   const setDroppedImages = useDocumentStore((s) => s.setDroppedImages);
 
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   const t = UI_TRANSLATIONS[uiLang];
   const dir = getUiDirection(uiLang);
@@ -107,6 +135,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         run: () => {
           setShowWelcomeScreen(false);
           openTikzStudio({ headingLevel: null, editTarget: null });
+        },
+      },
+      {
+        id: "open-bib-manager",
+        label: uiLang === "ar" ? "مدير المراجع (.bib / DOI / ISBN / Zotero)" : uiLang === "en" ? "Bibliography Manager (.bib / DOI / ISBN / Zotero)" : "Gestionnaire de bibliographie (.bib / DOI / ISBN / Zotero)",
+        category: catInsert,
+        keywords: ["bib", "bibtex", "bibliography", "bibliographie", "cite", "citation", "doi", "isbn", "zotero", "apa", "ieee", "مراجع", "اقتباس"],
+        run: () => {
+          setShowWelcomeScreen(false);
+          setShowBibManager(true);
         },
       },
       {
@@ -216,6 +254,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: "import-docx",
+        label: t.welcomeImportDocxBtn,
+        category: catDoc,
+        keywords: ["docx", "word", "import", "importer", "convert", "استيراد", "وورد"],
+        run: () => {
+          onImportDocx?.();
+        },
+      },
+      {
         id: "welcome-screen",
         label: t.btnNew,
         category: catDoc,
@@ -233,11 +280,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   }, [
     onApplyQuickPreset,
     onCompileFull,
+    onImportDocx,
     onInsertDisplayEquation,
     onSave,
     openDocumentStyleCard,
     openTikzStudio,
     setDroppedImages,
+    setShowBibManager,
     setShowCodeWindow,
     setShowCoverPageStudio,
     setShowImageTool,
@@ -258,6 +307,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     [commands, query],
   );
 
+  // Regroupement par catégorie tout en conservant l'index global pour la navigation clavier
+  const grouped = useMemo(() => {
+    const groups: Array<{
+      category: string;
+      items: Array<{ cmd: PaletteCommand; flatIndex: number }>;
+    }> = [];
+    const byCat = new Map<string, Array<{ cmd: PaletteCommand; flatIndex: number }>>();
+    filtered.forEach((cmd, flatIndex) => {
+      let bucket = byCat.get(cmd.category);
+      if (!bucket) {
+        bucket = [];
+        byCat.set(cmd.category, bucket);
+        groups.push({ category: cmd.category, items: bucket });
+      }
+      bucket.push({ cmd, flatIndex });
+    });
+    return groups;
+  }, [filtered]);
+
   useEffect(() => {
     if (isOpen) {
       setQuery("");
@@ -271,6 +339,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       setSelectedIndex(0);
     }
   }, [filtered.length, selectedIndex]);
+
+  useEffect(() => {
+    if (!isOpen || !listRef.current) return;
+    const activeEl = listRef.current.querySelector<HTMLElement>(
+      `[data-cmd-index="${selectedIndex}"]`,
+    );
+    activeEl?.scrollIntoView({ block: "nearest" });
+  }, [isOpen, selectedIndex]);
 
   if (!isOpen) {
     return null;
@@ -293,6 +369,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     >
       <div className="wq-cmd-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="wq-cmd-input-row">
+          <span className="wq-cmd-search-icon" aria-hidden="true">
+            <IconSearch size={16} />
+          </span>
           <input
             ref={inputRef}
             type="text"
@@ -326,34 +405,56 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             placeholder={t.cmdPalettePlaceholder}
             aria-label={t.cmdPalettePlaceholder}
           />
+          <span className="wq-cmd-count">{filtered.length}</span>
           <kbd className="wq-kbd">Esc</kbd>
         </div>
 
-        <ul className="wq-cmd-list" role="listbox">
+        <div className="wq-cmd-list" ref={listRef} role="listbox">
           {filtered.length === 0 ? (
-            <li className="wq-cmd-empty">{t.cmdPaletteEmpty}</li>
+            <div className="wq-cmd-empty">{t.cmdPaletteEmpty}</div>
           ) : (
-            filtered.map((cmd, idx) => (
-              <li key={cmd.id} role="option" aria-selected={idx === selectedIndex}>
-                <button
-                  type="button"
-                  className={`wq-cmd-item ${idx === selectedIndex ? "is-selected" : ""}`}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  onClick={() => executeCommand(cmd)}
-                >
-                  <span className="wq-cmd-item-main">
-                    <span className="wq-cmd-cat">{cmd.category}</span>
-                    <span className="wq-cmd-label">{cmd.label}</span>
-                  </span>
-                  {cmd.shortcut && <kbd className="wq-kbd">{cmd.shortcut}</kbd>}
-                </button>
-              </li>
+            grouped.map((group) => (
+              <div key={group.category} className="wq-cmd-group">
+                <div className="wq-cmd-group-heading">{group.category}</div>
+                {group.items.map(({ cmd, flatIndex }) => (
+                  <button
+                    key={cmd.id}
+                    type="button"
+                    role="option"
+                    aria-selected={flatIndex === selectedIndex}
+                    data-cmd-index={flatIndex}
+                    className={`wq-cmd-item ${flatIndex === selectedIndex ? "is-selected" : ""}`}
+                    onMouseEnter={() => setSelectedIndex(flatIndex)}
+                    onClick={() => executeCommand(cmd)}
+                  >
+                    <span className="wq-cmd-item-main">
+                      <span className="wq-cmd-label">{cmd.label}</span>
+                    </span>
+                    {cmd.shortcut && (
+                      <span className="wq-cmd-shortcut-keys" dir="ltr">
+                        {cmd.shortcut.split("+").map((keyPart) => (
+                          <kbd key={keyPart} className="wq-kbd">
+                            {keyPart}
+                          </kbd>
+                        ))}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
             ))
           )}
-        </ul>
+        </div>
 
-        <div className="wq-cmd-footer">{t.cmdPaletteHint}</div>
+        <div className="wq-cmd-footer">
+          <span>{t.cmdPaletteHint}</span>
+          <span className="wq-cmd-footer-keys" dir="ltr">
+            <kbd className="wq-kbd">↑↓</kbd>
+            <kbd className="wq-kbd">↵</kbd>
+            <kbd className="wq-kbd">Esc</kbd>
+          </span>
+        </div>
       </div>
     </div>
   );
-};
+});

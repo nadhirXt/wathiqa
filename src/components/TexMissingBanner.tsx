@@ -2,6 +2,7 @@ import type React from "react";
 import { UI_TRANSLATIONS } from "../i18n/index.ts";
 import { useCompilerStore } from "../stores/useCompilerStore.ts";
 import { useUiStore } from "../stores/useUiStore.ts";
+import { IconClose, IconSettings } from "./UiIcons.tsx";
 
 export const TexMissingBanner: React.FC = () => {
   const texEnvInfo = useCompilerStore((s) => s.texEnvInfo);
@@ -34,17 +35,20 @@ export const TexMissingBanner: React.FC = () => {
       <div className="wq-tex-missing-actions">
         <button
           type="button"
-          className="wq-btn wq-btn-primary"
+          className="wq-modal-btn is-sm is-primary"
           onClick={() => setShowTexEnvModal(true)}
         >
-          {t.texMissingConfigBtn}
+          <IconSettings size={13} />
+          <span>{t.texMissingConfigBtn}</span>
         </button>
         <button
           type="button"
-          className="wq-btn-inline"
+          className="wq-modal-close-btn"
           onClick={dismissTexBanner}
+          aria-label={t.close}
+          title={t.close}
         >
-          {t.close}
+          <IconClose size={14} />
         </button>
       </div>
     </div>

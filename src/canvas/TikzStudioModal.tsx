@@ -36,6 +36,28 @@ import {
   type TikzStandaloneResult,
 } from "../compilerClient.ts";
 import { ColorPalettePicker } from "../components/ColorPalettePicker.tsx";
+import {
+  IconAlignCenter,
+  IconAlignCenterV,
+  IconAlignLeft,
+  IconAlignRight,
+  IconBringFront,
+  IconCheck,
+  IconClose,
+  IconCode,
+  IconCopy,
+  IconGrid,
+  IconMagnet,
+  IconPalette,
+  IconPlay,
+  IconPlus,
+  IconRedo,
+  IconSave,
+  IconSendBack,
+  IconTikz,
+  IconTrash,
+  IconUndo,
+} from "../components/UiIcons.tsx";
 import { isTauriRuntime } from "../fsClient.ts";
 import { getUiDirection, type UiLang } from "../i18n/translations.ts";
 import {
@@ -557,6 +579,18 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
   );
   const transpiledRaw = useMemo(() => transpileTikzToLatex(spec), [spec]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const selectedNode = spec.nodes.find((n) => n.id === selectedNodeId) ?? null;
@@ -644,7 +678,7 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
       label: shape === "circle" ? `${idx}` : `Élément ${idx}`,
       fillColor: shape === "circle" ? primaryHex : "#F8FAFC",
       strokeColor: primaryHex,
-      textColor: shape === "circle" ? "#FFFFFF" : "#0F172A",
+      textColor: shape === "circle" ? "#FFFFFF" : "#181A1F",
       strokeWidthPt: 1,
     };
     setSpec((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
@@ -761,133 +795,65 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
     });
   };
 
-  const btnStyle: React.CSSProperties = {
-    padding: "5px 9px",
-    borderRadius: 5,
-    border: "1px solid var(--border-solid)",
-    background: "var(--bg-surface)",
-    color: "var(--text-light)",
-    fontSize: 11.5,
-    cursor: "pointer",
-  };
-
-  const inputStyle: React.CSSProperties = {
-    width: "100%",
-    padding: "5px 7px",
-    borderRadius: 5,
-    border: "1px solid var(--border-solid)",
-    background: "var(--bg-app)",
-    color: "var(--text-light)",
-    fontSize: 12,
-    boxSizing: "border-box",
-  };
-
-  const labelStyle: React.CSSProperties = {
-    fontSize: 11,
-    color: "var(--text-secondary)",
-    display: "block",
-    marginBottom: 3,
-  };
-
   const userSavedList = allDecorations.filter((d) => !d.builtin);
   const builtinList = allDecorations.filter((d) => d.builtin);
 
   return (
     <div
       dir={dir}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 1220,
-        background: "rgba(10, 11, 13, 0.78)",
-        display: "flex",
-        flexDirection: "column",
-        color: "var(--text-light)",
-        fontFamily: "var(--font-ui)",
-      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Atelier TikZ"
+      className="wq-studio-backdrop"
     >
       {/* Header Toolbar */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "8px 14px",
-          background: "var(--bg-panel)",
-          borderBottom: "1px solid var(--bg-surface)",
-          gap: 10,
-          flexWrap: "wrap",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <strong style={{ fontSize: 14, color: "var(--text-light)" }}>
-            Atelier TikZ
+      <div className="wq-studio-topbar">
+        <div className="wq-studio-topbar-group">
+          <strong className="wq-studio-title">
+            <IconTikz size={16} />
+            <span>Atelier TikZ</span>
           </strong>
-          <div
-            style={{
-              display: "inline-flex",
-              borderRadius: 6,
-              border: "1px solid var(--border-solid)",
-              overflow: "hidden",
-            }}
-          >
+          <div className="wq-studio-segmented" role="group" aria-label="Mode de l'atelier TikZ">
             <button
               type="button"
+              aria-pressed={studioMode === "decoration"}
               onClick={() => setStudioMode("decoration")}
-              style={{
-                ...btnStyle,
-                border: "none",
-                borderRadius: 0,
-                background: studioMode === "decoration" ? "var(--accent-primary)" : "var(--bg-panel)",
-                color: studioMode === "decoration" ? "#fff" : "var(--text-secondary)",
-                fontWeight: studioMode === "decoration" ? 700 : 500,
-              }}
+              className={`wq-studio-seg-btn${studioMode === "decoration" ? " is-active" : ""}`}
             >
               Décorations
             </button>
             <button
               type="button"
+              aria-pressed={studioMode === "diagram"}
               onClick={() => setStudioMode("diagram")}
-              style={{
-                ...btnStyle,
-                border: "none",
-                borderRadius: 0,
-                background: studioMode === "diagram" ? "var(--accent-primary)" : "var(--bg-panel)",
-                color: studioMode === "diagram" ? "#fff" : "var(--text-secondary)",
-                fontWeight: studioMode === "diagram" ? 700 : 500,
-              }}
+              className={`wq-studio-seg-btn${studioMode === "diagram" ? " is-active" : ""}`}
             >
               Schémas
             </button>
           </div>
-          <span
-            style={{
-              fontSize: 11,
-              color: "#a9c1f2",
-              background: "rgba(30, 58, 138, 0.35)",
-              padding: "2px 8px",
-              borderRadius: 4,
-            }}
-          >
+          <span className="wq-studio-meta-pill">
             {estimatedWidthCm.toFixed(1)} cm ·{" "}
             {deps.tikzLibraries.length > 0 ? deps.tikzLibraries.join(", ") : "TikZ pur"}
           </span>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <div className="wq-studio-topbar-group">
           <button
             type="button"
-            style={{ ...btnStyle, background: showGrid ? "var(--accent-primary)" : "var(--bg-surface)" }}
+            aria-pressed={showGrid}
+            className={`wq-studio-btn${showGrid ? " is-active" : ""}`}
             onClick={() => setShowGrid((v) => !v)}
           >
-            Grille
+            <IconGrid size={14} />
+            <span>Grille</span>
           </button>
           <select
+            aria-label="Pas de grille"
             value={spec.gridStepCm}
             onChange={(e) =>
               setSpec((p) => ({ ...p, gridStepCm: Number(e.target.value) }))
             }
-            style={{ ...inputStyle, width: "auto" }}
+            className="wq-studio-select is-auto"
           >
             <option value={0.25}>0.25 cm</option>
             <option value={0.5}>0.5 cm</option>
@@ -895,202 +861,174 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
           </select>
           <button
             type="button"
-            style={{ ...btnStyle, background: snapToGrid ? "var(--accent-primary)" : "var(--bg-surface)" }}
+            aria-pressed={snapToGrid}
+            className={`wq-studio-btn${snapToGrid ? " is-active" : ""}`}
             onClick={() => setSnapToGrid((v) => !v)}
           >
-            Aimant
+            <IconMagnet size={14} />
+            <span>Aimant</span>
           </button>
-          <button type="button" style={btnStyle} onClick={handleSyncThemeColors}>
-            Thème
+          <button type="button" className="wq-studio-btn" onClick={handleSyncThemeColors}>
+            <IconPalette size={14} />
+            <span>Thème</span>
           </button>
           <select
+            aria-label="Zoom du canvas"
             value={zoom}
             onChange={(e) => setZoom(Number(e.target.value))}
-            style={{ ...inputStyle, width: "auto" }}
+            className="wq-studio-select is-auto"
           >
             <option value={0.8}>80%</option>
             <option value={1}>100%</option>
             <option value={1.2}>120%</option>
           </select>
-          <button type="button" style={btnStyle} onClick={() => setShowCode((v) => !v)}>
-            {showCode ? "Canvas SVG" : "Code TikZ"}
+          <button
+            type="button"
+            aria-pressed={showCode}
+            className={`wq-studio-btn${showCode ? " is-active" : ""}`}
+            onClick={() => setShowCode((v) => !v)}
+          >
+            <IconCode size={14} />
+            <span>{showCode ? "Canvas SVG" : "Code TikZ"}</span>
           </button>
           <button
             type="button"
-            style={{
-              ...btnStyle,
-              borderColor:
-                standaloneProbe?.success === true
-                  ? "var(--accent-primary)"
-                  : standaloneProbe?.success === false
-                    ? "var(--danger-soft)"
-                    : "var(--border-solid)",
-            }}
+            className={`wq-studio-btn${
+              standaloneProbe?.success === true
+                ? " is-probe-ok"
+                : standaloneProbe?.success === false
+                  ? " is-probe-err"
+                  : ""
+            }`}
             disabled={isProbingPdf}
             onClick={() => void handleRunStandaloneProbe()}
             title="Compiler ce schéma isolément via standalone (< 1 s) et mesurer les Overfull \hbox"
           >
-            {isProbingPdf
-              ? "Test PDF…"
-              : standaloneProbe?.success
-                ? `PDF OK (${standaloneProbe.durationMs} ms)`
-                : "Tester PDF (< 1 s)"}
+            <IconPlay size={13} />
+            <span>
+              {isProbingPdf
+                ? "Test PDF…"
+                : standaloneProbe?.success
+                  ? `PDF OK (${standaloneProbe.durationMs} ms)`
+                  : "Tester PDF (< 1 s)"}
+            </span>
           </button>
           {studioMode === "decoration" && (
             <button
               type="button"
               onClick={handleSaveToLibrary}
-              style={{
-                ...btnStyle,
-                background: "var(--accent-primary)",
-                borderColor: "var(--accent-primary)",
-                color: "#fff",
-                fontWeight: 600,
-              }}
+              className="wq-studio-btn is-active"
             >
-              Sauvegarder
+              <IconSave size={14} />
+              <span>Sauvegarder</span>
             </button>
           )}
           <button
             type="button"
             onClick={handleInsertIntoDoc}
-            style={{
-              ...btnStyle,
-              background: "var(--accent-primary)",
-              borderColor: "var(--accent-primary)",
-              color: "#fff",
-              fontWeight: 700,
-            }}
+            className="wq-studio-btn is-primary"
           >
-            {initialPayload ? "Mettre à jour" : "Insérer"}
+            <IconCheck size={14} />
+            <span>{initialPayload ? "Mettre à jour" : "Insérer"}</span>
           </button>
-          <button type="button" style={btnStyle} onClick={onClose}>
-            Fermer
+          <button
+            type="button"
+            className="wq-studio-btn"
+            onClick={onClose}
+            aria-label="Fermer l'atelier TikZ"
+          >
+            <IconClose size={14} />
+            <span>Fermer</span>
           </button>
         </div>
       </div>
 
       {/* 3-Column Body */}
-      <div style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
+      <div className="wq-studio-body">
         {/* Left: Library / Starters & Node Palette */}
-        <div
-          style={{
-            width: 260,
-            background: "var(--bg-panel)",
-            borderRight: "1px solid var(--bg-surface)",
-            padding: 12,
-            overflowY: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: 14,
-          }}
-        >
+        <aside className="wq-studio-sidebar" aria-label="Bibliothèque et formes TikZ">
           {studioMode === "decoration" ? (
             <>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong style={{ fontSize: 12 }}>Ma Bibliothèque ({userSavedList.length})</strong>
-                <button
-                  type="button"
-                  style={{ ...btnStyle, padding: "3px 7px", fontSize: 11 }}
-                  onClick={() => {
-                    const blank = createBlankDecoration(primaryHex);
-                    setSpec(blank);
-                    setDecorationName("Ma décoration");
-                    setActiveLibraryId(undefined);
-                    setAlignment("left");
-                    setFitToLineWidth(false);
-                    setSelectedNodeId(blank.nodes[0]?.id ?? null);
-                    setSelectedEdgeId(null);
-                  }}
-                >
-                  + Vierge
-                </button>
+              <div className="wq-studio-section">
+                <div className="wq-studio-row-between">
+                  <strong className="wq-studio-section-title">
+                    Ma Bibliothèque ({userSavedList.length})
+                  </strong>
+                  <button
+                    type="button"
+                    className="wq-studio-btn is-sm"
+                    onClick={() => {
+                      const blank = createBlankDecoration(primaryHex);
+                      setSpec(blank);
+                      setDecorationName("Ma décoration");
+                      setActiveLibraryId(undefined);
+                      setAlignment("left");
+                      setFitToLineWidth(false);
+                      setSelectedNodeId(blank.nodes[0]?.id ?? null);
+                      setSelectedEdgeId(null);
+                    }}
+                  >
+                    <IconPlus size={12} />
+                    <span>Vierge</span>
+                  </button>
+                </div>
+
+                {userSavedList.length === 0 ? (
+                  <div className="wq-studio-empty">
+                    Aucune décoration enregistrée. Modifie un modèle ci-dessous puis clique sur{" "}
+                    <strong>Sauvegarder</strong>.
+                  </div>
+                ) : (
+                  <div className="wq-studio-stack-sm">
+                    {userSavedList.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`wq-studio-lib-card${activeLibraryId === item.id ? " is-active" : ""}`}
+                      >
+                        <div className="wq-studio-lib-title">{item.name}</div>
+                        <div className="wq-studio-row-tight">
+                          <button
+                            type="button"
+                            className="wq-studio-btn is-xs is-grow"
+                            onClick={() => handleLoadDecoration(item)}
+                          >
+                            Éditer
+                          </button>
+                          <button
+                            type="button"
+                            className="wq-studio-btn is-xs is-primary"
+                            onClick={() => handleInsertLibraryItemDirectly(item)}
+                          >
+                            Insérer
+                          </button>
+                          <button
+                            type="button"
+                            className="wq-studio-btn is-xs is-icon is-danger"
+                            onClick={() => handleDeleteFromLibrary(item.id)}
+                            title="Supprimer de la bibliothèque"
+                            aria-label={`Supprimer ${item.name} de la bibliothèque`}
+                          >
+                            <IconTrash size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {userSavedList.length === 0 ? (
-                <div style={{ fontSize: 11, color: "var(--text-muted)", lineHeight: 1.4 }}>
-                  Aucune décoration enregistrée. Modifie un modèle ci-dessous puis clique sur{" "}
-                  <strong>Sauvegarder</strong>.
-                </div>
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  {userSavedList.map((item) => (
-                    <div
-                      key={item.id}
-                      style={{
-                        border:
-                          activeLibraryId === item.id
-                            ? "1px solid var(--accent-primary)"
-                            : "1px solid var(--bg-surface)",
-                        borderRadius: 6,
-                        padding: "6px 8px",
-                        background: "var(--bg-surface)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: "var(--text-light)",
-                          marginBottom: 5,
-                        }}
-                      >
-                        {item.name}
-                      </div>
-                      <div style={{ display: "flex", gap: 4 }}>
-                        <button
-                          type="button"
-                          style={{ ...btnStyle, padding: "3px 6px", fontSize: 10.5, flex: 1 }}
-                          onClick={() => handleLoadDecoration(item)}
-                        >
-                          Éditer
-                        </button>
-                        <button
-                          type="button"
-                          style={{
-                            ...btnStyle,
-                            padding: "3px 6px",
-                            fontSize: 10.5,
-                            background: "var(--accent-primary)",
-                            borderColor: "var(--accent-primary)",
-                          }}
-                          onClick={() => handleInsertLibraryItemDirectly(item)}
-                        >
-                          Insérer
-                        </button>
-                        <button
-                          type="button"
-                          style={{ ...btnStyle, padding: "3px 6px", fontSize: 10.5, color: "var(--danger-soft)" }}
-                          onClick={() => handleDeleteFromLibrary(item.id)}
-                          title="Supprimer de la bibliothèque"
-                        >
-                          
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div>
-                <strong style={{ fontSize: 12, display: "block", marginBottom: 6 }}>
+              <div className="wq-studio-section">
+                <strong className="wq-studio-section-title">
                   Modèles Titres (Chapitre / Section / Paragraphe)
                 </strong>
-                <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                <div className="wq-studio-stack-sm">
                   {headingTemplates.map((tpl) => {
                     const isAssigned = Boolean(customTikzHeadings?.[tpl.level]);
                     return (
                       <button
                         key={tpl.level}
                         type="button"
-                        style={{
-                          ...btnStyle,
-                          textAlign: "left",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 2,
-                          borderColor: isAssigned ? "var(--accent-primary)" : "var(--border-solid)",
-                        }}
+                        className={`wq-studio-tpl-btn${isAssigned ? " is-active" : ""}`}
                         onClick={() => {
                           const existingAssigned = customTikzHeadings?.[tpl.level];
                           const source = existingAssigned ?? tpl.figure;
@@ -1105,42 +1043,34 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
                           setSelectedEdgeId(null);
                         }}
                       >
-                        <span style={{ fontWeight: 600, color: "var(--text-light)", display: "flex", justifyContent: "space-between" }}>
+                        <span className="wq-studio-tpl-head">
                           <span>{tpl.name}</span>
-                          {isAssigned && <span style={{ color: "#a9c1f2", fontSize: 10.5 }}>Actif</span>}
+                          {isAssigned && <span className="wq-studio-tpl-badge">Actif</span>}
                         </span>
-                        <span style={{ fontSize: 10.5, color: "var(--text-secondary)" }}>
-                          {tpl.description}
-                        </span>
+                        <span className="wq-studio-tpl-desc">{tpl.description}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              <div>
-                <strong style={{ fontSize: 12, display: "block", marginBottom: 6 }}>
+              <div className="wq-studio-section">
+                <strong className="wq-studio-section-title">
                   Modèles créatifs (TD / Cours)
                 </strong>
-                <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                <div className="wq-studio-stack-sm">
                   {builtinList.map((item) => (
                     <button
                       key={item.id}
                       type="button"
-                      style={{
-                        ...btnStyle,
-                        textAlign: "left",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 2,
-                      }}
+                      className="wq-studio-tpl-btn"
                       onClick={() => handleLoadDecoration(item)}
                     >
-                      <span style={{ fontWeight: 600, color: "var(--text-light)" }}>{item.name}</span>
+                      <span className="wq-studio-tpl-head">
+                        <span>{item.name}</span>
+                      </span>
                       {item.description && (
-                        <span style={{ fontSize: 10.5, color: "var(--text-secondary)" }}>
-                          {item.description}
-                        </span>
+                        <span className="wq-studio-tpl-desc">{item.description}</span>
                       )}
                     </button>
                   ))}
@@ -1148,14 +1078,12 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
               </div>
             </>
           ) : (
-            <div>
-              <strong style={{ fontSize: 12, display: "block", marginBottom: 6 }}>
-                Modèles de schémas
-              </strong>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div className="wq-studio-section">
+              <strong className="wq-studio-section-title">Modèles de schémas</strong>
+              <div className="wq-studio-stack-sm">
                 <button
                   type="button"
-                  style={btnStyle}
+                  className="wq-studio-tpl-btn"
                   onClick={() => {
                     const s = createStarterDiagram("flowchart", primaryHex, accentHex);
                     setSpec(s);
@@ -1165,11 +1093,11 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
                     setSelectedEdgeId(null);
                   }}
                 >
-                  Organigramme décisionnel
+                  <span className="wq-studio-tpl-head">Organigramme décisionnel</span>
                 </button>
                 <button
                   type="button"
-                  style={btnStyle}
+                  className="wq-studio-tpl-btn"
                   onClick={() => {
                     const s = createStarterDiagram("architecture", primaryHex, accentHex);
                     setSpec(s);
@@ -1179,11 +1107,11 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
                     setSelectedEdgeId(null);
                   }}
                 >
-                  Architecture groupée
+                  <span className="wq-studio-tpl-head">Architecture groupée</span>
                 </button>
                 <button
                   type="button"
-                  style={btnStyle}
+                  className="wq-studio-tpl-btn"
                   onClick={() => {
                     const s = createStarterDiagram("math", primaryHex, accentHex);
                     setSpec(s);
@@ -1193,17 +1121,15 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
                     setSelectedEdgeId(null);
                   }}
                 >
-                  Graphe mathématique ($f(x)$)
+                  <span className="wq-studio-tpl-head">Graphe mathématique ($f(x)$)</span>
                 </button>
               </div>
             </div>
           )}
 
-          <div>
-            <strong style={{ fontSize: 12, display: "block", marginBottom: 6 }}>
-              Ajouter un nœud
-            </strong>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>
+          <div className="wq-studio-section">
+            <strong className="wq-studio-section-title">Ajouter un nœud</strong>
+            <div className="wq-studio-grid-2">
               {(
                 [
                   ["rounded", "Arrondi"],
@@ -1225,205 +1151,149 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
                 <button
                   key={sh}
                   type="button"
-                  style={btnStyle}
+                  className="wq-studio-btn is-sm"
                   onClick={() => handleAddNode(sh)}
                 >
-                  + {lbl}
+                  <IconPlus size={12} />
+                  <span>{lbl}</span>
                 </button>
               ))}
             </div>
           </div>
 
-          <div style={{ fontSize: 11, color: "var(--text-secondary)", lineHeight: 1.45 }}>
+          <div className="wq-studio-hint">
             <strong>Relier 2 nœuds :</strong> survole un nœud puis glisse depuis un point d&apos;ancre bleu vers un autre nœud.
           </div>
-        </div>
+        </aside>
 
         {/* Center: Quick Figma Bar + SVG Canvas or TikZ Code */}
-        <div
-          style={{
-            flex: 1,
-            background: "var(--bg-app)",
-            overflow: "auto",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "flex-start",
-            padding: 14,
-            gap: 10,
-            position: "relative",
-          }}
-        >
+        <div className="wq-studio-stage">
           {/* Figma-style Quick Action Bar */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 5,
-              flexWrap: "wrap",
-              padding: "5px 10px",
-              borderRadius: 8,
-              background: "var(--bg-panel)",
-              border: "1px solid var(--border-subtle)",
-              width: "100%",
-              maxWidth: 860,
-              justifyContent: "space-between",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+          <div className="wq-studio-quickbar">
+            <div className="wq-studio-row-tight">
               <button
                 type="button"
-                style={{ ...btnStyle, padding: "3px 7px", opacity: historyPast.length ? 1 : 0.45 }}
+                className="wq-studio-btn is-sm"
                 disabled={historyPast.length === 0}
                 onClick={handleUndo}
                 title="Annuler"
               >
-                ↶ Annuler
+                <IconUndo size={13} />
+                <span>Annuler</span>
               </button>
               <button
                 type="button"
-                style={{ ...btnStyle, padding: "3px 7px", opacity: historyFuture.length ? 1 : 0.45 }}
+                className="wq-studio-btn is-sm"
                 disabled={historyFuture.length === 0}
                 onClick={handleRedo}
                 title="Rétablir"
               >
-                ↷ Rétablir
+                <IconRedo size={13} />
+                <span>Rétablir</span>
               </button>
-              <span style={{ width: 1, height: 16, background: "var(--border-subtle)", margin: "0 2px" }} />
+              <span className="wq-studio-divider" />
               <button
                 type="button"
-                style={{ ...btnStyle, padding: "3px 7px", opacity: selectedNode ? 1 : 0.45 }}
+                className="wq-studio-btn is-sm"
                 disabled={!selectedNode}
                 onClick={() => handleReorderLayer("front")}
                 title="Mettre au premier plan"
               >
-                Avant
+                <IconBringFront size={13} />
+                <span>Avant</span>
               </button>
               <button
                 type="button"
-                style={{ ...btnStyle, padding: "3px 7px", opacity: selectedNode ? 1 : 0.45 }}
+                className="wq-studio-btn is-sm"
                 disabled={!selectedNode}
                 onClick={() => handleReorderLayer("back")}
                 title="Envoyer à l'arrière-plan"
               >
-                Arrière
+                <IconSendBack size={13} />
+                <span>Arrière</span>
               </button>
-              <span style={{ width: 1, height: 16, background: "var(--border-subtle)", margin: "0 2px" }} />
+              <span className="wq-studio-divider" />
               <button
                 type="button"
-                style={{ ...btnStyle, padding: "3px 6px", opacity: selectedNode && spec.nodes.length > 1 ? 1 : 0.45 }}
+                className="wq-studio-btn is-sm is-icon"
                 disabled={!selectedNode || spec.nodes.length < 2}
                 onClick={() => handleAlignSelectedNode("left")}
                 title="Aligner à gauche"
+                aria-label="Aligner à gauche"
               >
-                ⫷
+                <IconAlignLeft size={13} />
               </button>
               <button
                 type="button"
-                style={{ ...btnStyle, padding: "3px 6px", opacity: selectedNode && spec.nodes.length > 1 ? 1 : 0.45 }}
+                className="wq-studio-btn is-sm is-icon"
                 disabled={!selectedNode || spec.nodes.length < 2}
                 onClick={() => handleAlignSelectedNode("centerX")}
                 title="Centrer horizontalement"
+                aria-label="Centrer horizontalement"
               >
-                ≡
+                <IconAlignCenter size={13} />
               </button>
               <button
                 type="button"
-                style={{ ...btnStyle, padding: "3px 6px", opacity: selectedNode && spec.nodes.length > 1 ? 1 : 0.45 }}
+                className="wq-studio-btn is-sm is-icon"
                 disabled={!selectedNode || spec.nodes.length < 2}
                 onClick={() => handleAlignSelectedNode("right")}
                 title="Aligner à droite"
+                aria-label="Aligner à droite"
               >
-                ⫸
+                <IconAlignRight size={13} />
               </button>
               <button
                 type="button"
-                style={{ ...btnStyle, padding: "3px 6px", opacity: selectedNode && spec.nodes.length > 1 ? 1 : 0.45 }}
+                className="wq-studio-btn is-sm is-icon"
                 disabled={!selectedNode || spec.nodes.length < 2}
                 onClick={() => handleAlignSelectedNode("centerY")}
                 title="Centrer verticalement"
+                aria-label="Centrer verticalement"
               >
-                ↕
+                <IconAlignCenterV size={13} />
               </button>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            <div className="wq-studio-row-tight">
               <button
                 type="button"
-                style={{ ...btnStyle, padding: "3px 7px", opacity: selectedNode ? 1 : 0.45 }}
+                className="wq-studio-btn is-sm"
                 disabled={!selectedNode}
                 onClick={handleDuplicateSelectedNode}
               >
-                Dupliquer
+                <IconCopy size={13} />
+                <span>Dupliquer</span>
               </button>
               <button
                 type="button"
-                style={{ ...btnStyle, padding: "3px 7px", color: "var(--danger-soft)", opacity: selectedNode || selectedEdge ? 1 : 0.45 }}
+                className="wq-studio-btn is-sm is-danger"
                 disabled={!selectedNode && !selectedEdge}
                 onClick={handleDeleteSelection}
               >
-                Supprimer
+                <IconTrash size={13} />
+                <span>Supprimer</span>
               </button>
             </div>
           </div>
+
           {saveFeedback && (
-            <div
-              style={{
-                position: "absolute",
-                top: 12,
-                right: 16,
-                background: "var(--accent-primary)",
-                color: "#fff",
-                padding: "6px 12px",
-                borderRadius: 6,
-                fontSize: 12,
-                fontWeight: 600,
-                boxShadow: "0 6px 18px rgba(0,0,0,0.35)",
-                zIndex: 10,
-              }}
-            >
+            <div role="status" className="wq-studio-toast">
               {saveFeedback}
             </div>
           )}
 
           {calibration.status === "overfull" && !fitToLineWidth && (
-            <div
-              role="alert"
-              style={{
-                position: "absolute",
-                top: 12,
-                left: 16,
-                right: saveFeedback ? 230 : 16,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 10,
-                flexWrap: "wrap",
-                padding: "7px 12px",
-                borderRadius: 6,
-                background: "#2a1717",
-                border: "1px solid rgba(242, 169, 169, 0.35)",
-                color: "var(--danger-soft)",
-                fontSize: 11.5,
-                zIndex: 9,
-              }}
-            >
+            <div role="alert" className="wq-studio-overfull-alert">
               <span>
                 <strong>
                   Overfull \hbox ({calibration.source === "measured" ? "mesuré TeX" : "estimé"}) :
                 </strong>{" "}
                 {calibration.widthCm.toFixed(1)} cm &gt; {calibration.targetTextWidthCm.toFixed(1)} cm (+{calibration.overflowCm.toFixed(1)} cm)
               </span>
-              <div style={{ display: "flex", gap: 6 }}>
+              <div className="wq-studio-row">
                 <button
                   type="button"
-                  style={{
-                    ...btnStyle,
-                    background: "var(--accent-primary)",
-                    borderColor: "var(--accent-primary)",
-                    color: "#fff",
-                    padding: "3px 8px",
-                    fontSize: 11,
-                  }}
+                  className="wq-studio-btn is-sm is-primary"
                   onClick={() =>
                     setSpec((prev) => ({ ...prev, scale: calibration.recommendedScale }))
                   }
@@ -1432,7 +1302,7 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  style={{ ...btnStyle, padding: "3px 8px", fontSize: 11 }}
+                  className="wq-studio-btn is-sm"
                   onClick={() => setFitToLineWidth(true)}
                 >
                   Activer \resizebox
@@ -1442,20 +1312,7 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
           )}
 
           {showCode ? (
-            <pre
-              style={{
-                width: "100%",
-                maxWidth: 780,
-                background: "var(--bg-panel)",
-                border: "1px solid var(--border-solid)",
-                borderRadius: 8,
-                padding: 16,
-                fontSize: 12,
-                color: "var(--text-light)",
-                overflow: "auto",
-                whiteSpace: "pre-wrap",
-              }}
-            >
+            <pre dir="ltr" className="wq-studio-code-pre">
               {transpiledRaw.texBody}
             </pre>
           ) : (
@@ -1480,24 +1337,8 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
         </div>
 
         {/* Right: Pro 3-Tab Inspector (Style · Typo · Document) */}
-        <div
-          style={{
-            width: 310,
-            background: "var(--bg-panel)",
-            borderLeft: "1px solid var(--border-subtle)",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-          }}
-        >
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr 1fr",
-              borderBottom: "1px solid var(--border-subtle)",
-              background: "var(--bg-app)",
-            }}
-          >
+        <aside className="wq-studio-inspector" aria-label="Inspecteur de propriétés TikZ">
+          <div className="wq-studio-inspector-tabs" role="tablist">
             {(
               [
                 ["style", "Style"],
@@ -1508,441 +1349,38 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
               <button
                 key={tabId}
                 type="button"
+                role="tab"
+                aria-selected={inspectorTab === tabId}
                 onClick={() => setInspectorTab(tabId)}
-                style={{
-                  padding: "8px 6px",
-                  border: "none",
-                  borderBottom:
-                    inspectorTab === tabId
-                      ? "2px solid var(--accent-primary)"
-                      : "2px solid transparent",
-                  background: inspectorTab === tabId ? "var(--bg-panel)" : "transparent",
-                  color: inspectorTab === tabId ? "var(--text-light)" : "var(--text-secondary)",
-                  fontSize: 12,
-                  fontWeight: inspectorTab === tabId ? 600 : 500,
-                  cursor: "pointer",
-                }}
+                className={`wq-studio-inspector-tab${inspectorTab === tabId ? " is-active" : ""}`}
               >
                 {tabLabel}
               </button>
             ))}
           </div>
 
-          <div
-            style={{
-              flex: 1,
-              padding: 12,
-              overflowY: "auto",
-              display: "flex",
-              flexDirection: "column",
-              gap: 10,
-            }}
-          >
-          {/* TAB 3: DOCUMENT (Nom, Alignement, 7 Niveaux de Titres & Numérotations) */}
-          {inspectorTab === "document" && (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-            }}
-          >
-            <strong style={{ fontSize: 12.5 }}>
-              {studioMode === "decoration" ? "Paramètres de la décoration" : "Paramètres du schéma"}
-            </strong>
-            <div>
-              <label style={labelStyle}>Nom</label>
-              <input
-                style={inputStyle}
-                value={decorationName}
-                onChange={(e) => setDecorationName(e.target.value)}
-              />
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-              <div>
-                <label style={labelStyle}>Alignement</label>
-                <select
-                  style={inputStyle}
-                  value={alignment}
-                  onChange={(e) => setAlignment(e.target.value as TikzDecorationAlignment)}
-                >
-                  <option value="left">Gauche</option>
-                  <option value="center">Centré</option>
-                  <option value="right">Droite</option>
-                </select>
-              </div>
-              <div>
-                <label style={labelStyle}>Échelle ({spec.scale}×)</label>
-                <input
-                  type="number"
-                  min={0.4}
-                  max={2}
-                  step={0.1}
-                  style={inputStyle}
-                  value={spec.scale}
-                  onChange={(e) =>
-                    setSpec((p) => ({
-                      ...p,
-                      scale: Math.max(0.4, Math.min(2, Number(e.target.value) || 1)),
-                    }))
-                  }
-                />
-              </div>
-            </div>
-            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5 }}>
-              <input
-                type="checkbox"
-                checked={fitToLineWidth}
-                onChange={(e) => setFitToLineWidth(e.target.checked)}
-              />
-              Adapter à la largeur de page (<code>\linewidth</code>)
-            </label>
-            {studioMode === "decoration" && activeLibraryId && (
-              <button
-                type="button"
-                style={{ ...btnStyle, fontSize: 11 }}
-                onClick={handleSaveAsNewCopy}
-              >
-                + Enregistrer comme nouvelle copie
-              </button>
-            )}
-            {onAssignTikzHeading && (
-              <div
-                style={{
-                  marginTop: 4,
-                  padding: 8,
-                  borderRadius: 6,
-                  background: "var(--bg-surface)",
-                  border: "1px solid var(--border-subtle)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 6,
-                }}
-              >
-                <strong style={{ fontSize: 11.5, color: "var(--text-light)" }}>
-                  Appliquer ce dessin aux titres du document
+          <div className="wq-studio-inspector-scroll">
+            {/* TAB 3: DOCUMENT (Nom, Alignement, 7 Niveaux de Titres & Numérotations) */}
+            {inspectorTab === "document" && (
+              <div className="wq-studio-section">
+                <strong className="wq-studio-section-title">
+                  {studioMode === "decoration" ? "Paramètres de la décoration" : "Paramètres du schéma"}
                 </strong>
-                <span style={{ fontSize: 10.5, color: "var(--text-secondary)", lineHeight: 1.35 }}>
-                  Utilise <code>{"{NUM}"}</code> et <code>{"{TITRE}"}</code> dans tes nœuds pour la numérotation et la table des matières automatiques.
-                </span>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
-                  {(
-                    [
-                      ["part", "Partie"],
-                      ["chapter", "Chapitre"],
-                      ["section", "Section"],
-                      ["subsection", "Sous-section"],
-                      ["subsubsection", "Sous-sous-sec."],
-                      ["paragraph", "Paragraphe"],
-                      ["subparagraph", "Sous-paragr."],
-                    ] as Array<[TikzHeadingLevel, string]>
-                  ).map(([lvl, label]) => {
-                    const active = Boolean(customTikzHeadings?.[lvl]);
-                    return (
-                      <div key={lvl} style={{ display: "flex", gap: 2 }}>
-                        <button
-                          type="button"
-                          style={{
-                            ...btnStyle,
-                            flex: 1,
-                            padding: "4px 6px",
-                            fontSize: 11,
-                            background: active ? "var(--accent-primary)" : "var(--bg-surface)",
-                            borderColor: active ? "var(--accent-primary)" : "var(--border-solid)",
-                            color: "#fff",
-                          }}
-                          onClick={() => {
-                            onAssignTikzHeading(
-                              lvl,
-                              JSON.parse(JSON.stringify(spec)) as WathiqaFigureSpec,
-                            );
-                            setSaveFeedback(`Style TikZ assigné à \\${lvl}{}`);
-                            window.setTimeout(() => setSaveFeedback(null), 2400);
-                          }}
-                        >
-                          {active ? "✓ " : ""}
-                          {label}
-                        </button>
-                        {active && (
-                          <button
-                            type="button"
-                            style={{
-                              ...btnStyle,
-                              padding: "4px 5px",
-                              fontSize: 10.5,
-                              color: "var(--danger-soft)",
-                            }}
-                            title={`Réinitialiser \\${lvl} au style classique`}
-                            onClick={() => {
-                              onAssignTikzHeading(lvl, null);
-                              setSaveFeedback(`Style \\${lvl}{} réinitialisé`);
-                              window.setTimeout(() => setSaveFeedback(null), 2000);
-                            }}
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {onUpdateTikzNumbering && (
-              <div
-                style={{
-                  marginTop: 4,
-                  padding: 8,
-                  borderRadius: 6,
-                  background: "var(--bg-surface)",
-                  border: "1px solid var(--border-subtle)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 6,
-                }}
-              >
-                <strong style={{ fontSize: 11.5, color: "var(--text-light)" }}>
-                  Décoration TikZ des numérotations
-                </strong>
-                {(
-                  [
-                    ["enumerateBadge", "Listes numérotées (1, 2, 3)", primaryHex],
-                    ["itemizeBadge", "Listes à puces (itemize)", accentHex],
-                    ["descriptionBadge", "Listes définitions (description)", primaryHex],
-                    ["pageNumberBadge", "Numéros de page (pied)", accentHex],
-                    ["exerciseBadge", "Badges Exercices (\\wathiqaExercice)", primaryHex],
-                  ] as const
-                ).map(([key, label, defColor]) => {
-                  const cur = tikzNumbering?.[key];
-                  const enabled = Boolean(cur?.enabled);
-                  const shape: TikzBadgeShape = cur?.shape ?? "circle";
-                  return (
-                    <div
-                      key={key}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 6,
-                      }}
-                    >
-                      <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: "var(--text-light)" }}>
-                        <input
-                          type="checkbox"
-                          checked={enabled}
-                          onChange={(e) => {
-                            const next: TikzNumberingDecorationConfig = {
-                              ...(tikzNumbering ?? {}),
-                              [key]: {
-                                enabled: e.target.checked,
-                                shape,
-                                fillColor: cur?.fillColor ?? defColor,
-                                strokeColor: cur?.strokeColor ?? defColor,
-                                textColor: cur?.textColor ?? "#FFFFFF",
-                                dropShadow: cur?.dropShadow ?? true,
-                              },
-                            };
-                            onUpdateTikzNumbering(next);
-                          }}
-                        />
-                        <span>{label}</span>
-                      </label>
-                      {enabled && (
-                        <select
-                          value={shape}
-                          onChange={(e) => {
-                            const next: TikzNumberingDecorationConfig = {
-                              ...(tikzNumbering ?? {}),
-                              [key]: {
-                                enabled: true,
-                                shape: e.target.value as TikzBadgeShape,
-                                fillColor: cur?.fillColor ?? defColor,
-                                strokeColor: cur?.strokeColor ?? defColor,
-                                textColor: cur?.textColor ?? "#FFFFFF",
-                                dropShadow: cur?.dropShadow ?? true,
-                              },
-                            };
-                            onUpdateTikzNumbering(next);
-                          }}
-                          style={{ ...inputStyle, width: 78, padding: "2px 4px", fontSize: 10.5 }}
-                        >
-                          <option value="circle">Cercle</option>
-                          <option value="square">Carré</option>
-                          <option value="rounded">Arrondi</option>
-                          <option value="diamond">Losange</option>
-                          <option value="pill">Pilule</option>
-                        </select>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          )}
-
-          {/* TAB 2: TYPOGRAPHIE PAR NŒUD */}
-          {inspectorTab === "typo" && (
-            selectedNode ? (
-              <>
                 <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                    <label style={{ ...labelStyle, marginBottom: 0 }}>
-                      Texte / Maths ($...$)
-                    </label>
-                    <div style={{ display: "flex", gap: 4 }}>
-                      <button
-                        type="button"
-                        style={{ ...btnStyle, padding: "1px 6px", fontSize: 10.5, color: "#a9c1f2" }}
-                        onClick={() =>
-                          handleUpdateNode(selectedNode.id, {
-                            label: selectedNode.label ? `${selectedNode.label} {NUM}` : "{NUM}",
-                          })
-                        }
-                      >
-                        + {"{NUM}"}
-                      </button>
-                      <button
-                        type="button"
-                        style={{ ...btnStyle, padding: "1px 6px", fontSize: 10.5, color: "#a9c1f2" }}
-                        onClick={() =>
-                          handleUpdateNode(selectedNode.id, {
-                            label: selectedNode.label ? `${selectedNode.label} {TITRE}` : "{TITRE}",
-                          })
-                        }
-                      >
-                        + {"{TITRE}"}
-                      </button>
-                    </div>
-                  </div>
-                  <textarea
-                    rows={3}
-                    style={inputStyle}
-                    value={selectedNode.label}
-                    onChange={(e) => handleUpdateNode(selectedNode.id, { label: e.target.value })}
+                  <label className="wq-studio-label">Nom</label>
+                  <input
+                    className="wq-studio-input"
+                    value={decorationName}
+                    onChange={(e) => setDecorationName(e.target.value)}
                   />
                 </div>
-
-                <div>
-                  <label style={labelStyle}>Police système réelle (\fontspec LuaLaTeX)</label>
-                  <select
-                    style={inputStyle}
-                    value={selectedNode.customFontName ?? ""}
-                    onChange={(e) =>
-                      handleUpdateNode(selectedNode.id, {
-                        customFontName: e.target.value || undefined,
-                      })
-                    }
-                  >
-                    <option value="">Par défaut (famille ci-dessous)</option>
-                    {availableFonts.slice(0, 120).map((f) => (
-                      <option key={f} value={f} style={{ fontFamily: `"${f}", sans-serif` }}>
-                        {f}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                <div className="wq-studio-grid-2">
                   <div>
-                    <label style={labelStyle}>Famille LaTeX</label>
+                    <label className="wq-studio-label">Alignement</label>
                     <select
-                      style={inputStyle}
-                      value={selectedNode.fontFamily ?? "serif"}
-                      onChange={(e) =>
-                        handleUpdateNode(selectedNode.id, {
-                          fontFamily: e.target.value as TikzNodeFontFamily,
-                        })
-                      }
-                    >
-                      <option value="serif">Serif (académique)</option>
-                      <option value="sans">Sans-serif (moderne)</option>
-                      <option value="mono">Monospace (code)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label style={labelStyle}>Taille LaTeX</label>
-                    <select
-                      style={inputStyle}
-                      value={selectedNode.fontSize ?? "small"}
-                      onChange={(e) =>
-                        handleUpdateNode(selectedNode.id, {
-                          fontSize: e.target.value as TikzNodeFontSize,
-                        })
-                      }
-                    >
-                      <option value="tiny">Tiny (très petit)</option>
-                      <option value="scriptsize">Scriptsize</option>
-                      <option value="footnotesize">Footnotesize</option>
-                      <option value="small">Small (défaut)</option>
-                      <option value="normalsize">Normal</option>
-                      <option value="large">Large</option>
-                      <option value="Large">Très Large</option>
-                      <option value="LARGE">Titre (LARGE)</option>
-                      <option value="huge">Géant (Huge)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label style={labelStyle}>Style du texte</label>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 5 }}>
-                    <button
-                      type="button"
-                      style={{
-                        ...btnStyle,
-                        fontWeight: 700,
-                        background: selectedNode.fontBold ? "var(--accent-primary)" : "var(--bg-surface)",
-                        color: "#fff",
-                      }}
-                      onClick={() =>
-                        handleUpdateNode(selectedNode.id, { fontBold: !selectedNode.fontBold })
-                      }
-                    >
-                      Gras
-                    </button>
-                    <button
-                      type="button"
-                      style={{
-                        ...btnStyle,
-                        fontStyle: "italic",
-                        background: selectedNode.fontItalic ? "var(--accent-primary)" : "var(--bg-surface)",
-                        color: "#fff",
-                      }}
-                      onClick={() =>
-                        handleUpdateNode(selectedNode.id, { fontItalic: !selectedNode.fontItalic })
-                      }
-                    >
-                      Italique
-                    </button>
-                    <button
-                      type="button"
-                      style={{
-                        ...btnStyle,
-                        background: selectedNode.uppercase ? "var(--accent-primary)" : "var(--bg-surface)",
-                        color: "#fff",
-                      }}
-                      onClick={() =>
-                        handleUpdateNode(selectedNode.id, { uppercase: !selectedNode.uppercase })
-                      }
-                    >
-                      MAJ
-                    </button>
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                  <div>
-                    <label style={labelStyle}>Alignement texte</label>
-                    <select
-                      style={inputStyle}
-                      value={selectedNode.textAlign ?? "center"}
-                      onChange={(e) =>
-                        handleUpdateNode(selectedNode.id, {
-                          textAlign: e.target.value as TikzNodeTextAlign,
-                        })
-                      }
+                      className="wq-studio-select"
+                      value={alignment}
+                      onChange={(e) => setAlignment(e.target.value as TikzDecorationAlignment)}
                     >
                       <option value="left">Gauche</option>
                       <option value="center">Centré</option>
@@ -1950,436 +1388,768 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label style={labelStyle}>Couleur du texte</label>
-                    <ColorPalettePicker
-                      value={selectedNode.textColor}
-                      fallbackColor="#0F172A"
-                      compact
-                      onChange={(hex) => handleUpdateNode(selectedNode.id, { textColor: hex })}
+                    <label className="wq-studio-label">Échelle ({spec.scale}×)</label>
+                    <input
+                      type="number"
+                      min={0.4}
+                      max={2}
+                      step={0.1}
+                      className="wq-studio-input"
+                      value={spec.scale}
+                      onChange={(e) =>
+                        setSpec((p) => ({
+                          ...p,
+                          scale: Math.max(0.4, Math.min(2, Number(e.target.value) || 1)),
+                        }))
+                      }
                     />
                   </div>
                 </div>
-              </>
-            ) : (
-              <div style={{ fontSize: 11.5, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-                Sélectionne un nœud sur le canvas pour personnaliser sa police, sa taille, sa graisse et ses jetons <code>{"{NUM}"}</code> / <code>{"{TITRE}"}</code>.
-              </div>
-            )
-          )}
+                <label className="wq-studio-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={fitToLineWidth}
+                    onChange={(e) => setFitToLineWidth(e.target.checked)}
+                  />
+                  <span>
+                    Adapter à la largeur de page (<code>\linewidth</code>)
+                  </span>
+                </label>
+                {studioMode === "decoration" && activeLibraryId && (
+                  <button
+                    type="button"
+                    className="wq-studio-btn is-sm"
+                    onClick={handleSaveAsNewCopy}
+                  >
+                    <IconCopy size={13} />
+                    <span>Enregistrer comme nouvelle copie</span>
+                  </button>
+                )}
+                {onAssignTikzHeading && (
+                  <div className="wq-studio-subcard">
+                    <strong className="wq-studio-section-title">
+                      Appliquer ce dessin aux titres du document
+                    </strong>
+                    <span className="wq-studio-hint">
+                      Utilise <code>{"{NUM}"}</code> et <code>{"{TITRE}"}</code> dans tes nœuds pour la numérotation et la table des matières automatiques.
+                    </span>
+                    <div className="wq-studio-grid-2">
+                      {(
+                        [
+                          ["part", "Partie"],
+                          ["chapter", "Chapitre"],
+                          ["section", "Section"],
+                          ["subsection", "Sous-section"],
+                          ["subsubsection", "Sous-sous-sec."],
+                          ["paragraph", "Paragraphe"],
+                          ["subparagraph", "Sous-paragr."],
+                        ] as Array<[TikzHeadingLevel, string]>
+                      ).map(([lvl, label]) => {
+                        const active = Boolean(customTikzHeadings?.[lvl]);
+                        return (
+                          <div key={lvl} className="wq-studio-row-tight">
+                            <button
+                              type="button"
+                              aria-pressed={active}
+                              className={`wq-studio-btn is-xs is-grow${active ? " is-primary" : ""}`}
+                              onClick={() => {
+                                onAssignTikzHeading(
+                                  lvl,
+                                  JSON.parse(JSON.stringify(spec)) as WathiqaFigureSpec,
+                                );
+                                setSaveFeedback(`Style TikZ assigné à \\${lvl}{}`);
+                                window.setTimeout(() => setSaveFeedback(null), 2400);
+                              }}
+                            >
+                              {active && <IconCheck size={11} />}
+                              <span>{label}</span>
+                            </button>
+                            {active && (
+                              <button
+                                type="button"
+                                className="wq-studio-btn is-xs is-icon is-danger"
+                                title={`Réinitialiser \\${lvl} au style classique`}
+                                aria-label={`Réinitialiser ${label}`}
+                                onClick={() => {
+                                  onAssignTikzHeading(lvl, null);
+                                  setSaveFeedback(`Style \\${lvl}{} réinitialisé`);
+                                  window.setTimeout(() => setSaveFeedback(null), 2000);
+                                }}
+                              >
+                                <IconClose size={11} />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
-          {/* TAB 1: STYLE & FORME (14 formes, dégradés, opacité, arrondi, double bordure, rotation) */}
-          {inspectorTab === "style" && (
-          selectedNode ? (
-            <>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 4 }}>
-                <strong style={{ fontSize: 12.5 }}>Nœud ({selectedNode.id})</strong>
-                <div style={{ display: "flex", gap: 4 }}>
-                  <button
-                    type="button"
-                    style={{ ...btnStyle, padding: "3px 6px", fontSize: 11 }}
-                    onClick={handleDuplicateSelectedNode}
-                    title="Dupliquer ce nœud"
-                  >
-                    Dupliquer
-                  </button>
-                  <button
-                    type="button"
-                    style={{ ...btnStyle, padding: "3px 6px", fontSize: 11, color: "var(--danger-soft)" }}
-                    onClick={handleDeleteSelection}
-                  >
-                    Suppr.
-                  </button>
-                </div>
-              </div>
-              <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
-                  <label style={{ ...labelStyle, marginBottom: 0 }}>
-                    Texte / Maths ($...$)
-                  </label>
-                  <div style={{ display: "flex", gap: 4 }}>
-                    <button
-                      type="button"
-                      style={{ ...btnStyle, padding: "1px 6px", fontSize: 10.5, color: "#a9c1f2" }}
-                      title="Insérer le jeton de numéro automatique"
-                      onClick={() =>
-                        handleUpdateNode(selectedNode.id, {
-                          label: selectedNode.label
-                            ? `${selectedNode.label} {NUM}`
-                            : "{NUM}",
-                        })
-                      }
-                    >
-                      + {"{NUM}"}
-                    </button>
-                    <button
-                      type="button"
-                      style={{ ...btnStyle, padding: "1px 6px", fontSize: 10.5, color: "#a9c1f2" }}
-                      title="Insérer le jeton du titre du chapitre / section / paragraphe"
-                      onClick={() =>
-                        handleUpdateNode(selectedNode.id, {
-                          label: selectedNode.label
-                            ? `${selectedNode.label} {TITRE}`
-                            : "{TITRE}",
-                        })
-                      }
-                    >
-                      + {"{TITRE}"}
-                    </button>
-                  </div>
-                </div>
-                <textarea
-                  rows={2}
-                  style={inputStyle}
-                  value={selectedNode.label}
-                  onChange={(e) => handleUpdateNode(selectedNode.id, { label: e.target.value })}
-                />
-              </div>
-              <div>
-                <label style={labelStyle}>Forme</label>
-                <select
-                  style={inputStyle}
-                  value={selectedNode.shape}
-                  onChange={(e) =>
-                    handleUpdateNode(selectedNode.id, {
-                      shape: e.target.value as TikzNodeShape,
-                    })
-                  }
-                >
-                  <option value="rounded">Rectangle arrondi</option>
-                  <option value="rectangle">Rectangle</option>
-                  <option value="circle">Cercle (pastille)</option>
-                  <option value="ellipse">Ellipse</option>
-                  <option value="diamond">Losange</option>
-                  <option value="hexagon">Hexagone</option>
-                  <option value="star">Étoile (5 branches)</option>
-                  <option value="ribbon">Ruban fléché</option>
-                  <option value="chamfered">Rectangle biseauté</option>
-                  <option value="banner">Bannière trapèze</option>
-                  <option value="cylinder">Cylindre</option>
-                  <option value="cloud">Nuage</option>
-                  <option value="line">Ligne / Barre accent</option>
-                  <option value="text">Texte pur</option>
-                </select>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                <div>
-                  <label style={labelStyle}>X (cm)</label>
-                  <input
-                    type="number"
-                    step={0.25}
-                    style={inputStyle}
-                    value={selectedNode.xCm}
-                    onChange={(e) =>
-                      handleUpdateNode(selectedNode.id, { xCm: Number(e.target.value) })
-                    }
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>Y (cm)</label>
-                  <input
-                    type="number"
-                    step={0.25}
-                    style={inputStyle}
-                    value={selectedNode.yCm}
-                    onChange={(e) =>
-                      handleUpdateNode(selectedNode.id, { yCm: Number(e.target.value) })
-                    }
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>Largeur (cm)</label>
-                  <input
-                    type="number"
-                    step={0.25}
-                    min={0.25}
-                    style={inputStyle}
-                    value={selectedNode.widthCm ?? 2.2}
-                    onChange={(e) =>
-                      handleUpdateNode(selectedNode.id, {
-                        widthCm: Math.max(0.25, Number(e.target.value) || 0.5),
-                      })
-                    }
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>Hauteur (cm)</label>
-                  <input
-                    type="number"
-                    step={0.15}
-                    min={0.25}
-                    style={inputStyle}
-                    value={selectedNode.heightCm ?? 0.85}
-                    onChange={(e) =>
-                      handleUpdateNode(selectedNode.id, {
-                        heightCm: Math.max(0.25, Number(e.target.value) || 0.5),
-                      })
-                    }
-                  />
-                </div>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
-                <div>
-                  <label style={labelStyle}>Fond</label>
-                  <ColorPalettePicker
-                    value={selectedNode.fillColor}
-                    fallbackColor="#F8FAFC"
-                    compact
-                    onChange={(hex) => handleUpdateNode(selectedNode.id, { fillColor: hex })}
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>Bordure</label>
-                  <ColorPalettePicker
-                    value={selectedNode.strokeColor}
-                    fallbackColor={primaryHex}
-                    compact
-                    onChange={(hex) => handleUpdateNode(selectedNode.id, { strokeColor: hex })}
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>Texte</label>
-                  <ColorPalettePicker
-                    value={selectedNode.textColor}
-                    fallbackColor="#0F172A"
-                    compact
-                    onChange={(hex) => handleUpdateNode(selectedNode.id, { textColor: hex })}
-                  />
-                </div>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                <div>
-                  <label style={labelStyle}>Trait</label>
-                  <select
-                    style={inputStyle}
-                    value={selectedNode.strokeStyle ?? "solid"}
-                    onChange={(e) =>
-                      handleUpdateNode(selectedNode.id, {
-                        strokeStyle: e.target.value as TikzStrokeStyle,
-                      })
-                    }
-                  >
-                    <option value="solid">Plein</option>
-                    <option value="dashed">Tirets</option>
-                    <option value="dotted">Pointillés</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={labelStyle}>Épaisseur (pt)</label>
-                  <input
-                    type="number"
-                    step={0.2}
-                    min={0.2}
-                    max={4}
-                    style={inputStyle}
-                    value={selectedNode.strokeWidthPt ?? 1}
-                    onChange={(e) =>
-                      handleUpdateNode(selectedNode.id, {
-                        strokeWidthPt: Math.max(0.2, Number(e.target.value) || 1),
-                      })
-                    }
-                  />
-                </div>
-              </div>
-              {/* Dégradé de remplissage */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                <div>
-                  <label style={labelStyle}>Dégradé</label>
-                  <select
-                    style={inputStyle}
-                    value={selectedNode.gradientAngle ?? ""}
-                    onChange={(e) => {
-                      const val = e.target.value as "" | TikzGradientMode;
-                      handleUpdateNode(selectedNode.id, {
-                        gradientAngle: val || undefined,
-                        ...(val && !selectedNode.fillColor2 ? { fillColor2: accentHex } : {}),
-                      });
-                    }}
-                  >
-                    <option value="">Couleur unie</option>
-                    <option value="vertical">Vertical (haut → bas)</option>
-                    <option value="horizontal">Horizontal (G → D)</option>
-                    <option value="radial">Radial (centre → bord)</option>
-                  </select>
-                </div>
-                {selectedNode.gradientAngle && (
-                  <div>
-                    <label style={labelStyle}>2e couleur dégradé</label>
-                    <ColorPalettePicker
-                      value={selectedNode.fillColor2}
-                      fallbackColor={accentHex}
-                      compact
-                      onChange={(hex) => handleUpdateNode(selectedNode.id, { fillColor2: hex })}
-                    />
+                {onUpdateTikzNumbering && (
+                  <div className="wq-studio-subcard">
+                    <strong className="wq-studio-section-title">
+                      Décoration TikZ des numérotations
+                    </strong>
+                    {(
+                      [
+                        ["enumerateBadge", "Listes numérotées (1, 2, 3)", primaryHex],
+                        ["itemizeBadge", "Listes à puces (itemize)", accentHex],
+                        ["descriptionBadge", "Listes définitions (description)", primaryHex],
+                        ["pageNumberBadge", "Numéros de page (pied)", accentHex],
+                        ["exerciseBadge", "Badges Exercices (\\wathiqaExercice)", primaryHex],
+                      ] as const
+                    ).map(([key, label, defColor]) => {
+                      const cur = tikzNumbering?.[key];
+                      const enabled = Boolean(cur?.enabled);
+                      const shape: TikzBadgeShape = cur?.shape ?? "circle";
+                      return (
+                        <div key={key} className="wq-studio-row-between">
+                          <label className="wq-studio-checkbox">
+                            <input
+                              type="checkbox"
+                              checked={enabled}
+                              onChange={(e) => {
+                                const next: TikzNumberingDecorationConfig = {
+                                  ...(tikzNumbering ?? {}),
+                                  [key]: {
+                                    enabled: e.target.checked,
+                                    shape,
+                                    fillColor: cur?.fillColor ?? defColor,
+                                    strokeColor: cur?.strokeColor ?? defColor,
+                                    textColor: cur?.textColor ?? "#FFFFFF",
+                                    dropShadow: cur?.dropShadow ?? true,
+                                  },
+                                };
+                                onUpdateTikzNumbering(next);
+                              }}
+                            />
+                            <span>{label}</span>
+                          </label>
+                          {enabled && (
+                            <select
+                              value={shape}
+                              onChange={(e) => {
+                                const next: TikzNumberingDecorationConfig = {
+                                  ...(tikzNumbering ?? {}),
+                                  [key]: {
+                                    enabled: true,
+                                    shape: e.target.value as TikzBadgeShape,
+                                    fillColor: cur?.fillColor ?? defColor,
+                                    strokeColor: cur?.strokeColor ?? defColor,
+                                    textColor: cur?.textColor ?? "#FFFFFF",
+                                    dropShadow: cur?.dropShadow ?? true,
+                                  },
+                                };
+                                onUpdateTikzNumbering(next);
+                              }}
+                              className="wq-studio-select is-compact"
+                            >
+                              <option value="circle">Cercle</option>
+                              <option value="square">Carré</option>
+                              <option value="rounded">Arrondi</option>
+                              <option value="diamond">Losange</option>
+                              <option value="pill">Pilule</option>
+                            </select>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
+            )}
 
-              {/* Arrondi, Opacité, Rotation */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                <div>
-                  <label style={labelStyle}>
-                    Arrondi ({selectedNode.cornerRadiusMm ?? (selectedNode.shape === "rounded" ? 1.5 : 0)} mm)
-                  </label>
-                  <input
-                    type="range"
-                    min={0}
-                    max={12}
-                    step={0.5}
-                    value={selectedNode.cornerRadiusMm ?? (selectedNode.shape === "rounded" ? 1.5 : 0)}
-                    onChange={(e) =>
-                      handleUpdateNode(selectedNode.id, { cornerRadiusMm: Number(e.target.value) })
-                    }
-                    style={{ width: "100%" }}
-                  />
+            {/* TAB 2: TYPOGRAPHIE PAR NŒUD */}
+            {inspectorTab === "typo" &&
+              (selectedNode ? (
+                <>
+                  <div className="wq-studio-stack-xs">
+                    <div className="wq-studio-row-between">
+                      <label className="wq-studio-label wq-studio-label-inline">
+                        Texte / Maths ($...$)
+                      </label>
+                      <div className="wq-studio-row-tight">
+                        <button
+                          type="button"
+                          className="wq-studio-btn is-token"
+                          onClick={() =>
+                            handleUpdateNode(selectedNode.id, {
+                              label: selectedNode.label ? `${selectedNode.label} {NUM}` : "{NUM}",
+                            })
+                          }
+                        >
+                          + {"{NUM}"}
+                        </button>
+                        <button
+                          type="button"
+                          className="wq-studio-btn is-token"
+                          onClick={() =>
+                            handleUpdateNode(selectedNode.id, {
+                              label: selectedNode.label ? `${selectedNode.label} {TITRE}` : "{TITRE}",
+                            })
+                          }
+                        >
+                          + {"{TITRE}"}
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      rows={3}
+                      className="wq-studio-textarea"
+                      value={selectedNode.label}
+                      onChange={(e) => handleUpdateNode(selectedNode.id, { label: e.target.value })}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="wq-studio-label">Police système réelle (\fontspec LuaLaTeX)</label>
+                    <select
+                      className="wq-studio-select"
+                      value={selectedNode.customFontName ?? ""}
+                      onChange={(e) =>
+                        handleUpdateNode(selectedNode.id, {
+                          customFontName: e.target.value || undefined,
+                        })
+                      }
+                    >
+                      <option value="">Par défaut (famille ci-dessous)</option>
+                      {availableFonts.slice(0, 120).map((f) => (
+                        <option key={f} value={f}>
+                          {f}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="wq-studio-grid-2">
+                    <div>
+                      <label className="wq-studio-label">Famille LaTeX</label>
+                      <select
+                        className="wq-studio-select"
+                        value={selectedNode.fontFamily ?? "serif"}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, {
+                            fontFamily: e.target.value as TikzNodeFontFamily,
+                          })
+                        }
+                      >
+                        <option value="serif">Serif (académique)</option>
+                        <option value="sans">Sans-serif (moderne)</option>
+                        <option value="mono">Monospace (code)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="wq-studio-label">Taille LaTeX</label>
+                      <select
+                        className="wq-studio-select"
+                        value={selectedNode.fontSize ?? "small"}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, {
+                            fontSize: e.target.value as TikzNodeFontSize,
+                          })
+                        }
+                      >
+                        <option value="tiny">Tiny (très petit)</option>
+                        <option value="scriptsize">Scriptsize</option>
+                        <option value="footnotesize">Footnotesize</option>
+                        <option value="small">Small (défaut)</option>
+                        <option value="normalsize">Normal</option>
+                        <option value="large">Large</option>
+                        <option value="Large">Très Large</option>
+                        <option value="LARGE">Titre (LARGE)</option>
+                        <option value="huge">Géant (Huge)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="wq-studio-label">Style du texte</label>
+                    <div className="wq-studio-grid-3">
+                      <button
+                        type="button"
+                        aria-pressed={Boolean(selectedNode.fontBold)}
+                        className={`wq-studio-btn is-bold${selectedNode.fontBold ? " is-active" : ""}`}
+                        onClick={() =>
+                          handleUpdateNode(selectedNode.id, { fontBold: !selectedNode.fontBold })
+                        }
+                      >
+                        Gras
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={Boolean(selectedNode.fontItalic)}
+                        className={`wq-studio-btn is-italic${selectedNode.fontItalic ? " is-active" : ""}`}
+                        onClick={() =>
+                          handleUpdateNode(selectedNode.id, { fontItalic: !selectedNode.fontItalic })
+                        }
+                      >
+                        Italique
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={Boolean(selectedNode.uppercase)}
+                        className={`wq-studio-btn${selectedNode.uppercase ? " is-active" : ""}`}
+                        onClick={() =>
+                          handleUpdateNode(selectedNode.id, { uppercase: !selectedNode.uppercase })
+                        }
+                      >
+                        MAJ
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="wq-studio-grid-2">
+                    <div>
+                      <label className="wq-studio-label">Alignement texte</label>
+                      <select
+                        className="wq-studio-select"
+                        value={selectedNode.textAlign ?? "center"}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, {
+                            textAlign: e.target.value as TikzNodeTextAlign,
+                          })
+                        }
+                      >
+                        <option value="left">Gauche</option>
+                        <option value="center">Centré</option>
+                        <option value="right">Droite</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="wq-studio-label">Couleur du texte</label>
+                      <ColorPalettePicker
+                        value={selectedNode.textColor}
+                        fallbackColor="#181A1F"
+                        compact
+                        onChange={(hex) => handleUpdateNode(selectedNode.id, { textColor: hex })}
+                      />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="wq-studio-empty">
+                  Sélectionne un nœud sur le canvas pour personnaliser sa police, sa taille, sa graisse et ses jetons <code>{"{NUM}"}</code> / <code>{"{TITRE}"}</code>.
                 </div>
-                <div>
-                  <label style={labelStyle}>
-                    Opacité ({Math.round((selectedNode.opacity ?? 1) * 100)}%)
-                  </label>
-                  <input
-                    type="range"
-                    min={0.15}
-                    max={1}
-                    step={0.05}
-                    value={selectedNode.opacity ?? 1}
-                    onChange={(e) =>
-                      handleUpdateNode(selectedNode.id, { opacity: Number(e.target.value) })
-                    }
-                    style={{ width: "100%" }}
-                  />
+              ))}
+
+            {/* TAB 1: STYLE & FORME (14 formes, dégradés, opacité, arrondi, double bordure, rotation) */}
+            {inspectorTab === "style" &&
+              (selectedNode ? (
+                <>
+                  <div className="wq-studio-row-between">
+                    <strong className="wq-studio-section-title">Nœud ({selectedNode.id})</strong>
+                    <div className="wq-studio-row-tight">
+                      <button
+                        type="button"
+                        className="wq-studio-btn is-xs"
+                        onClick={handleDuplicateSelectedNode}
+                        title="Dupliquer ce nœud"
+                      >
+                        <IconCopy size={12} />
+                        <span>Dupliquer</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="wq-studio-btn is-xs is-danger"
+                        onClick={handleDeleteSelection}
+                      >
+                        <IconTrash size={12} />
+                        <span>Suppr.</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="wq-studio-stack-xs">
+                    <div className="wq-studio-row-between">
+                      <label className="wq-studio-label wq-studio-label-inline">
+                        Texte / Maths ($...$)
+                      </label>
+                      <div className="wq-studio-row-tight">
+                        <button
+                          type="button"
+                          className="wq-studio-btn is-token"
+                          title="Insérer le jeton de numéro automatique"
+                          onClick={() =>
+                            handleUpdateNode(selectedNode.id, {
+                              label: selectedNode.label
+                                ? `${selectedNode.label} {NUM}`
+                                : "{NUM}",
+                            })
+                          }
+                        >
+                          + {"{NUM}"}
+                        </button>
+                        <button
+                          type="button"
+                          className="wq-studio-btn is-token"
+                          title="Insérer le jeton du titre du chapitre / section / paragraphe"
+                          onClick={() =>
+                            handleUpdateNode(selectedNode.id, {
+                              label: selectedNode.label
+                                ? `${selectedNode.label} {TITRE}`
+                                : "{TITRE}",
+                            })
+                          }
+                        >
+                          + {"{TITRE}"}
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      rows={2}
+                      className="wq-studio-textarea"
+                      value={selectedNode.label}
+                      onChange={(e) => handleUpdateNode(selectedNode.id, { label: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="wq-studio-label">Forme</label>
+                    <select
+                      className="wq-studio-select"
+                      value={selectedNode.shape}
+                      onChange={(e) =>
+                        handleUpdateNode(selectedNode.id, {
+                          shape: e.target.value as TikzNodeShape,
+                        })
+                      }
+                    >
+                      <option value="rounded">Rectangle arrondi</option>
+                      <option value="rectangle">Rectangle</option>
+                      <option value="circle">Cercle (pastille)</option>
+                      <option value="ellipse">Ellipse</option>
+                      <option value="diamond">Losange</option>
+                      <option value="hexagon">Hexagone</option>
+                      <option value="star">Étoile (5 branches)</option>
+                      <option value="ribbon">Ruban fléché</option>
+                      <option value="chamfered">Rectangle biseauté</option>
+                      <option value="banner">Bannière trapèze</option>
+                      <option value="cylinder">Cylindre</option>
+                      <option value="cloud">Nuage</option>
+                      <option value="line">Ligne / Barre accent</option>
+                      <option value="text">Texte pur</option>
+                    </select>
+                  </div>
+                  <div className="wq-studio-grid-2">
+                    <div>
+                      <label className="wq-studio-label">X (cm)</label>
+                      <input
+                        type="number"
+                        step={0.25}
+                        className="wq-studio-input"
+                        value={selectedNode.xCm}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, { xCm: Number(e.target.value) })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="wq-studio-label">Y (cm)</label>
+                      <input
+                        type="number"
+                        step={0.25}
+                        className="wq-studio-input"
+                        value={selectedNode.yCm}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, { yCm: Number(e.target.value) })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="wq-studio-label">Largeur (cm)</label>
+                      <input
+                        type="number"
+                        step={0.25}
+                        min={0.25}
+                        className="wq-studio-input"
+                        value={selectedNode.widthCm ?? 2.2}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, {
+                            widthCm: Math.max(0.25, Number(e.target.value) || 0.5),
+                          })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="wq-studio-label">Hauteur (cm)</label>
+                      <input
+                        type="number"
+                        step={0.15}
+                        min={0.25}
+                        className="wq-studio-input"
+                        value={selectedNode.heightCm ?? 0.85}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, {
+                            heightCm: Math.max(0.25, Number(e.target.value) || 0.5),
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="wq-studio-grid-3">
+                    <div>
+                      <label className="wq-studio-label">Fond</label>
+                      <ColorPalettePicker
+                        value={selectedNode.fillColor}
+                        fallbackColor="#F8FAFC"
+                        compact
+                        onChange={(hex) => handleUpdateNode(selectedNode.id, { fillColor: hex })}
+                      />
+                    </div>
+                    <div>
+                      <label className="wq-studio-label">Bordure</label>
+                      <ColorPalettePicker
+                        value={selectedNode.strokeColor}
+                        fallbackColor={primaryHex}
+                        compact
+                        onChange={(hex) => handleUpdateNode(selectedNode.id, { strokeColor: hex })}
+                      />
+                    </div>
+                    <div>
+                      <label className="wq-studio-label">Texte</label>
+                      <ColorPalettePicker
+                        value={selectedNode.textColor}
+                        fallbackColor="#181A1F"
+                        compact
+                        onChange={(hex) => handleUpdateNode(selectedNode.id, { textColor: hex })}
+                      />
+                    </div>
+                  </div>
+                  <div className="wq-studio-grid-2">
+                    <div>
+                      <label className="wq-studio-label">Trait</label>
+                      <select
+                        className="wq-studio-select"
+                        value={selectedNode.strokeStyle ?? "solid"}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, {
+                            strokeStyle: e.target.value as TikzStrokeStyle,
+                          })
+                        }
+                      >
+                        <option value="solid">Plein</option>
+                        <option value="dashed">Tirets</option>
+                        <option value="dotted">Pointillés</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="wq-studio-label">Épaisseur (pt)</label>
+                      <input
+                        type="number"
+                        step={0.2}
+                        min={0.2}
+                        max={4}
+                        className="wq-studio-input"
+                        value={selectedNode.strokeWidthPt ?? 1}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, {
+                            strokeWidthPt: Math.max(0.2, Number(e.target.value) || 1),
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  {/* Dégradé de remplissage */}
+                  <div className="wq-studio-grid-2">
+                    <div>
+                      <label className="wq-studio-label">Dégradé</label>
+                      <select
+                        className="wq-studio-select"
+                        value={selectedNode.gradientAngle ?? ""}
+                        onChange={(e) => {
+                          const val = e.target.value as "" | TikzGradientMode;
+                          handleUpdateNode(selectedNode.id, {
+                            gradientAngle: val || undefined,
+                            ...(val && !selectedNode.fillColor2 ? { fillColor2: accentHex } : {}),
+                          });
+                        }}
+                      >
+                        <option value="">Couleur unie</option>
+                        <option value="vertical">Vertical (haut → bas)</option>
+                        <option value="horizontal">Horizontal (G → D)</option>
+                        <option value="radial">Radial (centre → bord)</option>
+                      </select>
+                    </div>
+                    {selectedNode.gradientAngle && (
+                      <div>
+                        <label className="wq-studio-label">2e couleur dégradé</label>
+                        <ColorPalettePicker
+                          value={selectedNode.fillColor2}
+                          fallbackColor={accentHex}
+                          compact
+                          onChange={(hex) => handleUpdateNode(selectedNode.id, { fillColor2: hex })}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Arrondi, Opacité, Rotation */}
+                  <div className="wq-studio-grid-2">
+                    <div>
+                      <label className="wq-studio-label">
+                        Arrondi ({selectedNode.cornerRadiusMm ?? (selectedNode.shape === "rounded" ? 1.5 : 0)} mm)
+                      </label>
+                      <input
+                        type="range"
+                        min={0}
+                        max={12}
+                        step={0.5}
+                        value={selectedNode.cornerRadiusMm ?? (selectedNode.shape === "rounded" ? 1.5 : 0)}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, { cornerRadiusMm: Number(e.target.value) })
+                        }
+                        className="wq-studio-range"
+                      />
+                    </div>
+                    <div>
+                      <label className="wq-studio-label">
+                        Opacité ({Math.round((selectedNode.opacity ?? 1) * 100)}%)
+                      </label>
+                      <input
+                        type="range"
+                        min={0.15}
+                        max={1}
+                        step={0.05}
+                        value={selectedNode.opacity ?? 1}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, { opacity: Number(e.target.value) })
+                        }
+                        className="wq-studio-range"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="wq-studio-label">
+                      Rotation ({selectedNode.rotateDeg ?? 0}°)
+                    </label>
+                    <input
+                      type="range"
+                      min={-180}
+                      max={180}
+                      step={5}
+                      value={selectedNode.rotateDeg ?? 0}
+                      onChange={(e) =>
+                        handleUpdateNode(selectedNode.id, { rotateDeg: Number(e.target.value) })
+                      }
+                      className="wq-studio-range"
+                    />
+                  </div>
+
+                  <div className="wq-studio-row">
+                    <label className="wq-studio-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selectedNode.dropShadow)}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, { dropShadow: e.target.checked })
+                        }
+                      />
+                      <span>Ombre portée</span>
+                    </label>
+                    <label className="wq-studio-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selectedNode.doubleBorder)}
+                        onChange={(e) =>
+                          handleUpdateNode(selectedNode.id, { doubleBorder: e.target.checked })
+                        }
+                      />
+                      <span>Double bordure</span>
+                    </label>
+                  </div>
+                </>
+              ) : selectedEdge ? (
+                <>
+                  <div className="wq-studio-row-between">
+                    <strong className="wq-studio-section-title">
+                      Lien ({selectedEdge.from} → {selectedEdge.to})
+                    </strong>
+                    <button
+                      type="button"
+                      className="wq-studio-btn is-xs is-danger"
+                      onClick={handleDeleteSelection}
+                    >
+                      <IconTrash size={12} />
+                      <span>Suppr.</span>
+                    </button>
+                  </div>
+                  <div>
+                    <label className="wq-studio-label">Label (supporte $...$)</label>
+                    <input
+                      className="wq-studio-input"
+                      value={selectedEdge.label ?? ""}
+                      onChange={(e) => handleUpdateEdge(selectedEdge.id, { label: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="wq-studio-label">Routage</label>
+                    <select
+                      className="wq-studio-select"
+                      value={selectedEdge.routing}
+                      onChange={(e) =>
+                        handleUpdateEdge(selectedEdge.id, {
+                          routing: e.target.value as TikzEdgeRouting,
+                        })
+                      }
+                    >
+                      <option value="straight">Droit (--)</option>
+                      <option value="hv">Orthogonal H→V (-|)</option>
+                      <option value="vh">Orthogonal V→H (|-)</option>
+                      <option value="bend-left">Courbe gauche</option>
+                      <option value="bend-right">Courbe droite</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="wq-studio-label">Pointe</label>
+                    <select
+                      className="wq-studio-select"
+                      value={selectedEdge.arrow}
+                      onChange={(e) =>
+                        handleUpdateEdge(selectedEdge.id, {
+                          arrow: e.target.value as TikzArrowKind,
+                        })
+                      }
+                    >
+                      <option value="none">Ligne simple</option>
+                      <option value="stealth">Stealth (moderne)</option>
+                      <option value="latex">LaTeX classique</option>
+                      <option value="both">Bidirectionnelle</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="wq-studio-label">Trait</label>
+                    <select
+                      className="wq-studio-select"
+                      value={selectedEdge.strokeStyle ?? "solid"}
+                      onChange={(e) =>
+                        handleUpdateEdge(selectedEdge.id, {
+                          strokeStyle: e.target.value as TikzStrokeStyle,
+                        })
+                      }
+                    >
+                      <option value="solid">Plein</option>
+                      <option value="dashed">Tirets</option>
+                      <option value="dotted">Pointillés</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="wq-studio-label">Couleur</label>
+                    <ColorPalettePicker
+                      value={selectedEdge.strokeColor}
+                      fallbackColor={primaryHex}
+                      compact
+                      onChange={(hex) => handleUpdateEdge(selectedEdge.id, { strokeColor: hex })}
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="wq-studio-empty">
+                  Clique sur un nœud ou un lien sur le canvas pour modifier sa forme, ses couleurs, ses dimensions ou son texte.
                 </div>
-              </div>
-
-              <div>
-                <label style={labelStyle}>
-                  Rotation ({selectedNode.rotateDeg ?? 0}°)
-                </label>
-                <input
-                  type="range"
-                  min={-180}
-                  max={180}
-                  step={5}
-                  value={selectedNode.rotateDeg ?? 0}
-                  onChange={(e) =>
-                    handleUpdateNode(selectedNode.id, { rotateDeg: Number(e.target.value) })
-                  }
-                  style={{ width: "100%" }}
-                />
-              </div>
-
-              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5 }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(selectedNode.dropShadow)}
-                    onChange={(e) =>
-                      handleUpdateNode(selectedNode.id, { dropShadow: e.target.checked })
-                    }
-                  />
-                  Ombre portée
-                </label>
-                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5 }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(selectedNode.doubleBorder)}
-                    onChange={(e) =>
-                      handleUpdateNode(selectedNode.id, { doubleBorder: e.target.checked })
-                    }
-                  />
-                  Double bordure
-                </label>
-              </div>
-            </>
-          ) : selectedEdge ? (
-            <>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong style={{ fontSize: 12.5 }}>
-                  Lien ({selectedEdge.from} → {selectedEdge.to})
-                </strong>
-                <button
-                  type="button"
-                  style={{ ...btnStyle, padding: "3px 6px", fontSize: 11, color: "var(--danger-soft)" }}
-                  onClick={handleDeleteSelection}
-                >
-                  Suppr.
-                </button>
-              </div>
-              <div>
-                <label style={labelStyle}>Label (supporte $...$)</label>
-                <input
-                  style={inputStyle}
-                  value={selectedEdge.label ?? ""}
-                  onChange={(e) => handleUpdateEdge(selectedEdge.id, { label: e.target.value })}
-                />
-              </div>
-              <div>
-                <label style={labelStyle}>Routage</label>
-                <select
-                  style={inputStyle}
-                  value={selectedEdge.routing}
-                  onChange={(e) =>
-                    handleUpdateEdge(selectedEdge.id, {
-                      routing: e.target.value as TikzEdgeRouting,
-                    })
-                  }
-                >
-                  <option value="straight">Droit (--)</option>
-                  <option value="hv">Orthogonal H→V (-|)</option>
-                  <option value="vh">Orthogonal V→H (|-)</option>
-                  <option value="bend-left">Courbe gauche</option>
-                  <option value="bend-right">Courbe droite</option>
-                </select>
-              </div>
-              <div>
-                <label style={labelStyle}>Pointe</label>
-                <select
-                  style={inputStyle}
-                  value={selectedEdge.arrow}
-                  onChange={(e) =>
-                    handleUpdateEdge(selectedEdge.id, {
-                      arrow: e.target.value as TikzArrowKind,
-                    })
-                  }
-                >
-                  <option value="none">Ligne simple</option>
-                  <option value="stealth">Stealth (moderne)</option>
-                  <option value="latex">LaTeX classique</option>
-                  <option value="both">Bidirectionnelle</option>
-                </select>
-              </div>
-              <div>
-                <label style={labelStyle}>Trait</label>
-                <select
-                  style={inputStyle}
-                  value={selectedEdge.strokeStyle ?? "solid"}
-                  onChange={(e) =>
-                    handleUpdateEdge(selectedEdge.id, {
-                      strokeStyle: e.target.value as TikzStrokeStyle,
-                    })
-                  }
-                >
-                  <option value="solid">Plein</option>
-                  <option value="dashed">Tirets</option>
-                  <option value="dotted">Pointillés</option>
-                </select>
-              </div>
-              <div>
-                <label style={labelStyle}>Couleur</label>
-                <ColorPalettePicker
-                  value={selectedEdge.strokeColor}
-                  fallbackColor={primaryHex}
-                  compact
-                  onChange={(hex) => handleUpdateEdge(selectedEdge.id, { strokeColor: hex })}
-                />
-              </div>
-            </>
-          ) : (
-            <div style={{ fontSize: 11.5, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-              Clique sur un nœud ou un lien sur le canvas pour modifier sa forme, ses couleurs, ses dimensions ou son texte.
-            </div>
-          ))}
+              ))}
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

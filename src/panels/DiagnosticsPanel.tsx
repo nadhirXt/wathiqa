@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
 import {
+  IconCheck,
+  IconClose,
+  IconCode,
+  IconCopy,
+  IconDownload,
+} from "../components/UiIcons.tsx";
+import {
   type DiagnosticUiLang,
   getDiagnosticExplanation,
   getDiagnosticTitle,
@@ -93,6 +100,7 @@ export function DiagnosticsPanel({
           <div className="wq-lang-switch" role="group" aria-label="Langue des erreurs">
             <button
               type="button"
+              aria-pressed={lang === "fr"}
               className={`wq-btn-inline ${lang === "fr" ? "active" : ""}`}
               onClick={() => setLang("fr")}
             >
@@ -100,6 +108,7 @@ export function DiagnosticsPanel({
             </button>
             <button
               type="button"
+              aria-pressed={lang === "en"}
               className={`wq-btn-inline ${lang === "en" ? "active" : ""}`}
               onClick={() => setLang("en")}
             >
@@ -107,6 +116,7 @@ export function DiagnosticsPanel({
             </button>
             <button
               type="button"
+              aria-pressed={lang === "ar"}
               className={`wq-btn-inline ${lang === "ar" ? "active" : ""}`}
               onClick={() => setLang("ar")}
             >
@@ -115,13 +125,21 @@ export function DiagnosticsPanel({
           </div>
           <button
             type="button"
-            className={`wq-btn-inline ${showRawLog ? "active" : ""}`}
+            aria-pressed={showRawLog}
+            className={`wq-btn-inline wq-diag-icon-btn ${showRawLog ? "active" : ""}`}
             onClick={() => setShowRawLog((v) => !v)}
           >
-            {showRawLog ? t.translatedErrorsBtn : `${t.logBtn} (${engineName})`}
+            <IconCode size={12} />
+            <span>{showRawLog ? t.translatedErrorsBtn : `${t.logBtn} (${engineName})`}</span>
           </button>
-          <button type="button" className="wq-btn-inline" onClick={onClose}>
-            {t.close}
+          <button
+            type="button"
+            className="wq-modal-close-btn"
+            onClick={onClose}
+            aria-label={t.close}
+            title={t.close}
+          >
+            <IconClose size={14} />
           </button>
         </div>
       </div>
@@ -145,11 +163,21 @@ export function DiagnosticsPanel({
                 className={`wq-diag-card ${d.severity === "error" ? "is-error" : "is-warn"}`}
               >
                 <div className="wq-diag-card-top">
-                  <span className="wq-diag-title">{title}</span>
+                  <div className="wq-diag-title-wrap">
+                    <span
+                      className={`wq-diag-sev-pill ${
+                        d.severity === "error" ? "is-error" : "is-warn"
+                      }`}
+                    >
+                      {d.severity === "error" ? t.errorSingular : t.warningSingular}
+                    </span>
+                    <span className="wq-diag-title">{title}</span>
+                  </div>
                   {d.line !== null && (
                     <button
                       type="button"
                       className="wq-diag-line-btn"
+                      dir="ltr"
                       onClick={() => onJumpToLine(d.line!)}
                       title={t.jumpLineTitle}
                     >
@@ -170,10 +198,13 @@ export function DiagnosticsPanel({
                           disabled={installingPackage !== null}
                           onClick={() => onInstallPackage(fix.sty_name)}
                         >
-                          {installingPackage ===
-                          normalizePackageInstallName(fix.sty_name)
-                            ? t.diagInstallingNowBtn
-                            : t.diagInstallNowBtn}
+                          <IconDownload size={13} />
+                          <span>
+                            {installingPackage ===
+                            normalizePackageInstallName(fix.sty_name)
+                              ? t.diagInstallingNowBtn
+                              : t.diagInstallNowBtn}
+                          </span>
                         </button>
                       )}
                       <code dir="ltr">{fix.command}</code>
@@ -182,15 +213,19 @@ export function DiagnosticsPanel({
                         className="wq-btn"
                         onClick={() => void handleCopyCommand(fix.command)}
                       >
-                        {copiedCmd === fix.command
-                          ? t.copiedExcl
-                          : getQuickFixLabel(fix, lang)}
+                        <IconCopy size={12} />
+                        <span>
+                          {copiedCmd === fix.command
+                            ? t.copiedExcl
+                            : getQuickFixLabel(fix, lang)}
+                        </span>
                       </button>
                     </div>
                     {installFeedback &&
                       installFeedback.pkg ===
                         normalizePackageInstallName(fix.sty_name) && (
                         <div
+                          role={installFeedback.success ? "status" : "alert"}
                           className={`wq-texenv-install-feedback ${
                             installFeedback.success ? "is-ok" : "is-err"
                           }`}
@@ -208,8 +243,11 @@ export function DiagnosticsPanel({
                       className="wq-btn wq-btn-fix"
                       onClick={() => onApplyFix(fix, d.line)}
                     >
-                      {t.fixPrefix}
-                      {getQuickFixLabel(fix, lang)}
+                      <IconCheck size={13} />
+                      <span>
+                        {t.fixPrefix}
+                        {getQuickFixLabel(fix, lang)}
+                      </span>
                     </button>
                   </div>
                 )}

@@ -1,8 +1,18 @@
-import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
+import {
+  type MutableRefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
+  type BibEntry,
+  type BibStyleId,
   createThemePreset,
+  ensureBibliographyInSource,
   ensureLatexPackages,
+  importDocxToLatex,
   LATEX_ORIGINAL_MAIN_FONT,
   parseThemeConfig,
   serializeThemeConfig,
@@ -1375,29 +1385,156 @@ export function useDocumentActions({
     [compiler],
   );
 
-  return {
-    refreshDir,
-    refreshProjectAssets,
-    handleOpenFile,
-    handleSaveToPath,
-    handleSave,
-    handleEnsurePackages,
-    handleInsertFigureFromTool,
-    handleInsertTableFromEditor,
-    handleInsertLocalComponent,
-    handleResizeFigureOnPdf,
-    handleAppliedTheme,
-    handleChangeDocumentFont,
-    handleChangeDocumentLayout,
-    handleChangeArabicFont,
-    handleChangeBilingualSettings,
-    handleUpdateTitleMeta,
-    handleNewDocument,
-    handleCreateProDocument,
-    handleApplyQuickPreset,
-    handleAssignTikzHeading,
-    handleUpdateTikzNumbering,
-    handleInsertTikzDiagram,
-    handleApplyCoverPageTex,
-  };
+  const handleImportDocxFile = useCallback(
+    async (file: File) => {
+      const ui = useUiStore.getState();
+      const docStore = useDocumentStore.getState();
+      const themeStore = useThemeStore.getState();
+      try {
+        ui.setErrorMsg(null);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const imported = await importDocxToLatex(bytes, {
+          sourceFileName: file.name,
+        });
+        ui.setShowWelcomeScreen(false);
+        ui.setShowNewDocWizard(false);
+        compiler.skipNextLiveDebounceRef.current = true;
+        docStore.replaceEphemeralVisualPages({}, {});
+        themeStore.resetTheme();
+        docStore.setBilingualMode("auto");
+        docStore.setArabicDigits("western");
+        docStore.setDoc(
+          createInitialTexDocument(
+            imported.suggestedFileName,
+            imported.texContent,
+          ),
+        );
+        docStore.setSavedContent("");
+        compiler.resetCompileSnapshots();
+        docStore.bumpDocSession();
+        const { headings, tables, images, footnotes } = imported.stats;
+        ui.setStatusMsg(
+          `Import .docx réussi (${file.name}) : ${headings} titre(s), ${tables} tableau(x), ${images} image(s), ${footnotes} note(s).`,
+        );
+      } catch (err) {
+        ui.setErrorMsg(`Échec de l'import .docx : ${String(err)}`);
+      }
+    },
+    [compiler],
+  );
+
+  const handleSaveBibEntries = useCallback(
+    async (
+      entries: BibEntry[],
+      serializedBib: string,
+      style: BibStyleId,
+      applyStyleToDoc: boolean,
+    ) => {
+      const docStore = useDocumentStore.getState();
+      const ui = useUiStore.getState();
+      const doc = docStore.doc;
+      docStore.setProjectAssets({
+        ...docStore.projectAssets,
+        bibEntries: entries.map((e) => ({
+          key: e.key,
+          entryType: e.type,
+          title: e.title,
+          author: e.author,
+          year: e.year,
+          sourceFile: "references.bib",
+        })),
+      });
+      if (isTauriRuntime() && doc.path && !doc.isReadonlyCorpus) {
+        try {
+          const bibPath = `${parentDirectoryOf(doc.path)}/references.bib`;
+          await saveTexDocument({
+            path: bibPath,
+            content: serializedBib,
+            lineEnding: "LF",
+            hasBom: false,
+          });
+        } catch (err) {
+          ui.setErrorMsg(`Écriture references.bib échouée : ${String(err)}`);
+        }
+      }
+      if (applyStyleToDoc) {
+        docStore.setDoc((prev) => ({
+          ...prev,
+          content: ensureBibliographyInSource(prev.content, style, "references"),
+        }));
+      }
+      ui.setStatusMsg(
+        `Bibliographie mise à jour (${entries.length} référence(s)${applyStyleToDoc ? ` · style ${style.toUpperCase()}` : ""}).`,
+      );
+    },
+    [],
+  );
+
+  const handleInsertCitation = useCallback(
+    (citeLatex: string) => {
+      if (!citeLatex.trim()) return;
+      visualEditorRef.current?.insertLatexBlockAtCursor(citeLatex);
+      useUiStore.getState().setStatusMsg(`Citation insérée : ${citeLatex}`);
+    },
+    [visualEditorRef],
+  );
+
+  return useMemo(
+    () => ({
+      refreshDir,
+      refreshProjectAssets,
+      handleOpenFile,
+      handleSaveToPath,
+      handleSave,
+      handleEnsurePackages,
+      handleInsertFigureFromTool,
+      handleInsertTableFromEditor,
+      handleInsertLocalComponent,
+      handleResizeFigureOnPdf,
+      handleAppliedTheme,
+      handleChangeDocumentFont,
+      handleChangeDocumentLayout,
+      handleChangeArabicFont,
+      handleChangeBilingualSettings,
+      handleUpdateTitleMeta,
+      handleNewDocument,
+      handleCreateProDocument,
+      handleImportDocxFile,
+      handleSaveBibEntries,
+      handleInsertCitation,
+      handleApplyQuickPreset,
+      handleAssignTikzHeading,
+      handleUpdateTikzNumbering,
+      handleInsertTikzDiagram,
+      handleApplyCoverPageTex,
+    }),
+    [
+      handleAppliedTheme,
+      handleApplyCoverPageTex,
+      handleApplyQuickPreset,
+      handleAssignTikzHeading,
+      handleChangeArabicFont,
+      handleChangeBilingualSettings,
+      handleChangeDocumentFont,
+      handleChangeDocumentLayout,
+      handleCreateProDocument,
+      handleEnsurePackages,
+      handleImportDocxFile,
+      handleInsertCitation,
+      handleInsertFigureFromTool,
+      handleInsertLocalComponent,
+      handleInsertTableFromEditor,
+      handleInsertTikzDiagram,
+      handleNewDocument,
+      handleOpenFile,
+      handleResizeFigureOnPdf,
+      handleSave,
+      handleSaveBibEntries,
+      handleSaveToPath,
+      handleUpdateTikzNumbering,
+      handleUpdateTitleMeta,
+      refreshDir,
+      refreshProjectAssets,
+    ],
+  );
 }

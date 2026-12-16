@@ -20,6 +20,16 @@ import {
   type WordImageLayoutMode,
 } from "../../../packages/transpilers/index.ts";
 import { TikzSvgInlinePreview } from "../../canvas/TikzSvgInlinePreview.tsx";
+import {
+  IconAlignCenter,
+  IconAlignLeft,
+  IconAlignRight,
+  IconClose,
+  IconCode,
+  IconGrid,
+  IconTikz,
+  IconTrash,
+} from "../../components/UiIcons.tsx";
 import { readProjectImageBlobUrl } from "../../fsClient.ts";
 import type { UiLang } from "../../i18n/translations.ts";
 import {
@@ -394,7 +404,7 @@ function summarizeInlineMacro(raw: string): { label: string; isRtlText: boolean 
   }
   const labelMatch = /^\\label\s*\{([^}]+)\}$/.exec(raw.trim());
   if (labelMatch) {
-    return { label: `🏷 ${labelMatch[1]!.trim()}`, isRtlText: false };
+    return { label: `# ${labelMatch[1]!.trim()}`, isRtlText: false };
   }
   const compact = raw.replace(/\s+/g, " ").trim();
   return {
@@ -711,38 +721,19 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
         onMouseLeave={() => {
           if (!isDragging && !isResizing && !selected) setLocalActive(false);
         }}
+        className={`wq-vis-free-portal ${isDragging ? "is-dragging" : "is-idle"}${isFreeActive ? " is-active" : ""}${freeLayer === "behind" && !isFreeActive ? " is-behind" : ""}`}
         style={{
-          position: "absolute",
           left: Math.round(livePos.xCm * WORD_PX_PER_CM),
           top: Math.round(livePos.yCm * WORD_PX_PER_CM),
           width: freeWidthPx,
           zIndex: isFreeActive ? 25 : freeLayer === "behind" ? 0 : 12,
-          cursor: isDragging ? "grabbing" : "grab",
-          outline: isFreeActive ? "2px dashed var(--accent-primary)" : "none",
-          borderRadius: 6,
-          padding: 2,
-          opacity: freeLayer === "behind" && !isFreeActive ? 0.88 : 1,
-          userSelect: "none",
         }}
       >
         {isFreeActive && (
           <div
             dir="ltr"
+            className="wq-vis-ctx-bar is-above is-free"
             onMouseDown={(e) => e.stopPropagation()}
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: 4,
-              padding: "4px 7px",
-              marginBottom: 4,
-              borderRadius: 6,
-              background: "var(--bg-panel)",
-              color: "var(--text-light)",
-              fontSize: 11,
-              boxShadow: "0 6px 18px rgba(10, 11, 13, 0.35)",
-              minWidth: 280,
-            }}
           >
             <button
               type="button"
@@ -775,39 +766,31 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
             {onTogglePageGrid && (
               <button
                 type="button"
+                aria-pressed={pageGridEnabled}
                 className={`wq-vis-mini-btn ${pageGridEnabled ? "is-primary" : ""}`}
                 onClick={onTogglePageGrid}
                 title="Afficher / masquer la grille de la feuille A4"
               >
-                ⊞ Grille
+                <IconGrid size={12} />
+                <span>Grille</span>
               </button>
             )}
-            <span
-              style={{
-                fontFamily: "var(--font-mono)",
-                fontSize: 10.5,
-                color: "#a9c1f2",
-                padding: "1px 5px",
-                background: "rgba(59, 111, 217, 0.16)",
-                borderRadius: 4,
-              }}
-            >
+            <span className="wq-vis-ctx-pill">
               X:{livePos.xCm.toFixed(1)} Y:{livePos.yCm.toFixed(1)}cm · {widthCm}cm
             </span>
           </div>
         )}
 
-        <div style={{ position: "relative", width: "100%" }}>
+        <div className="wq-vis-rel-box">
           {blobUrls[imagePath] ? (
             <img
               src={blobUrls[imagePath]}
               alt={caption || imagePath}
-              className="wq-vis-figure-img"
-              style={{ width: "100%", display: "block", borderRadius: 4 }}
+              className="wq-vis-figure-img wq-vis-img-full"
               draggable={false}
             />
           ) : (
-            <div className="wq-vis-figure-placeholder" style={{ width: "100%" }}>
+            <div className="wq-vis-figure-placeholder wq-vis-rel-box">
               <span className="wq-vis-figure-path" dir="ltr">
                 {imagePath}
               </span>
@@ -817,20 +800,9 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
           {isFreeActive && (
             <div
               data-resize-handle="1"
+              className="wq-vis-resize-handle is-se"
               onPointerDown={(e) => startMouseResize(e, 1)}
               title="Glisser pour redimensionner (ratio conservé)"
-              style={{
-                position: "absolute",
-                right: -6,
-                bottom: -6,
-                width: 13,
-                height: 13,
-                borderRadius: 3,
-                background: "var(--accent-primary)",
-                border: "2px solid #fff",
-                cursor: "nwse-resize",
-                boxShadow: "0 1px 4px rgba(0,0,0,0.35)",
-              }}
             />
           )}
         </div>
@@ -838,20 +810,11 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
         {(caption.trim() || isFreeActive) && (
           <input
             type="text"
-            className="wq-vis-figure-caption-input"
+            className={`wq-vis-figure-caption-input wq-vis-free-caption${isFreeActive ? " is-active" : ""}`}
             value={caption}
             placeholder="Légende optionnelle…"
             onMouseDown={(e) => e.stopPropagation()}
             onChange={(e) => updateAttributes({ caption: e.target.value })}
-            style={{
-              width: "100%",
-              marginTop: 4,
-              textAlign: "center",
-              fontSize: 11.5,
-              background: isFreeActive ? "rgba(255,255,255,0.9)" : "transparent",
-              border: isFreeActive ? "1px solid #cbd5e1" : "none",
-              borderRadius: 4,
-            }}
           />
         )}
       </div>
@@ -859,23 +822,12 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
 
     return (
       <NodeViewWrapper
-        className={`wq-vis-node wq-vis-figure-free-anchor ${selected ? "is-selected" : ""}`}
+        className={`wq-vis-node wq-vis-figure-free-anchor wq-vis-free-anchor-wrap ${selected ? "is-selected" : "is-collapsed"}`}
         contentEditable={false}
-        style={{ height: selected ? "auto" : 0, overflow: "visible", margin: 0, padding: 0 }}
       >
         {selected && (
           <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: 10.5,
-              color: "var(--accent-primary)",
-              background: "rgba(59, 111, 217, 0.08)",
-              padding: "1px 6px",
-              borderRadius: 4,
-              cursor: "pointer",
-            }}
+            className="wq-vis-free-anchor-pill"
             onClick={() => setLocalActive(true)}
           >
             Image libre : {imagePath} ({livePos.xCm.toFixed(1)} cm, {livePos.yCm.toFixed(1)} cm)
@@ -895,72 +847,49 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
     >
       {/* Floating Word-Style Contextual Positioning Bar */}
       {selected && (
-        <div
-          dir="ltr"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 6,
-            padding: "5px 8px",
-            marginBottom: 8,
-            borderRadius: 6,
-            background: "var(--bg-panel)",
-            color: "var(--text-light)",
-            fontSize: 11.5,
-            boxShadow: "0 6px 18px rgba(15, 23, 42, 0.25)",
-          }}
-        >
-          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+        <div dir="ltr" className="wq-vis-ctx-bar is-above">
+          <div className="wq-vis-ctx-group">
             {(
               [
                 ["fixed", "Fixe ici"],
-                ["wrap", "📰 Habillage"],
-                ["grid", "⊞ Côte à côte"],
-                ["free", "✥ Libre (X,Y)"],
+                ["wrap", "Habillage"],
+                ["grid", "Côte à côte"],
+                ["free", "Libre (X,Y)"],
               ] as Array<[WordImageLayoutMode, string]>
             ).map(([mId, mLbl]) => (
               <button
                 key={mId}
                 type="button"
+                aria-pressed={layoutMode === mId}
+                className={`wq-vis-mini-btn${layoutMode === mId ? " is-primary" : ""}`}
                 onClick={() => switchLayoutMode(mId)}
-                style={{
-                  padding: "3px 7px",
-                  borderRadius: 4,
-                  border: "1px solid var(--border-solid)",
-                  background: layoutMode === mId ? "var(--accent-primary)" : "var(--bg-surface)",
-                  color: "#fff",
-                  fontSize: 11,
-                  cursor: "pointer",
-                }}
               >
                 {mLbl}
               </button>
             ))}
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+          <div className="wq-vis-ctx-group">
             {layoutMode === "fixed" &&
               (["left", "center", "right"] as FigureAlignment[]).map((al) => (
                 <button
                   key={al}
                   type="button"
+                  aria-pressed={alignment === al}
+                  aria-label={`Aligner ${al}`}
+                  className={`wq-vis-mini-btn${alignment === al ? " is-primary" : ""}`}
                   onClick={() =>
                     updateAttributes({ alignment: al, placement: "H" })
                   }
-                  style={{
-                    padding: "2px 6px",
-                    borderRadius: 4,
-                    border: "1px solid var(--border-solid)",
-                    background: alignment === al ? "var(--accent-primary)" : "var(--bg-surface)",
-                    color: "#fff",
-                    fontSize: 11,
-                    cursor: "pointer",
-                  }}
                   title={`Aligner à ${al === "left" ? "gauche" : al === "right" ? "droite" : "centre"}`}
                 >
-                  {al === "left" ? "⫷" : al === "center" ? "≡" : "⫸"}
+                  {al === "left" ? (
+                    <IconAlignLeft size={12} />
+                  ) : al === "center" ? (
+                    <IconAlignCenter size={12} />
+                  ) : (
+                    <IconAlignRight size={12} />
+                  )}
                 </button>
               ))}
 
@@ -969,16 +898,9 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
                 <button
                   key={sd}
                   type="button"
+                  aria-pressed={wrapSide === sd}
+                  className={`wq-vis-mini-btn${wrapSide === sd ? " is-primary" : ""}`}
                   onClick={() => updateAttributes({ wrapSide: sd })}
-                  style={{
-                    padding: "2px 7px",
-                    borderRadius: 4,
-                    border: "1px solid var(--border-solid)",
-                    background: wrapSide === sd ? "var(--accent-primary)" : "var(--bg-surface)",
-                    color: "#fff",
-                    fontSize: 11,
-                    cursor: "pointer",
-                  }}
                 >
                   {sd === "l" ? "Image à gauche" : "Image à droite"}
                 </button>
@@ -988,31 +910,17 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
               <>
                 <button
                   type="button"
+                  aria-pressed={gridItems.length === 2}
+                  className={`wq-vis-mini-btn${gridItems.length === 2 ? " is-primary" : ""}`}
                   onClick={() => setGridCount(2)}
-                  style={{
-                    padding: "2px 7px",
-                    borderRadius: 4,
-                    border: "1px solid var(--border-solid)",
-                    background: gridItems.length === 2 ? "var(--accent-primary)" : "var(--bg-surface)",
-                    color: "#fff",
-                    fontSize: 11,
-                    cursor: "pointer",
-                  }}
                 >
                   2 col.
                 </button>
                 <button
                   type="button"
+                  aria-pressed={gridItems.length === 3}
+                  className={`wq-vis-mini-btn${gridItems.length === 3 ? " is-primary" : ""}`}
                   onClick={() => setGridCount(3)}
-                  style={{
-                    padding: "2px 7px",
-                    borderRadius: 4,
-                    border: "1px solid var(--border-solid)",
-                    background: gridItems.length === 3 ? "var(--accent-primary)" : "var(--bg-surface)",
-                    color: "#fff",
-                    fontSize: 11,
-                    cursor: "pointer",
-                  }}
                 >
                   3 col.
                 </button>
@@ -1020,42 +928,28 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
             )}
 
             {layoutMode === "free" && (
-              <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11 }}>
+              <div className="wq-vis-ctx-group">
                 <span>X:</span>
                 <input
                   type="number"
                   step={0.5}
+                  className="wq-vis-ctx-input"
                   value={freeXCm}
                   onChange={(e) => updateAttributes({ freeXCm: Number(e.target.value) })}
-                  style={{
-                    width: 48,
-                    padding: "2px 4px",
-                    borderRadius: 3,
-                    border: "1px solid var(--border-solid)",
-                    background: "var(--bg-app)",
-                    color: "#fff",
-                  }}
                 />
                 <span>Y:</span>
                 <input
                   type="number"
                   step={0.5}
+                  className="wq-vis-ctx-input"
                   value={freeYCm}
                   onChange={(e) => updateAttributes({ freeYCm: Number(e.target.value) })}
-                  style={{
-                    width: 48,
-                    padding: "2px 4px",
-                    borderRadius: 3,
-                    border: "1px solid var(--border-solid)",
-                    background: "var(--bg-app)",
-                    color: "#fff",
-                  }}
                 />
                 <span>cm</span>
               </div>
             )}
 
-            <span style={{ color: "#a9c1f2", fontWeight: 600, marginLeft: 4 }}>
+            <span className="wq-vis-ctx-pill">
               {widthPct}% ({widthCm} cm)
             </span>
           </div>
@@ -1066,25 +960,21 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
       {layoutMode === "grid" ? (
         <div
           ref={stageRef}
+          className="wq-vis-grid-stage"
           style={{
-            display: "grid",
             gridTemplateColumns: `repeat(${gridItems.length}, minmax(0, 1fr))`,
-            gap: 12,
-            marginBottom: 6,
           }}
         >
           {gridItems.map((slot, idx) => (
-            <div key={idx} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div key={idx} className="wq-vis-grid-slot">
               {blobUrls[slot.imagePath] ? (
                 <img
                   src={blobUrls[slot.imagePath]}
                   alt={slot.caption || slot.imagePath}
-                  className="wq-vis-figure-img"
-                  style={{ width: "100%", borderRadius: 4 }}
+                  className="wq-vis-figure-img wq-vis-img-full"
                 />
               ) : (
-                <div className="wq-vis-figure-placeholder" style={{ width: "100%" }}>
-                  <span className="wq-vis-figure-icon"></span>
+                <div className="wq-vis-figure-placeholder wq-vis-rel-box">
                   <span className="wq-vis-figure-path" dir="ltr">
                     {slot.imagePath}
                   </span>
@@ -1113,12 +1003,12 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
       ) : (
         <div
           ref={stageRef}
-          className="wq-vis-figure-stage"
-          style={{ display: "flex", justifyContent: stageJustify }}
+          className="wq-vis-figure-stage wq-vis-stage-flex"
+          style={{ justifyContent: stageJustify }}
         >
           <div
+            className="wq-vis-rel-box"
             style={{
-              position: "relative",
               width: layoutMode === "wrap" ? "100%" : `${widthPct}%`,
               transition: isResizing ? "none" : "width 0.1s ease",
             }}
@@ -1127,13 +1017,11 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
               <img
                 src={blobUrls[imagePath]}
                 alt={caption || imagePath}
-                className="wq-vis-figure-img"
-                style={{ width: "100%", display: "block" }}
+                className="wq-vis-figure-img wq-vis-img-full"
                 draggable={false}
               />
             ) : (
-              <div className="wq-vis-figure-placeholder" style={{ width: "100%" }}>
-                <span className="wq-vis-figure-icon"></span>
+              <div className="wq-vis-figure-placeholder wq-vis-rel-box">
                 <span className="wq-vis-figure-path" dir="ltr">
                   {imagePath}
                 </span>
@@ -1144,53 +1032,19 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
             {selected && (
               <>
                 <span
+                  className="wq-vis-resize-handle is-w"
                   onPointerDown={(e) => startMouseResize(e, -1)}
                   title="Glisser pour redimensionner"
-                  style={{
-                    position: "absolute",
-                    left: -6,
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    width: 11,
-                    height: 26,
-                    borderRadius: 4,
-                    background: "var(--accent-primary)",
-                    border: "2px solid #fff",
-                    cursor: "ew-resize",
-                    boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-                  }}
                 />
                 <span
+                  className="wq-vis-resize-handle is-e"
                   onPointerDown={(e) => startMouseResize(e, 1)}
                   title="Glisser pour redimensionner"
-                  style={{
-                    position: "absolute",
-                    right: -6,
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    width: 11,
-                    height: 26,
-                    borderRadius: 4,
-                    background: "var(--accent-primary)",
-                    border: "2px solid #fff",
-                    cursor: "ew-resize",
-                    boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-                  }}
                 />
                 <span
+                  className="wq-vis-resize-handle is-se"
                   onPointerDown={(e) => startMouseResize(e, 1)}
                   title="Glisser en coin (ratio conservé)"
-                  style={{
-                    position: "absolute",
-                    right: -6,
-                    bottom: -6,
-                    width: 12,
-                    height: 12,
-                    borderRadius: 3,
-                    background: "var(--accent-primary)",
-                    border: "2px solid #fff",
-                    cursor: "nwse-resize",
-                  }}
                 />
               </>
             )}
@@ -1199,15 +1053,7 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
       )}
 
       {layoutMode === "free" && (
-        <div
-          dir="ltr"
-          style={{
-            textAlign: "center",
-            fontSize: 10.5,
-            color: "var(--accent-primary)",
-            marginTop: 2,
-          }}
-        >
+        <div dir="ltr" className="wq-vis-free-hint">
           Position libre sur la page : X = {freeXCm} cm · Y = {freeYCm} cm (glissez pour déplacer)
         </div>
       )}
@@ -1457,26 +1303,14 @@ function EmbeddedTikzDecorationView({
 
   const toolbarEl = active ? (
     <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 5,
-        padding: "4px 8px",
-        borderRadius: 6,
-        background: "var(--bg-panel)",
-        color: "var(--text-light)",
-        fontSize: 11,
-        boxShadow: "0 6px 18px rgba(2, 6, 23, 0.35)",
-        marginBottom: isFree ? 4 : 0,
-        marginTop: isFree ? 0 : 6,
-      }}
+      className={`wq-vis-ctx-bar is-free ${isFree ? "is-above" : "is-below"}`}
       dir="ltr"
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <span style={{ fontWeight: 700, color: "var(--text-light)" }}>{payload.name}</span>
+      <span className="wq-vis-ctx-title">{payload.name}</span>
       <button
         type="button"
+        aria-pressed={!isFree}
         className={`wq-vis-mini-btn ${!isFree ? "is-primary" : ""}`}
         onClick={() => commitPatch({ placementMode: "flow" })}
         title="Placer dans le flux du texte"
@@ -1485,6 +1319,7 @@ function EmbeddedTikzDecorationView({
       </button>
       <button
         type="button"
+        aria-pressed={isFree}
         className={`wq-vis-mini-btn ${isFree ? "is-primary" : ""}`}
         onClick={() => {
           commitPatch({
@@ -1514,25 +1349,18 @@ function EmbeddedTikzDecorationView({
           >
             {layer === "behind" ? "Derrière texte" : "Devant texte"}
           </button>
-          <span
-            style={{
-              fontFamily: "ui-monospace, monospace",
-              fontSize: 10.5,
-              color: "#a9c1f2",
-              padding: "1px 5px",
-              background: "rgba(30,58,138,0.35)",
-              borderRadius: 4,
-            }}
-          >
+          <span className="wq-vis-ctx-pill">
             X:{livePos.xCm.toFixed(1)}cm Y:{livePos.yCm.toFixed(1)}cm · {liveScale.toFixed(2)}×
           </span>
           {onTogglePageGrid && (
             <button
               type="button"
+              aria-pressed={pageGridEnabled}
               className={`wq-vis-mini-btn ${pageGridEnabled ? "is-primary" : ""}`}
               onClick={onTogglePageGrid}
             >
-              ⊞ Grille
+              <IconGrid size={12} />
+              <span>Grille</span>
             </button>
           )}
         </>
@@ -1543,17 +1371,18 @@ function EmbeddedTikzDecorationView({
           className="wq-vis-mini-btn is-primary"
           onClick={() => onEditTikzBlock(payload, onCommitLatex)}
         >
-          Atelier
+          <IconTikz size={12} />
+          <span>Atelier</span>
         </button>
       )}
       <button
         type="button"
-        className="wq-vis-mini-btn"
-        style={{ color: "var(--danger-soft)" }}
+        className="wq-vis-mini-btn is-danger"
         onClick={onDelete}
         title="Supprimer cette décoration"
+        aria-label="Supprimer cette décoration"
       >
-        
+        <IconTrash size={12} />
       </button>
     </div>
   ) : null;
@@ -1561,20 +1390,9 @@ function EmbeddedTikzDecorationView({
   const resizeHandleEl = active ? (
     <div
       data-resize-handle="1"
+      className="wq-vis-resize-handle is-se"
       onPointerDown={handleStartResize}
       title="Glisser pour redimensionner l'échelle"
-      style={{
-        position: "absolute",
-        right: -5,
-        bottom: -5,
-        width: 12,
-        height: 12,
-        borderRadius: 3,
-        background: "var(--accent-primary)",
-        border: "2px solid #ffffff",
-        cursor: "nwse-resize",
-        boxShadow: "0 1px 4px rgba(0,0,0,0.35)",
-      }}
     />
   ) : null;
 
@@ -1590,21 +1408,15 @@ function EmbeddedTikzDecorationView({
         onMouseLeave={() => {
           if (!dragging && !resizing && !selected) setLocalActive(false);
         }}
+        className={`wq-vis-free-portal ${dragging ? "is-dragging" : "is-idle"}${active ? " is-active" : ""}${layer === "behind" && !active ? " is-behind" : ""}`}
         style={{
-          position: "absolute",
           left: Math.round(livePos.xCm * WORD_PX_PER_CM),
           top: Math.round(livePos.yCm * WORD_PX_PER_CM),
           zIndex: active ? 25 : layer === "behind" ? 0 : 12,
-          cursor: dragging ? "grabbing" : "grab",
-          outline: active ? "2px dashed var(--accent-primary)" : "none",
-          borderRadius: 6,
-          padding: 2,
-          opacity: layer === "behind" && !active ? 0.9 : 1,
-          userSelect: "none",
         }}
       >
         {toolbarEl}
-        <div style={{ position: "relative", display: "inline-block" }}>
+        <div className="wq-vis-rel-inline">
           <TikzSvgInlinePreview
             spec={displaySpec}
             themePalette={themePalette}
@@ -1618,23 +1430,12 @@ function EmbeddedTikzDecorationView({
 
     return (
       <NodeViewWrapper
-        className={`wq-vis-node wq-vis-tikz-free-anchor ${selected ? "is-selected" : ""}`}
+        className={`wq-vis-node wq-vis-tikz-free-anchor wq-vis-free-anchor-wrap ${selected ? "is-selected" : "is-collapsed"}`}
         contentEditable={false}
-        style={{ height: selected ? "auto" : 0, overflow: "visible", margin: 0, padding: 0 }}
       >
         {selected && (
           <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: 10.5,
-              color: "var(--accent-primary)",
-              background: "rgba(37,99,235,0.08)",
-              padding: "1px 6px",
-              borderRadius: 4,
-              cursor: "pointer",
-            }}
+            className="wq-vis-free-anchor-pill"
             onClick={() => setLocalActive(true)}
           >
             Ancre libre : {payload.name} ({livePos.xCm.toFixed(1)} cm, {livePos.yCm.toFixed(1)} cm)
@@ -1655,27 +1456,16 @@ function EmbeddedTikzDecorationView({
 
   return (
     <NodeViewWrapper
-      className={`wq-vis-node wq-vis-tikz-block ${active ? "is-selected" : ""}`}
+      className={`wq-vis-node wq-vis-tikz-block wq-vis-tikz-flow ${active ? "is-selected" : ""}`}
       contentEditable={false}
       onClick={() => setLocalActive(true)}
       onMouseLeave={() => {
         if (!resizing && !selected) setLocalActive(false);
       }}
-      style={{
-        margin: "8px 0",
-        position: "relative",
-        borderRadius: 6,
-        padding: active ? "4px" : "2px 0",
-        outline: active ? "2px solid #3b82f6" : "none",
-      }}
     >
-      <div style={{ display: "flex", justifyContent: justify, width: "100%" }}>
+      <div className="wq-vis-stage-flex" style={{ justifyContent: justify }}>
         <div
-          style={{
-            position: "relative",
-            display: "inline-block",
-            width: payload.fitToLineWidth ? "100%" : undefined,
-          }}
+          className={`wq-vis-rel-inline${payload.fitToLineWidth ? " is-full" : ""}`}
         >
           <TikzSvgInlinePreview
             spec={displaySpec}
@@ -1795,14 +1585,15 @@ export function RawLatexBlockView({
     >
       <div className="wq-vis-raw-card-header" dir="ltr">
         <span className="wq-vis-raw-badge">{badge}</span>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div className="wq-vis-raw-actions">
           {onOpenCodeWindow && (
             <button
               type="button"
               className="wq-vis-mini-btn"
               onClick={onOpenCodeWindow}
             >
-              &lt;/&gt; Code LaTeX
+              <IconCode size={12} />
+              <span>Code LaTeX</span>
             </button>
           )}
           <button
@@ -1902,9 +1693,10 @@ export function SmartBlockView({
             type="button"
             className="wq-vis-mini-btn"
             onClick={() => deleteNode()}
-            title="×"
+            aria-label="Supprimer le saut de page"
+            title="Supprimer"
           >
-            ×
+            <IconClose size={12} />
           </button>
         </div>
       </NodeViewWrapper>
@@ -1929,9 +1721,10 @@ export function SmartBlockView({
             type="button"
             className="wq-vis-mini-btn"
             onClick={() => deleteNode()}
-            title="×"
+            aria-label="Supprimer le saut de page"
+            title="Supprimer"
           >
-            ×
+            <IconClose size={12} />
           </button>
         </div>
       </NodeViewWrapper>
@@ -1956,9 +1749,10 @@ export function SmartBlockView({
             type="button"
             className="wq-vis-mini-btn"
             onClick={() => deleteNode()}
-            title="×"
+            aria-label="Supprimer le saut de page"
+            title="Supprimer"
           >
-            ×
+            <IconClose size={12} />
           </button>
         </div>
         <div className="wq-smart-title-fields">
@@ -2029,9 +1823,10 @@ export function SmartBlockView({
             type="button"
             className="wq-vis-mini-btn"
             onClick={() => deleteNode()}
-            title="×"
+            aria-label="Supprimer le saut de page"
+            title="Supprimer"
           >
-            ×
+            <IconClose size={12} />
           </button>
         </div>
 

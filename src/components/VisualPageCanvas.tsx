@@ -45,7 +45,6 @@ interface DragState {
   keepAspect: boolean;
 }
 
-const RULER_SIZE_PX = 24;
 const BASE_PX_PER_MM = 2.85;
 const PT_TO_MM = 0.352778;
 
@@ -308,78 +307,29 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
     return { xs, ys };
   }, [showGrid, spec.gridStepMm, paper.widthMm, paper.heightMm]);
 
-  const resizeHandles: Array<{ id: ResizeHandle; style: React.CSSProperties; cursor: string }> = [
-    { id: "nw", style: { top: -5, left: -5 }, cursor: "nwse-resize" },
-    { id: "n", style: { top: -5, left: "50%", transform: "translateX(-50%)" }, cursor: "ns-resize" },
-    { id: "ne", style: { top: -5, right: -5 }, cursor: "nesw-resize" },
-    { id: "e", style: { top: "50%", right: -5, transform: "translateY(-50%)" }, cursor: "ew-resize" },
-    { id: "se", style: { bottom: -5, right: -5 }, cursor: "nwse-resize" },
-    { id: "s", style: { bottom: -5, left: "50%", transform: "translateX(-50%)" }, cursor: "ns-resize" },
-    { id: "sw", style: { bottom: -5, left: -5 }, cursor: "nesw-resize" },
-    { id: "w", style: { top: "50%", left: -5, transform: "translateY(-50%)" }, cursor: "ew-resize" },
-  ];
+  const resizeHandleIds: ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
   return (
     <div
-      className="visual-page-canvas-stage"
+      className="visual-page-canvas-stage wq-vpage-stage"
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onPointerDown={() => {
         onSelect(null);
         setEditingTextId(null);
       }}
-      style={{
-        position: "relative",
-        display: "inline-block",
-        paddingLeft: RULER_SIZE_PX,
-        paddingTop: RULER_SIZE_PX,
-        outline: "none",
-        userSelect: "none",
-      }}
     >
       {/* Top-left mm badge */}
-      <div
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          width: RULER_SIZE_PX,
-          height: RULER_SIZE_PX,
-          background: "#1e293b",
-          color: "#94a3b8",
-          fontSize: 9,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          borderRight: "1px solid #334155",
-          borderBottom: "1px solid #334155",
-        }}
-      >
-        mm
-      </div>
+      <div className="wq-vpage-corner">mm</div>
 
       {/* Horizontal millimeter ruler */}
-      <div
-        style={{
-          position: "absolute",
-          top: 0,
-          left: RULER_SIZE_PX,
-          width: pageWidthPx,
-          height: RULER_SIZE_PX,
-          background: "#1e293b",
-          borderBottom: "1px solid #334155",
-          overflow: "hidden",
-        }}
-      >
+      <div className="wq-vpage-ruler-h" style={{ width: pageWidthPx }}>
         {selectedElement && (
           <div
+            className="wq-vpage-ruler-highlight-h"
             style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
               left: selectedElement.xMm * pxPerMm,
               width: selectedElement.widthMm * pxPerMm,
-              background: "rgba(56, 189, 248, 0.25)",
             }}
           />
         )}
@@ -389,26 +339,14 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
           return (
             <div
               key={mm}
+              className={`wq-vpage-tick-h${isMajor ? " is-major" : ""}`}
               style={{
-                position: "absolute",
                 left: mm * pxPerMm,
-                bottom: 0,
                 height: isMajor ? 12 : isMid ? 8 : 5,
-                borderLeft: `1px solid ${isMajor ? "#94a3b8" : "#475569"}`,
               }}
             >
               {isMajor && mm > 0 && (
-                <span
-                  style={{
-                    position: "absolute",
-                    top: -10,
-                    left: 2,
-                    fontSize: 9,
-                    color: "#cbd5e1",
-                  }}
-                >
-                  {mm}
-                </span>
+                <span className="wq-vpage-tick-label-h">{mm}</span>
               )}
             </div>
           );
@@ -416,27 +354,13 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
       </div>
 
       {/* Vertical millimeter ruler */}
-      <div
-        style={{
-          position: "absolute",
-          top: RULER_SIZE_PX,
-          left: 0,
-          width: RULER_SIZE_PX,
-          height: pageHeightPx,
-          background: "#1e293b",
-          borderRight: "1px solid #334155",
-          overflow: "hidden",
-        }}
-      >
+      <div className="wq-vpage-ruler-v" style={{ height: pageHeightPx }}>
         {selectedElement && (
           <div
+            className="wq-vpage-ruler-highlight-v"
             style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
               top: selectedElement.yMm * pxPerMm,
               height: selectedElement.heightMm * pxPerMm,
-              background: "rgba(56, 189, 248, 0.25)",
             }}
           />
         )}
@@ -446,26 +370,14 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
           return (
             <div
               key={mm}
+              className={`wq-vpage-tick-v${isMajor ? " is-major" : ""}`}
               style={{
-                position: "absolute",
                 top: mm * pxPerMm,
-                right: 0,
                 width: isMajor ? 12 : isMid ? 8 : 5,
-                borderTop: `1px solid ${isMajor ? "#94a3b8" : "#475569"}`,
               }}
             >
               {isMajor && mm > 0 && (
-                <span
-                  style={{
-                    position: "absolute",
-                    left: -11,
-                    top: 1,
-                    fontSize: 8.5,
-                    color: "#cbd5e1",
-                  }}
-                >
-                  {mm}
-                </span>
+                <span className="wq-vpage-tick-label-v">{mm}</span>
               )}
             </div>
           );
@@ -474,13 +386,11 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
 
       {/* Actual A4 / Letter Page Sheet */}
       <div
+        className="wq-vpage-sheet"
         style={{
-          position: "relative",
           width: pageWidthPx,
           height: pageHeightPx,
           background: spec.backgroundColor || "#FFFFFF",
-          boxShadow: "0 16px 40px rgba(0, 0, 0, 0.45)",
-          overflow: "hidden",
         }}
       >
         {/* SVG Millimeter Grid + Academic Margin + Center Crosshair */}
@@ -488,12 +398,7 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
           <svg
             width={pageWidthPx}
             height={pageHeightPx}
-            style={{
-              position: "absolute",
-              inset: 0,
-              pointerEvents: "none",
-              zIndex: 1,
-            }}
+            className="wq-vpage-grid-svg"
           >
             {gridLines.xs.map((x) => {
               const isMajor = x % 20 === 0;
@@ -568,25 +473,20 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
                   onPickImageForElement(el.id);
                 }
               }}
+              className={`wq-vpage-el ${el.locked ? "is-locked" : "is-movable"}${isSelected ? " is-selected" : ""}`}
               style={{
-                position: "absolute",
                 left,
                 top,
                 width,
                 height,
                 zIndex: 10 + idx,
-                cursor: el.locked ? "default" : "move",
-                outline: isSelected ? "2px solid #2563eb" : "1px solid transparent",
-                outlineOffset: 1,
-                boxSizing: "border-box",
               }}
             >
               {/* BOX */}
               {el.type === "box" && (
                 <div
+                  className="wq-vpage-box"
                   style={{
-                    width: "100%",
-                    height: "100%",
                     background: el.fillColor ?? "transparent",
                     opacity: el.fillOpacity ?? 1,
                     border:
@@ -596,22 +496,13 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
                           } ${el.borderColor}`
                         : "none",
                     borderRadius: (el.cornerRadiusMm ?? 0) * pxPerMm,
-                    boxSizing: "border-box",
                   }}
                 />
               )}
 
               {/* LINE */}
               {el.type === "line" && (
-                <div
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
+                <div className="wq-vpage-line-wrap">
                   {el.orientation === "vertical" ? (
                     <div
                       style={{
@@ -633,23 +524,15 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
               {/* IMAGE / LOGO */}
               {el.type === "image" && (
                 <div
+                  className={`wq-vpage-img-wrap${!el.src ? " is-empty" : ""}`}
                   style={{
-                    width: "100%",
-                    height: "100%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
                     opacity: el.opacity ?? 1,
-                    border:
-                      el.borderColor && (el.borderWidthPt ?? 0) > 0
-                        ? `${Math.max(1, (el.borderWidthPt ?? 1) * PT_TO_MM * pxPerMm)}px solid ${el.borderColor}`
-                        : el.src
-                          ? "none"
-                          : "1.5px dashed #64748b",
+                    ...(el.borderColor && (el.borderWidthPt ?? 0) > 0
+                      ? {
+                          border: `${Math.max(1, (el.borderWidthPt ?? 1) * PT_TO_MM * pxPerMm)}px solid ${el.borderColor}`,
+                        }
+                      : {}),
                     borderRadius: (el.cornerRadiusMm ?? 0) * pxPerMm,
-                    background: el.src ? "transparent" : "rgba(241, 245, 249, 0.85)",
-                    overflow: "hidden",
-                    boxSizing: "border-box",
                   }}
                 >
                   {el.src && imageUrls[el.src.trim()] ? (
@@ -657,27 +540,23 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
                       src={imageUrls[el.src.trim()]}
                       alt={el.label ?? "Logo"}
                       draggable={false}
+                      className="wq-vpage-img"
                       style={{
-                        width: "100%",
-                        height: "100%",
                         objectFit: el.keepAspectRatio ? "contain" : "fill",
-                        pointerEvents: "none",
                       }}
                     />
                   ) : (
                     <div
-                      style={{
-                        textAlign: "center",
-                        padding: 4,
-                        fontSize: Math.max(9, 3.2 * pxPerMm),
-                        color: "#475569",
-                        lineHeight: 1.25,
-                      }}
+                      className="wq-vpage-img-placeholder"
+                      style={{ fontSize: Math.max(9, 3.2 * pxPerMm) }}
                     >
-                      <div style={{ fontWeight: 600 }}>
+                      <div className="wq-vpage-img-placeholder-title">
                         {el.src ? el.src.split("/").pop() : "Logo / Photo"}
                       </div>
-                      <div style={{ fontSize: Math.max(8, 2.5 * pxPerMm), opacity: 0.75 }}>
+                      <div
+                        className="wq-vpage-img-placeholder-sub"
+                        style={{ fontSize: Math.max(8, 2.5 * pxPerMm) }}
+                      >
                         Double-clic pour choisir
                       </div>
                     </div>
@@ -689,9 +568,8 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
               {el.type === "text" && (
                 <div
                   dir={el.direction}
+                  className="wq-vpage-text"
                   style={{
-                    width: "100%",
-                    height: "100%",
                     padding: `${(el.paddingMm ?? 1.5) * pxPerMm}px`,
                     background: el.backgroundColor ?? "transparent",
                     border:
@@ -706,28 +584,24 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
                     fontStyle: el.italic ? "italic" : "normal",
                     textTransform: el.uppercase ? "uppercase" : "none",
                     textAlign: el.align,
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
-                    overflow: "hidden",
-                    boxSizing: "border-box",
                   }}
                 >
                   {editingTextId === el.id ? (
                     <textarea
                       autoFocus
                       value={el.content}
+                      className="wq-vpage-textarea-live"
                       onPointerDown={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          e.stopPropagation();
+                          setEditingTextId(null);
+                        }
+                      }}
                       onChange={(e) => onUpdateElement(el.id, { content: e.target.value })}
                       onBlur={() => setEditingTextId(null)}
                       style={{
-                        width: "100%",
-                        height: "100%",
-                        border: "none",
-                        outline: "none",
-                        resize: "none",
-                        background: "rgba(255,255,255,0.92)",
                         color: el.color,
-                        font: "inherit",
                         textAlign: el.align,
                         direction: el.direction,
                       }}
@@ -741,18 +615,12 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
               {/* RAW LATEX */}
               {el.type === "rawLatex" && (
                 <div
+                  className="wq-vpage-raw"
                   style={{
-                    width: "100%",
-                    height: "100%",
                     padding: `${1 * pxPerMm}px`,
-                    border: "1px dashed #6366f1",
-                    background: "rgba(99, 102, 241, 0.06)",
                     color: el.color || "#1e1b4b",
-                    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
                     fontSize: `${Math.max(8, el.fontSizePt * PT_TO_MM * pxPerMm * 0.85)}px`,
                     textAlign: el.align,
-                    overflow: "hidden",
-                    boxSizing: "border-box",
                   }}
                 >
                   {el.latex}
@@ -762,39 +630,15 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
               {/* Selected dimension badge + 8 resize handles */}
               {isSelected && (
                 <>
-                  <div
-                    style={{
-                      position: "absolute",
-                      top: -19,
-                      left: 0,
-                      background: "#1d4ed8",
-                      color: "#fff",
-                      fontSize: 10,
-                      padding: "1px 6px",
-                      borderRadius: 3,
-                      whiteSpace: "nowrap",
-                      pointerEvents: "none",
-                      zIndex: 50,
-                    }}
-                  >
+                  <div className="wq-vpage-dim-badge">
                     {el.xMm.toFixed(1)}, {el.yMm.toFixed(1)} mm · {el.widthMm.toFixed(1)}×{el.heightMm.toFixed(1)} mm
                   </div>
                   {!el.locked &&
-                    resizeHandles.map((rh) => (
+                    resizeHandleIds.map((hid) => (
                       <div
-                        key={rh.id}
-                        onPointerDown={(ev) => startResize(ev, el, rh.id)}
-                        style={{
-                          position: "absolute",
-                          width: 9,
-                          height: 9,
-                          background: "#ffffff",
-                          border: "2px solid #2563eb",
-                          borderRadius: 2,
-                          cursor: rh.cursor,
-                          zIndex: 60,
-                          ...rh.style,
-                        }}
+                        key={hid}
+                        className={`wq-vpage-handle is-${hid}`}
+                        onPointerDown={(ev) => startResize(ev, el, hid)}
                       />
                     ))}
                 </>
@@ -808,12 +652,7 @@ export const VisualPageCanvas: React.FC<VisualPageCanvasProps> = ({
           <svg
             width={pageWidthPx}
             height={pageHeightPx}
-            style={{
-              position: "absolute",
-              inset: 0,
-              pointerEvents: "none",
-              zIndex: 90,
-            }}
+            className="wq-vpage-guides-svg"
           >
             {activeGuides.map((g, i) => {
               const stroke =

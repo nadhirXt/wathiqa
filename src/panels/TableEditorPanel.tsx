@@ -16,6 +16,8 @@ import {
   transpileTableLatex,
   unmergeCellAt,
 } from "../../packages/transpilers/index.ts";
+import { ModalDialogShell } from "../components/ModalDialogShell.tsx";
+import { IconCheck, IconTable } from "../components/UiIcons.tsx";
 import {
   getUiDirection,
   UI_TRANSLATIONS,
@@ -175,412 +177,421 @@ export function TableEditorPanel({
   };
 
   return (
-    <div
-      className="wq-img-modal-backdrop"
-      role="dialog"
-      aria-label={t.tableModalTitle}
+    <ModalDialogShell
+      title={t.tableModalTitle}
+      icon={<IconTable size={15} />}
+      closeLabel={t.close}
+      size="xl"
       dir={dir}
       lang={uiLang}
-    >
-      <div className="wq-table-modal">
-        <header className="wq-img-modal-header">
-          <div className="wq-theme-title-row">
-            <strong>{t.tableModalTitle}</strong>
-            <span className="wq-badge wq-badge-info" dir="ltr">
-              {transpiled.rowCount}×{transpiled.colCount}
+      onClose={onClose}
+      headerExtra={
+        <>
+          <span className="wq-badge wq-badge-info" dir="ltr">
+            {transpiled.rowCount}×{transpiled.colCount}
+          </span>
+          {transpiled.requiredPackages.length > 0 && (
+            <span className="wq-badge wq-badge-warn" dir="ltr">
+              +{transpiled.requiredPackages.join(", ")}
             </span>
-            {transpiled.requiredPackages.length > 0 && (
-              <span className="wq-badge wq-badge-warn" dir="ltr">
-                +{transpiled.requiredPackages.join(", ")}
-              </span>
-            )}
-          </div>
-          <button type="button" className="wq-btn-inline" onClick={onClose}>
-            {t.close}
-          </button>
-        </header>
-
-        <div className="wq-table-body">
-          {/* Zone de collage rapide Excel / LibreOffice / CSV / Word */}
-          <div className="wq-table-paste-box">
-            <div className="wq-table-paste-head">
-              <span>{t.tablePasteTitle}</span>
-              {pasteStatus && (
-                <span className="wq-table-paste-badge">{pasteStatus}</span>
-              )}
-            </div>
-            <div className="wq-table-paste-row">
-              <textarea
-                rows={2}
-                value={pasteDraft}
-                onPaste={handleZonePaste}
-                onChange={(e) => setPasteDraft(e.target.value)}
-                placeholder="Ctrl+V…"
-              />
-              <button
-                type="button"
-                className="wq-btn"
-                disabled={!pasteDraft.trim()}
-                onClick={() => applyPasteImport(pasteDraft, "")}
-              >
-                {t.tableImportTextBtn}
-              </button>
-            </div>
-          </div>
-
-          {/* Barre d'outils tableur */}
-          <div className="wq-table-toolbar">
-            <div className="wq-table-toolgroup">
-              <button
-                type="button"
-                className="wq-btn-inline"
-                onClick={() =>
-                  setSpec((prev) => insertTableRow(prev, anchor.row + 1))
-                }
-              >
-                {t.tableAddRow}
-              </button>
-              <button
-                type="button"
-                className="wq-btn-inline"
-                disabled={spec.rows.length <= 1}
-                onClick={() => {
-                  const next = deleteTableRow(spec, anchor.row);
-                  setSpec(next);
-                  clampSelectionTo(next);
-                }}
-              >
-                {t.tableDelRow}
-              </button>
-              <button
-                type="button"
-                className="wq-btn-inline"
-                onClick={() =>
-                  setSpec((prev) => insertTableColumn(prev, anchor.col + 1, "l"))
-                }
-              >
-                {t.tableAddCol}
-              </button>
-              <button
-                type="button"
-                className="wq-btn-inline"
-                disabled={spec.columns.length <= 1}
-                onClick={() => {
-                  const next = deleteTableColumn(spec, anchor.col);
-                  setSpec(next);
-                  clampSelectionTo(next);
-                }}
-              >
-                {t.tableDelCol}
-              </button>
-            </div>
-
-            <div className="wq-table-toolgroup">
-              <button
-                type="button"
-                className={`wq-btn-inline ${canMerge ? "active" : ""}`}
-                disabled={!canMerge}
-                onClick={() => {
-                  const next = mergeCellRange(
-                    spec,
-                    minR,
-                    minC,
-                    maxR,
-                    maxC,
-                  );
-                  setSpec(next);
-                  setAnchor({ row: minR, col: minC });
-                  setFocus({ row: minR, col: minC });
-                }}
-              >
-                {t.tableMerge}
-              </button>
-              <button
-                type="button"
-                className="wq-btn-inline"
-                disabled={!canUnmerge}
-                onClick={() =>
-                  setSpec((prev) => unmergeCellAt(prev, anchor.row, anchor.col))
-                }
-              >
-                {t.tableUnmerge}
-              </button>
-              <button
-                type="button"
-                className={`wq-btn-inline ${activeCell?.bold ? "active" : ""}`}
-                onClick={() => handleToggleFormat("bold")}
-                title="Gras (\textbf{...})"
-              >
-                <strong>G</strong>
-              </button>
-              <button
-                type="button"
-                className={`wq-btn-inline ${activeCell?.italic ? "active" : ""}`}
-                onClick={() => handleToggleFormat("italic")}
-                title="Italique (\textit{...})"
-              >
-                <em>I</em>
-              </button>
-            </div>
-
-            <div className="wq-table-toolgroup">
-              <label className="wq-table-inline-select">
-                {t.tableHeadersLabel}
-                <select
-                  value={spec.headerRowCount}
-                  onChange={(e) =>
-                    setSpec((prev) =>
-                      normalizeTableSpec({
-                        ...prev,
-                        headerRowCount: Number.parseInt(e.target.value, 10) || 0,
-                      }),
-                    )
-                  }
-                >
-                  <option value={0}>0</option>
-                  <option value={1}>1 ligne</option>
-                  {spec.rows.length >= 2 && <option value={2}>2 lignes</option>}
-                </select>
-              </label>
-
-              <label className="wq-table-inline-select">
-                {t.tableStyleLabel}
-                <select
-                  value={spec.style}
-                  onChange={(e) =>
-                    setSpec((prev) => ({
-                      ...prev,
-                      style: e.target.value as TableStyleMode,
-                    }))
-                  }
-                >
-                  <option value="booktabs">booktabs (recommandé)</option>
-                  <option value="plain">Standard (\hline)</option>
-                </select>
-              </label>
-            </div>
-          </div>
-
-          <div className="wq-table-hint">
-            Astuce : <strong>Shift + Clic</strong> pour sélectionner un rectangle et
-            fusionner (horizontal, vertical <code>\multirow</code> ou 2D).
-          </div>
-
-          {/* Grille interactive type tableur */}
-          <div className="wq-table-grid-wrap">
-            <table className="wq-table-grid">
-              <thead>
-                <tr>
-                  <th className="wq-table-corner" title="Index ligne">
-                    #
-                  </th>
-                  {spec.columns.map((align, colIdx) => (
-                    <th key={colIdx} className="wq-table-col-head">
-                      <span className="wq-table-col-title">C{colIdx + 1}</span>
-                      <div className="wq-table-align-pills">
-                        {(
-                          [
-                            ["l", "G"],
-                            ["c", "C"],
-                            ["r", "D"],
-                          ] as const
-                        ).map(([code, lbl]) => (
-                          <button
-                            key={code}
-                            type="button"
-                            className={`wq-align-pill ${align === code ? "active" : ""}`}
-                            onClick={() => handleSetColumnAlign(colIdx, code)}
-                            title={
-                              code === "l"
-                                ? "Aligner à gauche (l)"
-                                : code === "c"
-                                  ? "Centrer (c)"
-                                  : "Aligner à droite (r)"
-                            }
-                          >
-                            {lbl}
-                          </button>
-                        ))}
-                      </div>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {spec.rows.map((row, r) => (
-                  <tr
-                    key={r}
-                    className={r < spec.headerRowCount ? "is-header-row" : ""}
-                  >
-                    <th className="wq-table-row-head">
-                      {r < spec.headerRowCount ? `H${r + 1}` : r + 1}
-                    </th>
-                    {row.map((cell, c) => {
-                      if (cell.mergedInto) {
-                        return null;
-                      }
-                      const cs = cell.colSpan ?? 1;
-                      const rs = cell.rowSpan ?? 1;
-                      const isSelected =
-                        r <= maxR &&
-                        r + rs - 1 >= minR &&
-                        c <= maxC &&
-                        c + cs - 1 >= minC;
-                      const isActiveAnchor =
-                        anchor.row === r && anchor.col === c;
-
-                      return (
-                        <td
-                          key={c}
-                          colSpan={cs}
-                          rowSpan={rs}
-                          className={`wq-table-cell ${
-                            isSelected ? "is-selected" : ""
-                          } ${isActiveAnchor ? "is-anchor" : ""}`}
-                          onClick={(e) => {
-                            if (e.shiftKey) {
-                              setFocus({ row: r, col: c });
-                            } else {
-                              setAnchor({ row: r, col: c });
-                              setFocus({ row: r, col: c });
-                            }
-                          }}
-                        >
-                          <input
-                            ref={(el) => {
-                              const k = `${r}:${c}`;
-                              if (el) {
-                                inputRefs.current.set(k, el);
-                              } else {
-                                inputRefs.current.delete(k);
-                              }
-                            }}
-                            type="text"
-                            value={cell.text}
-                            className={`${cell.bold ? "is-bold" : ""} ${
-                              cell.italic ? "is-italic" : ""
-                            }`}
-                            style={{
-                              textAlign:
-                                (cell.alignOverride ?? spec.columns[c]) === "r"
-                                  ? "right"
-                                  : (cell.alignOverride ?? spec.columns[c]) === "c"
-                                    ? "center"
-                                    : "left",
-                            }}
-                            onFocus={(e) => {
-                              if (!e.relatedTarget) {
-                                return;
-                              }
-                              setAnchor({ row: r, col: c });
-                              setFocus({ row: r, col: c });
-                            }}
-                            onPaste={handleCellPaste}
-                            onChange={(e) =>
-                              handleUpdateCellText(r, c, e.target.value)
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" && r + 1 < spec.rows.length) {
-                                e.preventDefault();
-                                const targetRow = r + rs;
-                                const nextInput = inputRefs.current.get(
-                                  `${targetRow}:${c}`,
-                                );
-                                nextInput?.focus();
-                              }
-                            }}
-                          />
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Métadonnées LaTeX & Aperçu code */}
-          <div className="wq-img-grid">
-            <label>
-              Légende (\caption)
-              <input
-                type="text"
-                value={spec.caption}
-                disabled={!spec.wrapInTableEnv}
-                onChange={(e) =>
-                  setSpec((prev) => ({ ...prev, caption: e.target.value }))
-                }
-              />
-            </label>
-            <label>
-              Étiquette (\label)
-              <input
-                type="text"
-                value={spec.label}
-                disabled={!spec.wrapInTableEnv}
-                onChange={(e) =>
-                  setSpec((prev) => ({ ...prev, label: e.target.value }))
-                }
-                onBlur={(e) =>
-                  setSpec((prev) => ({
-                    ...prev,
-                    label: sanitizeTableLabel(e.target.value),
-                  }))
-                }
-              />
-            </label>
-            <label>
-              Placement flottant
-              <select
-                value={spec.placement}
-                disabled={!spec.wrapInTableEnv}
-                onChange={(e) =>
-                  setSpec((prev) => ({ ...prev, placement: e.target.value }))
-                }
-              >
-                {PLACEMENT_CHOICES.map((p) => (
-                  <option key={p} value={p}>
-                    [{p}]
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="wq-img-checkbox">
-              <input
-                type="checkbox"
-                checked={spec.wrapInTableEnv}
-                onChange={(e) =>
-                  setSpec((prev) => ({
-                    ...prev,
-                    wrapInTableEnv: e.target.checked,
-                  }))
-                }
-              />
-              Envelopper dans <code>\begin{"{table}"}</code>
-            </label>
-          </div>
-
-          <div className="wq-img-code-preview">
-            <span className="wq-figbar-label">LaTeX :</span>
-            <pre dir="ltr">{transpiled.latex}</pre>
-          </div>
-        </div>
-
-        <footer className="wq-img-modal-footer">
-          <button type="button" className="wq-btn" onClick={onClose}>
+          )}
+        </>
+      }
+      footerStart={
+        <span>
+          Shift + Clic : sélectionner une plage · Entrée : ligne suivante
+        </span>
+      }
+      footerEnd={
+        <>
+          <button type="button" className="wq-modal-btn" onClick={onClose}>
             {t.cancel}
           </button>
           <button
             type="button"
-            className="wq-btn wq-btn-primary"
+            className="wq-modal-btn is-primary"
             onClick={() =>
               onInsertTable(transpiled.latex, transpiled.requiredPackages)
             }
           >
-            {t.tableInsertBtn}
+            <IconCheck size={14} />
+            <span>{t.tableInsertBtn}</span>
           </button>
-        </footer>
+        </>
+      }
+    >
+      {/* Zone de collage rapide Excel / LibreOffice / CSV / Word */}
+      <div className="wq-table-paste-box">
+        <div className="wq-table-paste-head">
+          <span>{t.tablePasteTitle}</span>
+          {pasteStatus && (
+            <span role="status" className="wq-table-paste-badge">
+              {pasteStatus}
+            </span>
+          )}
+        </div>
+        <div className="wq-table-paste-row">
+          <textarea
+            rows={2}
+            value={pasteDraft}
+            onPaste={handleZonePaste}
+            onChange={(e) => setPasteDraft(e.target.value)}
+            placeholder="Ctrl+V…"
+          />
+          <button
+            type="button"
+            className="wq-modal-btn"
+            disabled={!pasteDraft.trim()}
+            onClick={() => applyPasteImport(pasteDraft, "")}
+          >
+            {t.tableImportTextBtn}
+          </button>
+        </div>
       </div>
-    </div>
+
+      {/* Barre d'outils tableur */}
+      <div className="wq-table-toolbar">
+        <div className="wq-table-toolgroup">
+          <button
+            type="button"
+            className="wq-modal-btn is-sm"
+            onClick={() =>
+              setSpec((prev) => insertTableRow(prev, anchor.row + 1))
+            }
+          >
+            {t.tableAddRow}
+          </button>
+          <button
+            type="button"
+            className="wq-modal-btn is-sm"
+            disabled={spec.rows.length <= 1}
+            onClick={() => {
+              const next = deleteTableRow(spec, anchor.row);
+              setSpec(next);
+              clampSelectionTo(next);
+            }}
+          >
+            {t.tableDelRow}
+          </button>
+          <button
+            type="button"
+            className="wq-modal-btn is-sm"
+            onClick={() =>
+              setSpec((prev) => insertTableColumn(prev, anchor.col + 1, "l"))
+            }
+          >
+            {t.tableAddCol}
+          </button>
+          <button
+            type="button"
+            className="wq-modal-btn is-sm"
+            disabled={spec.columns.length <= 1}
+            onClick={() => {
+              const next = deleteTableColumn(spec, anchor.col);
+              setSpec(next);
+              clampSelectionTo(next);
+            }}
+          >
+            {t.tableDelCol}
+          </button>
+        </div>
+
+        <div className="wq-table-toolgroup">
+          <button
+            type="button"
+            className={`wq-modal-btn is-sm${canMerge ? " is-active" : ""}`}
+            disabled={!canMerge}
+            onClick={() => {
+              const next = mergeCellRange(
+                spec,
+                minR,
+                minC,
+                maxR,
+                maxC,
+              );
+              setSpec(next);
+              setAnchor({ row: minR, col: minC });
+              setFocus({ row: minR, col: minC });
+            }}
+          >
+            {t.tableMerge}
+          </button>
+          <button
+            type="button"
+            className="wq-modal-btn is-sm"
+            disabled={!canUnmerge}
+            onClick={() =>
+              setSpec((prev) => unmergeCellAt(prev, anchor.row, anchor.col))
+            }
+          >
+            {t.tableUnmerge}
+          </button>
+          <button
+            type="button"
+            aria-pressed={Boolean(activeCell?.bold)}
+            className={`wq-modal-btn is-sm is-icon${activeCell?.bold ? " is-active" : ""}`}
+            onClick={() => handleToggleFormat("bold")}
+            title="Gras (\textbf{...})"
+            aria-label="Gras"
+          >
+            <strong>G</strong>
+          </button>
+          <button
+            type="button"
+            aria-pressed={Boolean(activeCell?.italic)}
+            className={`wq-modal-btn is-sm is-icon${activeCell?.italic ? " is-active" : ""}`}
+            onClick={() => handleToggleFormat("italic")}
+            title="Italique (\textit{...})"
+            aria-label="Italique"
+          >
+            <em>I</em>
+          </button>
+        </div>
+
+        <div className="wq-table-toolgroup">
+          <label className="wq-table-inline-select">
+            {t.tableHeadersLabel}
+            <select
+              value={spec.headerRowCount}
+              onChange={(e) =>
+                setSpec((prev) =>
+                  normalizeTableSpec({
+                    ...prev,
+                    headerRowCount: Number.parseInt(e.target.value, 10) || 0,
+                  }),
+                )
+              }
+            >
+              <option value={0}>0</option>
+              <option value={1}>1 ligne</option>
+              {spec.rows.length >= 2 && <option value={2}>2 lignes</option>}
+            </select>
+          </label>
+
+          <label className="wq-table-inline-select">
+            {t.tableStyleLabel}
+            <select
+              value={spec.style}
+              onChange={(e) =>
+                setSpec((prev) => ({
+                  ...prev,
+                  style: e.target.value as TableStyleMode,
+                }))
+              }
+            >
+              <option value="booktabs">booktabs (recommandé)</option>
+              <option value="plain">Standard (\hline)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div className="wq-table-hint">
+        Astuce : <strong>Shift + Clic</strong> pour sélectionner un rectangle et
+        fusionner (horizontal, vertical <code>\multirow</code> ou 2D).
+      </div>
+
+      {/* Grille interactive type tableur */}
+      <div className="wq-table-grid-wrap">
+        <table className="wq-table-grid">
+          <thead>
+            <tr>
+              <th className="wq-table-corner" title="Index ligne">
+                #
+              </th>
+              {spec.columns.map((align, colIdx) => (
+                <th key={colIdx} className="wq-table-col-head">
+                  <span className="wq-table-col-title">C{colIdx + 1}</span>
+                  <div className="wq-table-align-pills">
+                    {(
+                      [
+                        ["l", "G"],
+                        ["c", "C"],
+                        ["r", "D"],
+                      ] as const
+                    ).map(([code, lbl]) => (
+                      <button
+                        key={code}
+                        type="button"
+                        aria-pressed={align === code}
+                        className={`wq-align-pill ${align === code ? "active" : ""}`}
+                        onClick={() => handleSetColumnAlign(colIdx, code)}
+                        title={
+                          code === "l"
+                            ? "Aligner à gauche (l)"
+                            : code === "c"
+                              ? "Centrer (c)"
+                              : "Aligner à droite (r)"
+                        }
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {spec.rows.map((row, r) => (
+              <tr
+                key={r}
+                className={r < spec.headerRowCount ? "is-header-row" : ""}
+              >
+                <th className="wq-table-row-head">
+                  {r < spec.headerRowCount ? `H${r + 1}` : r + 1}
+                </th>
+                {row.map((cell, c) => {
+                  if (cell.mergedInto) {
+                    return null;
+                  }
+                  const cs = cell.colSpan ?? 1;
+                  const rs = cell.rowSpan ?? 1;
+                  const isSelected =
+                    r <= maxR &&
+                    r + rs - 1 >= minR &&
+                    c <= maxC &&
+                    c + cs - 1 >= minC;
+                  const isActiveAnchor =
+                    anchor.row === r && anchor.col === c;
+                  const resolvedAlign = cell.alignOverride ?? spec.columns[c];
+                  const alignClass =
+                    resolvedAlign === "r"
+                      ? "is-align-right"
+                      : resolvedAlign === "c"
+                        ? "is-align-center"
+                        : "is-align-left";
+
+                  return (
+                    <td
+                      key={c}
+                      colSpan={cs}
+                      rowSpan={rs}
+                      className={`wq-table-cell ${
+                        isSelected ? "is-selected" : ""
+                      } ${isActiveAnchor ? "is-anchor" : ""}`}
+                      onClick={(e) => {
+                        if (e.shiftKey) {
+                          setFocus({ row: r, col: c });
+                        } else {
+                          setAnchor({ row: r, col: c });
+                          setFocus({ row: r, col: c });
+                        }
+                      }}
+                    >
+                      <input
+                        ref={(el) => {
+                          const k = `${r}:${c}`;
+                          if (el) {
+                            inputRefs.current.set(k, el);
+                          } else {
+                            inputRefs.current.delete(k);
+                          }
+                        }}
+                        type="text"
+                        value={cell.text}
+                        className={`${cell.bold ? "is-bold " : ""}${
+                          cell.italic ? "is-italic " : ""
+                        }${alignClass}`}
+                        onFocus={(e) => {
+                          if (!e.relatedTarget) {
+                            return;
+                          }
+                          setAnchor({ row: r, col: c });
+                          setFocus({ row: r, col: c });
+                        }}
+                        onPaste={handleCellPaste}
+                        onChange={(e) =>
+                          handleUpdateCellText(r, c, e.target.value)
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && r + 1 < spec.rows.length) {
+                            e.preventDefault();
+                            const targetRow = r + rs;
+                            const nextInput = inputRefs.current.get(
+                              `${targetRow}:${c}`,
+                            );
+                            nextInput?.focus();
+                          }
+                        }}
+                      />
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Métadonnées LaTeX & Aperçu code */}
+      <div className="wq-img-grid">
+        <label>
+          Légende (\caption)
+          <input
+            type="text"
+            value={spec.caption}
+            disabled={!spec.wrapInTableEnv}
+            onChange={(e) =>
+              setSpec((prev) => ({ ...prev, caption: e.target.value }))
+            }
+          />
+        </label>
+        <label>
+          Étiquette (\label)
+          <input
+            type="text"
+            dir="ltr"
+            value={spec.label}
+            disabled={!spec.wrapInTableEnv}
+            onChange={(e) =>
+              setSpec((prev) => ({ ...prev, label: e.target.value }))
+            }
+            onBlur={(e) =>
+              setSpec((prev) => ({
+                ...prev,
+                label: sanitizeTableLabel(e.target.value),
+              }))
+            }
+          />
+        </label>
+        <label>
+          Placement flottant
+          <select
+            value={spec.placement}
+            disabled={!spec.wrapInTableEnv}
+            onChange={(e) =>
+              setSpec((prev) => ({ ...prev, placement: e.target.value }))
+            }
+          >
+            {PLACEMENT_CHOICES.map((p) => (
+              <option key={p} value={p}>
+                [{p}]
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="wq-img-checkbox">
+          <input
+            type="checkbox"
+            checked={spec.wrapInTableEnv}
+            onChange={(e) =>
+              setSpec((prev) => ({
+                ...prev,
+                wrapInTableEnv: e.target.checked,
+              }))
+            }
+          />
+          <span>
+            Envelopper dans <code>\begin{"{table}"}</code>
+          </span>
+        </label>
+      </div>
+
+      <div className="wq-img-code-preview">
+        <span className="wq-figbar-label">LaTeX :</span>
+        <pre dir="ltr">{transpiled.latex}</pre>
+      </div>
+    </ModalDialogShell>
   );
 }

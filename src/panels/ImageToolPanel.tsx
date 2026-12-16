@@ -5,6 +5,8 @@ import {
   suggestLabelFromImagePath,
   transpileFigureLatex,
 } from "../../packages/transpilers/index.ts";
+import { ModalDialogShell } from "../components/ModalDialogShell.tsx";
+import { IconCheck, IconImage } from "../components/UiIcons.tsx";
 import {
   type DirEntryItem,
   importProjectImage,
@@ -210,214 +212,232 @@ export function ImageToolPanel({
   };
 
   return (
-    <div
-      className="wq-img-modal-backdrop"
-      role="dialog"
-      aria-label={t.imageModalTitle}
+    <ModalDialogShell
+      title={t.imageModalTitle}
+      icon={<IconImage size={15} />}
+      closeLabel={t.close}
+      size="md"
       dir={dir}
       lang={uiLang}
-    >
-      <div className="wq-img-modal">
-        <div className="wq-img-modal-header">
-          <div className="wq-img-tabs">
-            <button
-              type="button"
-              className={`wq-btn ${mode === "single" ? "wq-btn-primary" : ""}`}
-              onClick={() => setMode("single")}
-            >
-              {t.imageTabSingle}
-            </button>
-            <button
-              type="button"
-              className={`wq-btn ${mode === "side_by_side" ? "wq-btn-primary" : ""}`}
-              onClick={() => setMode("side_by_side")}
-            >
-              {t.imageTabSideBySide}
-            </button>
-          </div>
-          <button type="button" className="wq-btn-inline" onClick={onClose}>
-            {t.close}
+      onClose={onClose}
+      headerExtra={
+        <div className="wq-modal-segmented" role="tablist" aria-label={t.imageModalTitle}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "single"}
+            className={`wq-modal-seg-tab${mode === "single" ? " is-active" : ""}`}
+            onClick={() => setMode("single")}
+          >
+            {t.imageTabSingle}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "side_by_side"}
+            className={`wq-modal-seg-tab${mode === "side_by_side" ? " is-active" : ""}`}
+            onClick={() => setMode("side_by_side")}
+          >
+            {t.imageTabSideBySide}
           </button>
         </div>
-
-        <div className="wq-img-modal-body">
-          {folderImages.length > 0 && (
-            <div className="wq-img-quick-row">
-              <span>Images du dossier :</span>
-              {folderImages.slice(0, 5).map((img) => (
-                <button
-                  key={img.path}
-                  type="button"
-                  className="wq-btn-inline"
-                  onClick={() => {
-                    if (mode === "single") {
-                      setImagePath(img.path);
-                      setLabel(suggestLabelFromImagePath(img.name));
-                    } else {
-                      setLeftPath(img.path);
-                    }
-                  }}
-                >
-                  {img.name}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {mode === "single" ? (
-            <div className="wq-img-grid">
-              <label>
-                Fichier image (ou glisser-déposer sur la fenêtre)
-                <input
-                  type="text"
-                  value={imagePath}
-                  onChange={(e) => {
-                    setImagePath(e.target.value);
-                    setLabel(suggestLabelFromImagePath(e.target.value));
-                  }}
-                  placeholder="images/graphique.png ou example-image-a"
-                />
-              </label>
-
-              <label>
-                Largeur : <strong>{widthPercent} %</strong> de <code>\textwidth</code>
-                <input
-                  type="range"
-                  min={15}
-                  max={100}
-                  step={5}
-                  value={widthPercent}
-                  onChange={(e) => setWidthPercent(Number(e.target.value))}
-                />
-              </label>
-
-              <label>
-                Alignement
-                <select
-                  value={alignment}
-                  onChange={(e) => setAlignment(e.target.value as FigureAlignment)}
-                >
-                  <option value="center">Centré (\centering)</option>
-                  <option value="left">Gauche (\raggedright)</option>
-                  <option value="right">Droite (\raggedleft)</option>
-                </select>
-              </label>
-            </div>
-          ) : (
-            <div className="wq-img-grid">
-              <label>
-                Image gauche
-                <input
-                  type="text"
-                  value={leftPath}
-                  onChange={(e) => setLeftPath(e.target.value)}
-                />
-              </label>
-              <label>
-                Sous-légende gauche
-                <input
-                  type="text"
-                  value={leftCaption}
-                  onChange={(e) => setLeftCaption(e.target.value)}
-                />
-              </label>
-              <label>
-                Image droite
-                <input
-                  type="text"
-                  value={rightPath}
-                  onChange={(e) => setRightPath(e.target.value)}
-                />
-              </label>
-              <label>
-                Sous-légende droite
-                <input
-                  type="text"
-                  value={rightCaption}
-                  onChange={(e) => setRightCaption(e.target.value)}
-                />
-              </label>
-              <label>
-                Répartition gauche / droite : <strong>{leftWidthPct} %</strong> /{" "}
-                <strong>{Math.min(48, 96 - leftWidthPct)} %</strong>
-                <input
-                  type="range"
-                  min={25}
-                  max={70}
-                  step={2}
-                  value={leftWidthPct}
-                  onChange={(e) => setLeftWidthPct(Number(e.target.value))}
-                />
-              </label>
-            </div>
-          )}
-
-          <div className="wq-img-grid">
-            <label>
-              Position flottante
-              <select
-                value={placement}
-                onChange={(e) => setPlacement(e.target.value)}
-              >
-                {PLACEMENT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              Légende globale (\caption)
-              <input
-                type="text"
-                value={caption}
-                onChange={(e) => setCaption(e.target.value)}
-              />
-            </label>
-
-            <label>
-              Étiquette (\label)
-              <input
-                type="text"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-              />
-            </label>
-          </div>
-
-          {projectTexPath && !isReadonlyCorpus && (
-            <label className="wq-img-checkbox">
-              <input
-                type="checkbox"
-                checked={copyToImagesDir}
-                onChange={(e) => setCopyToImagesDir(e.target.checked)}
-              />
-              <span>{t.imageCopyOpt}</span>
-            </label>
-          )}
-
-          <div className="wq-img-code-preview">
-            <div className="wq-log-title">
-              LaTeX (<code dir="ltr">{transpiled.requiredPackages.join(", ")}</code>)
-            </div>
-            <pre dir="ltr">{transpiled.latex}</pre>
-          </div>
-        </div>
-
-        <div className="wq-img-modal-footer">
-          <button type="button" className="wq-btn" onClick={onClose}>
+      }
+      footerStart={
+        transpiled.requiredPackages.length > 0 ? (
+          <span dir="ltr">
+            LaTeX : <code>{transpiled.requiredPackages.join(", ")}</code>
+          </span>
+        ) : undefined
+      }
+      footerEnd={
+        <>
+          <button type="button" className="wq-modal-btn" onClick={onClose}>
             {t.cancel}
           </button>
           <button
             type="button"
-            className="wq-btn wq-btn-compile"
+            className="wq-modal-btn is-primary"
             onClick={() => void handleInsert()}
           >
-            {t.imageInsertBtn}
+            <IconCheck size={14} />
+            <span>{t.imageInsertBtn}</span>
           </button>
+        </>
+      }
+    >
+      {folderImages.length > 0 ? (
+        <div className="wq-img-quick-row">
+          <span>Images du dossier :</span>
+          {folderImages.slice(0, 5).map((img) => (
+            <button
+              key={img.path}
+              type="button"
+              className="wq-modal-btn is-sm"
+              onClick={() => {
+                if (mode === "single") {
+                  setImagePath(img.path);
+                  setLabel(suggestLabelFromImagePath(img.name));
+                } else {
+                  setLeftPath(img.path);
+                }
+              }}
+            >
+              {img.name}
+            </button>
+          ))}
         </div>
+      ) : (
+        <div className="wq-modal-empty">
+          Aucune image locale détectée dans le dossier du projet. Glissez-déposez un fichier ou indiquez son chemin ci-dessous.
+        </div>
+      )}
+
+      {mode === "single" ? (
+        <div className="wq-img-grid">
+          <label>
+            Fichier image (ou glisser-déposer sur la fenêtre)
+            <input
+              type="text"
+              dir="ltr"
+              value={imagePath}
+              onChange={(e) => {
+                setImagePath(e.target.value);
+                setLabel(suggestLabelFromImagePath(e.target.value));
+              }}
+              placeholder="images/graphique.png ou example-image-a"
+            />
+          </label>
+
+          <label>
+            <span>
+              Largeur : <strong>{widthPercent} %</strong> de{" "}
+              <code dir="ltr">\textwidth</code>
+            </span>
+            <input
+              type="range"
+              min={15}
+              max={100}
+              step={5}
+              value={widthPercent}
+              onChange={(e) => setWidthPercent(Number(e.target.value))}
+            />
+          </label>
+
+          <label>
+            Alignement
+            <select
+              value={alignment}
+              onChange={(e) => setAlignment(e.target.value as FigureAlignment)}
+            >
+              <option value="center">Centré (\centering)</option>
+              <option value="left">Gauche (\raggedright)</option>
+              <option value="right">Droite (\raggedleft)</option>
+            </select>
+          </label>
+        </div>
+      ) : (
+        <div className="wq-img-grid">
+          <label>
+            Image gauche
+            <input
+              type="text"
+              dir="ltr"
+              value={leftPath}
+              onChange={(e) => setLeftPath(e.target.value)}
+            />
+          </label>
+          <label>
+            Sous-légende gauche
+            <input
+              type="text"
+              value={leftCaption}
+              onChange={(e) => setLeftCaption(e.target.value)}
+            />
+          </label>
+          <label>
+            Image droite
+            <input
+              type="text"
+              dir="ltr"
+              value={rightPath}
+              onChange={(e) => setRightPath(e.target.value)}
+            />
+          </label>
+          <label>
+            Sous-légende droite
+            <input
+              type="text"
+              value={rightCaption}
+              onChange={(e) => setRightCaption(e.target.value)}
+            />
+          </label>
+          <label>
+            Répartition gauche / droite : <strong>{leftWidthPct} %</strong> /{" "}
+            <strong>{Math.min(48, 96 - leftWidthPct)} %</strong>
+            <input
+              type="range"
+              min={25}
+              max={70}
+              step={2}
+              value={leftWidthPct}
+              onChange={(e) => setLeftWidthPct(Number(e.target.value))}
+            />
+          </label>
+        </div>
+      )}
+
+      <div className="wq-img-grid">
+        <label>
+          Position flottante
+          <select
+            value={placement}
+            onChange={(e) => setPlacement(e.target.value)}
+          >
+            {PLACEMENT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label>
+          Légende globale (\caption)
+          <input
+            type="text"
+            value={caption}
+            onChange={(e) => setCaption(e.target.value)}
+          />
+        </label>
+
+        <label>
+          Étiquette (\label)
+          <input
+            type="text"
+            dir="ltr"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+        </label>
       </div>
-    </div>
+
+      {projectTexPath && !isReadonlyCorpus && (
+        <label className="wq-img-checkbox">
+          <input
+            type="checkbox"
+            checked={copyToImagesDir}
+            onChange={(e) => setCopyToImagesDir(e.target.checked)}
+          />
+          <span>{t.imageCopyOpt}</span>
+        </label>
+      )}
+
+      <div className="wq-img-code-preview">
+        <div className="wq-log-title">
+          LaTeX (<code dir="ltr">{transpiled.requiredPackages.join(", ")}</code>)
+        </div>
+        <pre dir="ltr">{transpiled.latex}</pre>
+      </div>
+    </ModalDialogShell>
   );
 }

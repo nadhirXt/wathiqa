@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   LATEX_ORIGINAL_MAIN_FONT,
   LATEX_ORIGINAL_MONO_FONT,
@@ -9,6 +10,7 @@ import {
   type FontOptionEntry,
   partitionFontCatalog,
 } from "../themeClient.ts";
+import { useViewportPopover } from "./useViewportPopover.ts";
 
 export type FontScopeMode = "selection" | "document";
 
@@ -82,7 +84,13 @@ export function FontPickerDropdown({
   const [systemLimit, setSystemLimit] = useState(INITIAL_SYSTEM_RENDER_LIMIT);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const popoverPos = useViewportPopover(open, triggerRef, {
+    width: 340,
+    preferredHeight: 380,
+  });
 
   const catalog = useMemo(
     () => partitionFontCatalog(installedFonts, arabicFonts, role),
@@ -126,23 +134,31 @@ export function FontPickerDropdown({
     }, 10);
 
     const handleDocClick = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setOpen(false);
         onHoverPreview?.(null);
       }
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
         onHoverPreview?.(null);
+        triggerRef.current?.focus();
       }
     };
     document.addEventListener("mousedown", handleDocClick);
-    document.addEventListener("keydown", handleKey);
+    window.addEventListener("keydown", handleKey, true);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("mousedown", handleDocClick);
-      document.removeEventListener("keydown", handleKey);
+      window.removeEventListener("keydown", handleKey, true);
     };
   }, [onHoverPreview, open]);
 
@@ -220,6 +236,7 @@ export function FontPickerDropdown({
       ref={rootRef}
     >
       <button
+        ref={triggerRef}
         type="button"
         className="wq-font-trigger"
         aria-label={ariaLabel}
@@ -245,8 +262,21 @@ export function FontPickerDropdown({
         </span>
       </button>
 
-      {open && (
-        <div className="wq-font-popover" role="listbox" aria-label={ariaLabel}>
+      {open &&
+        popoverPos &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            className="wq-font-popover is-portal"
+            role="listbox"
+            aria-label={ariaLabel}
+            dir={popoverPos.dir}
+            style={{
+              top: popoverPos.top,
+              left: popoverPos.left,
+              maxHeight: popoverPos.maxHeight,
+            }}
+          >
           {scopeSelector && (
             <div className="wq-font-scope-bar">
               <span className="wq-font-scope-lbl">Appliquer à :</span>
@@ -385,7 +415,8 @@ export function FontPickerDropdown({
                 </div>
               )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

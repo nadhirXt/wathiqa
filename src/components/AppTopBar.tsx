@@ -1,8 +1,24 @@
 import type React from "react";
+import { memo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { UI_TRANSLATIONS } from "../i18n/index.ts";
 import { useCompilerStore } from "../stores/useCompilerStore.ts";
 import { useDocumentStore } from "../stores/useDocumentStore.ts";
 import { useUiStore } from "../stores/useUiStore.ts";
+import {
+  IconCode,
+  IconCoverPage,
+  IconImage,
+  IconPalette,
+  IconPdf,
+  IconPlus,
+  IconSave,
+  IconSearch,
+  IconSettings,
+  IconSidebar,
+  IconTable,
+  IconTikz,
+} from "./UiIcons.tsx";
 
 export interface AppTopBarProps {
   onSave: () => Promise<void>;
@@ -10,44 +26,85 @@ export interface AppTopBarProps {
   onCompileFull: () => Promise<void>;
 }
 
-export const AppTopBar: React.FC<AppTopBarProps> = ({
+export const AppTopBar: React.FC<AppTopBarProps> = memo(({
   onSave,
   onCancelCompile,
   onCompileFull,
 }) => {
-  const fileName = useDocumentStore((s) => s.doc.fileName);
-  const docPath = useDocumentStore((s) => s.doc.path);
-  const isReadonlyCorpus = useDocumentStore((s) => s.doc.isReadonlyCorpus);
-  const hasWathiqaDir = useDocumentStore((s) => s.doc.hasWathiqaDir);
-  const isDirty = useDocumentStore((s) => s.isDirty);
-  const setDroppedImages = useDocumentStore((s) => s.setDroppedImages);
+  const {
+    fileName,
+    docPath,
+    isReadonlyCorpus,
+    hasWathiqaDir,
+    isDirty,
+    setDroppedImages,
+  } = useDocumentStore(
+    useShallow((s) => ({
+      fileName: s.doc.fileName,
+      docPath: s.doc.path,
+      isReadonlyCorpus: s.doc.isReadonlyCorpus,
+      hasWathiqaDir: s.doc.hasWathiqaDir,
+      isDirty: s.isDirty,
+      setDroppedImages: s.setDroppedImages,
+    })),
+  );
 
-  const isCompiling = useCompilerStore((s) => s.isCompiling);
-  const allowShellEscape = useCompilerStore((s) => s.allowShellEscape);
+  const { isCompiling, allowShellEscape } = useCompilerStore(
+    useShallow((s) => ({
+      isCompiling: s.isCompiling,
+      allowShellEscape: s.allowShellEscape,
+    })),
+  );
 
-  const uiLang = useUiStore((s) => s.uiLang);
-  const uiMode = useUiStore((s) => s.uiMode);
-  const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
-  const sidebarTab = useUiStore((s) => s.sidebarTab);
-  const showCoverPageStudio = useUiStore((s) => s.showCoverPageStudio);
-  const showTikzStudio = useUiStore((s) => s.showTikzStudio);
-  const showCodeWindow = useUiStore((s) => s.showCodeWindow);
-  const showPdfViewer = useUiStore((s) => s.showPdfViewer);
-
-  const setUiMode = useUiStore((s) => s.setUiMode);
-  const setSidebarCollapsed = useUiStore((s) => s.setSidebarCollapsed);
-  const setSidebarTab = useUiStore((s) => s.setSidebarTab);
-  const setShowWelcomeScreen = useUiStore((s) => s.setShowWelcomeScreen);
-  const setShowCommandPalette = useUiStore((s) => s.setShowCommandPalette);
-  const setShowNewDocWizard = useUiStore((s) => s.setShowNewDocWizard);
-  const setShowImageTool = useUiStore((s) => s.setShowImageTool);
-  const setShowTableEditor = useUiStore((s) => s.setShowTableEditor);
-  const setShowCoverPageStudio = useUiStore((s) => s.setShowCoverPageStudio);
-  const openTikzStudio = useUiStore((s) => s.openTikzStudio);
-  const setUiLang = useUiStore((s) => s.setUiLang);
-  const setShowCodeWindow = useUiStore((s) => s.setShowCodeWindow);
-  const setShowPdfViewer = useUiStore((s) => s.setShowPdfViewer);
-  const setShowTexEnvModal = useUiStore((s) => s.setShowTexEnvModal);
+  const {
+    uiLang,
+    uiMode,
+    sidebarCollapsed,
+    sidebarTab,
+    showCoverPageStudio,
+    showTikzStudio,
+    showCodeWindow,
+    showPdfViewer,
+    setUiMode,
+    setSidebarCollapsed,
+    setSidebarTab,
+    setShowWelcomeScreen,
+    setShowCommandPalette,
+    setShowNewDocWizard,
+    setShowImageTool,
+    setShowTableEditor,
+    setShowCoverPageStudio,
+    openTikzStudio,
+    setUiLang,
+    setShowCodeWindow,
+    setShowPdfViewer,
+    setShowTexEnvModal,
+  } = useUiStore(
+    useShallow((s) => ({
+      uiLang: s.uiLang,
+      uiMode: s.uiMode,
+      sidebarCollapsed: s.sidebarCollapsed,
+      sidebarTab: s.sidebarTab,
+      showCoverPageStudio: s.showCoverPageStudio,
+      showTikzStudio: s.showTikzStudio,
+      showCodeWindow: s.showCodeWindow,
+      showPdfViewer: s.showPdfViewer,
+      setUiMode: s.setUiMode,
+      setSidebarCollapsed: s.setSidebarCollapsed,
+      setSidebarTab: s.setSidebarTab,
+      setShowWelcomeScreen: s.setShowWelcomeScreen,
+      setShowCommandPalette: s.setShowCommandPalette,
+      setShowNewDocWizard: s.setShowNewDocWizard,
+      setShowImageTool: s.setShowImageTool,
+      setShowTableEditor: s.setShowTableEditor,
+      setShowCoverPageStudio: s.setShowCoverPageStudio,
+      openTikzStudio: s.openTikzStudio,
+      setUiLang: s.setUiLang,
+      setShowCodeWindow: s.setShowCodeWindow,
+      setShowPdfViewer: s.setShowPdfViewer,
+      setShowTexEnvModal: s.setShowTexEnvModal,
+    })),
+  );
 
   const t = UI_TRANSLATIONS[uiLang];
   const isPro = uiMode === "pro";
@@ -65,11 +122,13 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
   };
 
   return (
-    <header className="wq-topbar">
+    <header className={`wq-topbar ${isPro ? "is-pro" : "is-simple"}`}>
+      {/* Zone 1 : Marque, Sidebar & Identité du document */}
       <div className="wq-brand">
         <button
           type="button"
-          className={`wq-btn ${!sidebarCollapsed ? "active" : ""}`}
+          className={`wq-btn wq-btn-icon ${!sidebarCollapsed ? "active" : ""}`}
+          aria-pressed={!sidebarCollapsed}
           onClick={() => setSidebarCollapsed((v) => !v)}
           title={
             sidebarCollapsed
@@ -82,27 +141,24 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
               : "Replier le panneau latéral"
           }
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="3" y="4" width="18" height="16" rx="2" />
-            <line x1="9" y1="4" x2="9" y2="20" />
-          </svg>
+          <IconSidebar size={16} />
         </button>
-        <span className="wq-brand-mark" aria-hidden="true" />
-        <strong>{t.brandName}</strong>
-        <span className="wq-file-pill" dir="ltr">
-          {fileName}
-          {isDirty ? " •" : ""}
+
+        <button
+          type="button"
+          className="wq-brand-home"
+          onClick={() => setShowWelcomeScreen(true)}
+          title={t.welcomeTitle}
+        >
+          <span className="wq-brand-mark" aria-hidden="true" />
+          <strong>{t.brandName}</strong>
+        </button>
+
+        <span className="wq-file-pill" dir="ltr" title={docPath || fileName}>
+          <span className="wq-file-pill-name">{fileName}</span>
+          {isDirty && <span className="wq-dirty-dot" aria-label="Modifié" />}
         </span>
+
         {isReadonlyCorpus && (
           <span className="wq-badge wq-badge-warn">{t.readonlyCorpusBadge}</span>
         )}
@@ -111,28 +167,35 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
         )}
       </div>
 
-      <div className="wq-actions">
-        <button
-          type="button"
-          className="wq-btn"
-          onClick={() =>
-            isPro ? setShowNewDocWizard(true) : setShowWelcomeScreen(true)
-          }
-        >
-          {t.btnNew}
-        </button>
-        <button
-          type="button"
-          className="wq-btn wq-btn-subtle"
-          onClick={() => void onSave()}
-        >
-          {isReadonlyCorpus || !docPath ? t.btnSaveAs : t.btnSave}
-        </button>
-
-        <span className="wq-topbar-divider" aria-hidden="true" />
+      {/* Zone 2 : Actions document, Studios (Pro) & Palette Ctrl+K */}
+      <div className="wq-topbar-center">
+        <div className="wq-topbar-group">
+          <button
+            type="button"
+            className="wq-btn"
+            onClick={() =>
+              isPro ? setShowNewDocWizard(true) : setShowWelcomeScreen(true)
+            }
+            title={t.btnNew}
+          >
+            <IconPlus size={15} />
+            <span className="wq-btn-label">{t.btnNew}</span>
+          </button>
+          <button
+            type="button"
+            className={`wq-btn wq-btn-subtle ${isDirty ? "is-dirty" : ""}`}
+            onClick={() => void onSave()}
+            title={`${isReadonlyCorpus || !docPath ? t.btnSaveAs : t.btnSave} (Ctrl+S)`}
+          >
+            <IconSave size={15} />
+            <span className="wq-btn-label">
+              {isReadonlyCorpus || !docPath ? t.btnSaveAs : t.btnSave}
+            </span>
+          </button>
+        </div>
 
         {isPro && (
-          <>
+          <div className="wq-studio-capsule" role="group" aria-label="Studios Wathiqa">
             <button
               type="button"
               className="wq-btn"
@@ -142,7 +205,8 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
               }}
               title={t.btnImage}
             >
-              {t.btnImage}
+              <IconImage size={15} />
+              <span className="wq-btn-label-lg">{t.btnImage}</span>
             </button>
 
             <button
@@ -151,56 +215,66 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
               onClick={() => setShowTableEditor(true)}
               title={t.btnTable}
             >
-              {t.btnTable}
+              <IconTable size={15} />
+              <span className="wq-btn-label-lg">{t.btnTable}</span>
             </button>
 
             <button
               type="button"
               className={`wq-btn ${showCoverPageStudio ? "active" : ""}`}
+              aria-pressed={showCoverPageStudio}
               onClick={() => setShowCoverPageStudio(true)}
               title={t.btnCoverPage}
             >
-              {t.btnCoverPage}
+              <IconCoverPage size={15} />
+              <span className="wq-btn-label-lg">{t.btnCoverPage}</span>
             </button>
 
             <button
               type="button"
               className={`wq-btn ${showTikzStudio ? "active" : ""}`}
+              aria-pressed={showTikzStudio}
               onClick={() =>
                 openTikzStudio({ headingLevel: null, editTarget: null })
               }
               title={t.btnTikz}
             >
-              {t.btnTikz}
+              <IconTikz size={15} />
+              <span className="wq-btn-label-lg">{t.btnTikz}</span>
             </button>
-          </>
+          </div>
         )}
 
-        <button
-          type="button"
-          className={`wq-btn ${!sidebarCollapsed && sidebarTab === "theme" ? "active" : ""}`}
-          aria-pressed={!sidebarCollapsed && sidebarTab === "theme"}
-          onClick={toggleStylePanel}
-          title={t.btnDocumentStyle}
-        >
-          {t.btnDocumentStyle}
-        </button>
+        <div className="wq-topbar-group">
+          <button
+            type="button"
+            className={`wq-btn ${!sidebarCollapsed && sidebarTab === "theme" ? "active" : ""}`}
+            aria-pressed={!sidebarCollapsed && sidebarTab === "theme"}
+            onClick={toggleStylePanel}
+            title={t.btnDocumentStyle}
+          >
+            <IconPalette size={15} />
+            <span className="wq-btn-label">{t.btnDocumentStyle}</span>
+          </button>
 
-        <button
-          type="button"
-          className="wq-btn wq-cmd-trigger"
-          onClick={() => setShowCommandPalette(true)}
-          title={`${t.btnCommandPalette} (Ctrl+K)`}
-          aria-label={t.btnCommandPalette}
-        >
-          <span>{t.btnCommandPalette}</span>
-          <kbd className="wq-kbd">Ctrl+K</kbd>
-        </button>
+          <button
+            type="button"
+            className="wq-btn wq-cmd-trigger"
+            onClick={() => setShowCommandPalette(true)}
+            title={`${t.btnCommandPalette} (Ctrl+K)`}
+            aria-label={t.btnCommandPalette}
+          >
+            <IconSearch size={14} />
+            <span className="wq-btn-label">{t.btnCommandPalette}</span>
+            <kbd className="wq-kbd">Ctrl+K</kbd>
+          </button>
+        </div>
+      </div>
 
-        <span className="wq-topbar-divider" aria-hidden="true" />
-
+      {/* Zone 3 : Mode Simple/Pro, Langue, Code & Aperçu PDF */}
+      <div className="wq-actions">
         <div
-          className="wq-ui-mode-switch"
+          className={`wq-ui-mode-switch ${isPro ? "is-pro" : "is-simple"}`}
           role="group"
           aria-label={t.uiModeSwitchTitle}
           title={t.uiModeSwitchTitle}
@@ -215,7 +289,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
           </button>
           <button
             type="button"
-            className={`wq-mode-btn ${uiMode === "pro" ? "active" : ""}`}
+            className={`wq-mode-btn is-pro-pill ${uiMode === "pro" ? "active" : ""}`}
             aria-pressed={uiMode === "pro"}
             onClick={() => setUiMode("pro")}
           >
@@ -254,6 +328,8 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
           </button>
         </div>
 
+        <span className="wq-topbar-divider" aria-hidden="true" />
+
         <button
           type="button"
           className={`wq-btn wq-btn-subtle ${showCodeWindow ? "active" : ""}`}
@@ -264,21 +340,8 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
           }}
           title="</> Code LaTeX Expert (Ctrl+Shift+E)"
         >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <polyline points="16 18 22 12 16 6" />
-            <polyline points="8 6 2 12 8 18" />
-          </svg>
-          Code
+          <IconCode size={15} />
+          <span className="wq-btn-label">Code</span>
         </button>
 
         <button
@@ -294,6 +357,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
           }}
           title={`${t.btnPreviewPdf} (F7)`}
         >
+          <IconPdf size={15} />
           <span>{isCompiling ? t.compilingHeading : t.btnPreviewPdf}</span>
           <kbd className="wq-kbd">F7</kbd>
         </button>
@@ -301,25 +365,12 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
         {isPro && (
           <button
             type="button"
-            className={`wq-btn ${!isReadonlyCorpus && allowShellEscape ? "wq-btn-shell-warn" : ""}`}
+            className={`wq-btn wq-btn-icon ${!isReadonlyCorpus && allowShellEscape ? "wq-btn-shell-warn" : ""}`}
             onClick={() => setShowTexEnvModal(true)}
             title={t.texEnvBtnTitle}
             aria-label="Paramètres TeX"
           >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
+            <IconSettings size={15} />
             {!isReadonlyCorpus && allowShellEscape ? " -shell-escape" : ""}
           </button>
         )}
@@ -336,4 +387,4 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
       </div>
     </header>
   );
-};
+});

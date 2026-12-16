@@ -9,7 +9,25 @@ import {
   FontPickerDropdown,
   type FontScopeMode,
 } from "../../components/FontPickerDropdown.tsx";
+import {
+  IconAlignCenter,
+  IconAlignJustify,
+  IconAlignLeft,
+  IconAlignRight,
+  IconGrid,
+  IconImage,
+  IconListBullet,
+  IconListOrdered,
+  IconPalette,
+  IconPdf,
+  IconQuote,
+  IconRedo,
+  IconTable,
+  IconTikz,
+  IconUndo,
+} from "../../components/UiIcons.tsx";
 import { UI_TRANSLATIONS, type UiLang } from "../../i18n/translations.ts";
+import { useUiStore } from "../../stores/useUiStore.ts";
 import type { BibEntrySummary } from "../../texEnvClient.ts";
 import type { BibItemDefinition, LabelDefinition } from "../intellisense/documentContext.ts";
 import type {
@@ -319,21 +337,23 @@ export function WordRibbon({
           <div className="wq-ribbon-group">
             <button
               type="button"
-              className="wq-ribbon-btn"
+              className="wq-ribbon-btn wq-ribbon-icon-btn"
               disabled={!editor?.can().undo()}
               onClick={() => editor?.chain().focus().undo().run()}
               title={`${t.ribbonUndo} (Ctrl+Z)`}
+              aria-label={t.ribbonUndo}
             >
-              ↶
+              <IconUndo size={15} />
             </button>
             <button
               type="button"
-              className="wq-ribbon-btn"
+              className="wq-ribbon-btn wq-ribbon-icon-btn"
               disabled={!editor?.can().redo()}
               onClick={() => editor?.chain().focus().redo().run()}
               title={`${t.ribbonRedo} (Ctrl+Y)`}
+              aria-label={t.ribbonRedo}
             >
-              ↷
+              <IconRedo size={15} />
             </button>
           </div>
 
@@ -357,7 +377,8 @@ export function WordRibbon({
           <div className="wq-ribbon-group">
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive("bold") ? "active" : ""}`}
+              className={`wq-ribbon-btn wq-ribbon-icon-btn ${editor?.isActive("bold") ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive("bold"))}
               onClick={() => editor?.chain().focus().toggleBold().run()}
               title={`${t.ribbonBold} (Ctrl+B)`}
             >
@@ -365,7 +386,8 @@ export function WordRibbon({
             </button>
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive("italic") ? "active" : ""}`}
+              className={`wq-ribbon-btn wq-ribbon-icon-btn ${editor?.isActive("italic") ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive("italic"))}
               onClick={() => editor?.chain().focus().toggleItalic().run()}
               title={`${t.ribbonItalic} (Ctrl+I)`}
             >
@@ -373,23 +395,28 @@ export function WordRibbon({
             </button>
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive("bulletList") ? "active" : ""}`}
+              className={`wq-ribbon-btn wq-ribbon-icon-btn ${editor?.isActive("bulletList") ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive("bulletList"))}
               onClick={() => editor?.chain().focus().toggleBulletList().run()}
               title={t.ribbonBulletList}
+              aria-label={t.ribbonBulletList}
             >
-              •≡
+              <IconListBullet size={15} />
             </button>
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive("orderedList") ? "active" : ""}`}
+              className={`wq-ribbon-btn wq-ribbon-icon-btn ${editor?.isActive("orderedList") ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive("orderedList"))}
               onClick={() => editor?.chain().focus().toggleOrderedList().run()}
               title={t.ribbonOrderedList}
+              aria-label={t.ribbonOrderedList}
             >
-              1.
+              <IconListOrdered size={15} />
             </button>
             <button
               type="button"
               className={`wq-ribbon-btn ${editor?.isActive("descriptionList") ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive("descriptionList"))}
               onClick={() =>
                 editor
                   ?.chain()
@@ -424,7 +451,8 @@ export function WordRibbon({
               onClick={onOpenImageTool}
               title={t.ribbonInsertImage}
             >
-              {t.ribbonInsertImage}
+              <IconImage size={14} />
+              <span>{t.ribbonInsertImage}</span>
             </button>
             <button
               type="button"
@@ -432,7 +460,8 @@ export function WordRibbon({
               onClick={onOpenAdvancedTableTool}
               title={t.ribbonInsertTable}
             >
-              {t.ribbonInsertTable}
+              <IconTable size={14} />
+              <span>{t.ribbonInsertTable}</span>
             </button>
             <button
               type="button"
@@ -440,17 +469,20 @@ export function WordRibbon({
               onClick={onInsertDisplayMath}
               title={t.ribbonInsertDisplayMath}
             >
-              ∑ {t.ribbonInsertDisplayMath}
+              <span className="wq-ribbon-math-glyph" aria-hidden="true">∑</span>
+              <span>{t.ribbonInsertDisplayMath}</span>
             </button>
             {onToggleMathSymbols && (
               <button
                 type="button"
                 className={`wq-ribbon-btn ${showMathSymbols ? "active" : ""}`}
+                aria-pressed={showMathSymbols}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onToggleMathSymbols}
                 title={`${t.ribbonMathSymbols} (Ctrl+Shift+M)`}
               >
-                ∑ {t.ribbonMathSymbols}
+                <span className="wq-ribbon-math-glyph" aria-hidden="true">π</span>
+                <span>{t.ribbonMathSymbols}</span>
               </button>
             )}
             {onOpenTikzStudio && (
@@ -460,7 +492,8 @@ export function WordRibbon({
                 onClick={onOpenTikzStudio}
                 title={t.btnTikz}
               >
-                {t.btnTikz}
+                <IconTikz size={14} />
+                <span>{t.btnTikz}</span>
               </button>
             )}
           </div>
@@ -473,7 +506,8 @@ export function WordRibbon({
                 onClick={onOpenThemeTab}
                 title={t.btnDocumentStyle}
               >
-                {t.btnDocumentStyle}
+                <IconPalette size={14} />
+                <span>{t.btnDocumentStyle}</span>
               </button>
             )}
             {onOpenPdfPreview && (
@@ -483,7 +517,9 @@ export function WordRibbon({
                 onClick={onOpenPdfPreview}
                 title={`${t.btnPreviewPdf} (F7)`}
               >
-                {t.btnPreviewPdf} (F7)
+                <IconPdf size={14} />
+                <span>{t.btnPreviewPdf}</span>
+                <kbd className="wq-kbd wq-kbd-on-dark">F7</kbd>
               </button>
             )}
           </div>
@@ -515,42 +551,25 @@ export function WordRibbon({
           </button>
         ))}
         {onTogglePageGrid && (
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-              marginInlineStart: "auto",
-              marginInlineEnd: 6,
-            }}
-          >
+          <div className="wq-ribbon-grid-ctrl">
             <button
               type="button"
-              className={`wq-ribbon-btn ${pageGridEnabled ? "is-active" : ""}`}
-              style={{
-                padding: "2px 8px",
-                fontSize: 11.5,
-                fontWeight: pageGridEnabled ? 700 : 500,
-              }}
+              className={`wq-ribbon-btn wq-ribbon-grid-btn ${pageGridEnabled ? "is-active" : ""}`}
+              aria-pressed={pageGridEnabled}
               onClick={onTogglePageGrid}
               title="Afficher la grille en cm sur la feuille pour placer les décorations librement"
             >
-              ⊞ Grille page {pageGridEnabled ? "ON" : "OFF"}
+              <IconGrid size={14} />
+              <span>Grille {pageGridEnabled ? "ON" : "OFF"}</span>
             </button>
             {pageGridEnabled && onChangePageGridStep && (
               <select
+                className="wq-ribbon-select wq-ribbon-select-xs"
+                aria-label="Pas de grille"
                 value={pageGridStepCm}
                 onChange={(e) =>
                   onChangePageGridStep(Number(e.target.value) === 1 ? 1 : 0.5)
                 }
-                style={{
-                  fontSize: 11,
-                  padding: "2px 5px",
-                  borderRadius: 4,
-                  border: "1px solid #334155",
-                  background: "#0f172a",
-                  color: "#f8fafc",
-                }}
               >
                 <option value={0.5}>0.5 cm</option>
                 <option value={1}>1 cm</option>
@@ -570,21 +589,23 @@ export function WordRibbon({
           <div className="wq-ribbon-group">
             <button
               type="button"
-              className="wq-ribbon-btn"
+              className="wq-ribbon-btn wq-ribbon-icon-btn"
               disabled={!editor?.can().undo()}
               onClick={() => editor?.chain().focus().undo().run()}
-              title={t.ribbonUndo}
+              title={`${t.ribbonUndo} (Ctrl+Z)`}
+              aria-label={t.ribbonUndo}
             >
-              ↶
+              <IconUndo size={15} />
             </button>
             <button
               type="button"
-              className="wq-ribbon-btn"
+              className="wq-ribbon-btn wq-ribbon-icon-btn"
               disabled={!editor?.can().redo()}
               onClick={() => editor?.chain().focus().redo().run()}
-              title={t.ribbonRedo}
+              title={`${t.ribbonRedo} (Ctrl+Y)`}
+              aria-label={t.ribbonRedo}
             >
-              ↷
+              <IconRedo size={15} />
             </button>
           </div>
 
@@ -793,7 +814,7 @@ export function WordRibbon({
               compact
               allowReset
               resetLabel="Sans surlignage"
-              buttonText="🖍"
+              buttonText="ab"
               title={t.ribbonHighlightColor}
               value={activeStyleAttrs.highlight ?? undefined}
               fallbackColor={highlightColor}
@@ -812,39 +833,48 @@ export function WordRibbon({
           <div className="wq-ribbon-group">
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "left" }) ? "active" : ""}`}
+              className={`wq-ribbon-btn wq-ribbon-icon-btn ${editor?.isActive({ textAlign: "left" }) ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive({ textAlign: "left" }))}
               onClick={() => editor?.chain().focus().setTextAlign("left").run()}
               title={t.ribbonAlignLeft}
+              aria-label={t.ribbonAlignLeft}
             >
-              ⫷
+              <IconAlignLeft size={15} />
             </button>
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "center" }) ? "active" : ""}`}
+              className={`wq-ribbon-btn wq-ribbon-icon-btn ${editor?.isActive({ textAlign: "center" }) ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive({ textAlign: "center" }))}
               onClick={() => editor?.chain().focus().setTextAlign("center").run()}
               title={t.ribbonAlignCenter}
+              aria-label={t.ribbonAlignCenter}
             >
-              ≡
+              <IconAlignCenter size={15} />
             </button>
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "right" }) ? "active" : ""}`}
+              className={`wq-ribbon-btn wq-ribbon-icon-btn ${editor?.isActive({ textAlign: "right" }) ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive({ textAlign: "right" }))}
               onClick={() => editor?.chain().focus().setTextAlign("right").run()}
               title={t.ribbonAlignRight}
+              aria-label={t.ribbonAlignRight}
             >
-              ⫸
+              <IconAlignRight size={15} />
             </button>
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive({ textAlign: "justify" }) ? "active" : ""}`}
+              className={`wq-ribbon-btn wq-ribbon-icon-btn ${editor?.isActive({ textAlign: "justify" }) ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive({ textAlign: "justify" }))}
               onClick={() => editor?.chain().focus().setTextAlign("justify").run()}
               title={t.ribbonAlignJustify}
+              aria-label={t.ribbonAlignJustify}
             >
-              ≣
+              <IconAlignJustify size={15} />
             </button>
             <button
               type="button"
               className={`wq-ribbon-btn ${!isManualDir ? "active" : ""}`}
+              aria-pressed={!isManualDir}
               onClick={() => applyBlockDirMode("auto")}
               title={t.ribbonDirAuto}
             >
@@ -853,6 +883,7 @@ export function WordRibbon({
             <button
               type="button"
               className={`wq-ribbon-btn ${isManualDir && currentBlockDir === "ltr" ? "active" : ""}`}
+              aria-pressed={isManualDir && currentBlockDir === "ltr"}
               onClick={() => applyBlockDirMode("ltr")}
               title={t.ribbonDirLtr}
             >
@@ -861,6 +892,7 @@ export function WordRibbon({
             <button
               type="button"
               className={`wq-ribbon-btn ${isManualDir && currentBlockDir === "rtl" ? "active" : ""}`}
+              aria-pressed={isManualDir && currentBlockDir === "rtl"}
               onClick={() => applyBlockDirMode("rtl")}
               title={t.ribbonDirRtl}
             >
@@ -868,23 +900,28 @@ export function WordRibbon({
             </button>
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive("bulletList") ? "active" : ""}`}
+              className={`wq-ribbon-btn wq-ribbon-icon-btn ${editor?.isActive("bulletList") ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive("bulletList"))}
               onClick={() => editor?.chain().focus().toggleBulletList().run()}
               title={t.ribbonBulletList}
+              aria-label={t.ribbonBulletList}
             >
-              •
+              <IconListBullet size={15} />
             </button>
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive("orderedList") ? "active" : ""}`}
+              className={`wq-ribbon-btn wq-ribbon-icon-btn ${editor?.isActive("orderedList") ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive("orderedList"))}
               onClick={() => editor?.chain().focus().toggleOrderedList().run()}
               title={t.ribbonOrderedList}
+              aria-label={t.ribbonOrderedList}
             >
-              1.
+              <IconListOrdered size={15} />
             </button>
             <button
               type="button"
               className={`wq-ribbon-btn ${editor?.isActive("descriptionList") ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive("descriptionList"))}
               onClick={() =>
                 editor
                   ?.chain()
@@ -912,11 +949,13 @@ export function WordRibbon({
             </button>
             <button
               type="button"
-              className={`wq-ribbon-btn ${editor?.isActive("blockquote") ? "active" : ""}`}
+              className={`wq-ribbon-btn wq-ribbon-icon-btn ${editor?.isActive("blockquote") ? "active" : ""}`}
+              aria-pressed={Boolean(editor?.isActive("blockquote"))}
               onClick={() => editor?.chain().focus().toggleBlockquote().run()}
               title={t.ribbonQuote}
+              aria-label={t.ribbonQuote}
             >
-              ❝
+              <IconQuote size={15} />
             </button>
           </div>
         </div>
@@ -1317,6 +1356,17 @@ export function WordRibbon({
           </div>
 
           <div className="wq-ribbon-group">
+            <button
+              type="button"
+              className="wq-ribbon-btn"
+              onClick={() => useUiStore.getState().setShowBibManager(true)}
+            >
+              {uiLang === "ar"
+                ? "إدارة المراجع (.bib)"
+                : uiLang === "en"
+                  ? "Manage .bib (DOI/Zotero)"
+                  : "Gérer .bib (DOI/Zotero)"}
+            </button>
             <button
               type="button"
               className="wq-ribbon-btn"

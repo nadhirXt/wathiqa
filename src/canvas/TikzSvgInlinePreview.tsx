@@ -34,7 +34,7 @@ function resolveColor(
   if (palette) {
     if (trimmed === "WathiqaPrimary") return `#${normalizeHexColor(palette.primary, "1E3A5F")}`;
     if (trimmed === "WathiqaAccent") return `#${normalizeHexColor(palette.accent, "0F766E")}`;
-    if (trimmed === "WathiqaText") return `#${normalizeHexColor(palette.text, "0F172A")}`;
+    if (trimmed === "WathiqaText") return `#${normalizeHexColor(palette.text, "181A1F")}`;
     if (trimmed === "WathiqaMuted") return `#${normalizeHexColor(palette.muted, "64748B")}`;
     if (trimmed === "WathiqaSurface") return `#${normalizeHexColor(palette.surface, "F8FAFC")}`;
     if (trimmed === "WathiqaBorder") return `#${normalizeHexColor(palette.border, "CBD5E1")}`;
@@ -157,23 +157,12 @@ const InlineRichLabel: React.FC<{
   return (
     <div
       ref={ref}
+      className="wq-tikz-label-box"
       style={{
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        textAlign: "center",
         color,
         fontFamily: fontFamily || "Georgia, serif",
         fontSize: "12px",
-        lineHeight: 1.25,
         fontWeight: 600,
-        padding: "2px 6px",
-        boxSizing: "border-box",
-        pointerEvents: "none",
-        userSelect: "none",
-        overflow: "hidden",
       }}
     />
   );
@@ -217,7 +206,7 @@ export const TikzSvgInlinePreview: React.FC<TikzSvgInlinePreviewProps> = ({
 
   const uid = useMemo(() => `wq-tikz-${Math.random().toString(36).slice(2, 8)}`, []);
   const primaryColor = resolveColor("WathiqaPrimary", "#1E3A5F", themePalette);
-  const textColorDefault = resolveColor("WathiqaText", "#0F172A", themePalette);
+  const textColorDefault = resolveColor("WathiqaText", "#181A1F", themePalette);
 
   const scaledW = Math.round(bounds.width * (spec.scale || 1));
   const scaledH = Math.round(bounds.height * (spec.scale || 1));
@@ -227,12 +216,7 @@ export const TikzSvgInlinePreview: React.FC<TikzSvgInlinePreviewProps> = ({
       viewBox={`${bounds.minX} ${bounds.minY} ${bounds.width} ${bounds.height}`}
       width={fitToLineWidth ? "100%" : scaledW}
       height={fitToLineWidth ? undefined : scaledH}
-      style={{
-        display: "block",
-        maxWidth: "100%",
-        height: "auto",
-        overflow: "visible",
-      }}
+      className="wq-tikz-inline-svg"
     >
       <defs>
         <marker
@@ -256,7 +240,7 @@ export const TikzSvgInlinePreview: React.FC<TikzSvgInlinePreviewProps> = ({
           <path d="M 8 1 L 0 4 L 8 7 L 6 4 z" fill={primaryColor} />
         </marker>
         <filter id={`${uid}-shadow`} x="-15%" y="-15%" width="135%" height="135%">
-          <feDropShadow dx="1.5" dy="2" stdDeviation="2" floodColor="#0F172A" floodOpacity="0.2" />
+          <feDropShadow dx="1.5" dy="2" stdDeviation="2" floodColor="#181A1F" floodOpacity="0.2" />
         </filter>
         {spec.nodes.map((n) => {
           if (!n.fillColor || !n.fillColor2 || !n.gradientAngle) return null;
@@ -401,9 +385,8 @@ export const TikzSvgInlinePreview: React.FC<TikzSvgInlinePreviewProps> = ({
             {labelText && (
               <foreignObject x={x + 2} y={y + 2} width={Math.max(8, w - 4)} height={Math.max(8, h - 4)}>
                 <div
+                  className="wq-tikz-node-fo-wrap"
                   style={{
-                    width: "100%",
-                    height: "100%",
                     fontSize: `${nodeFontSizePx(node.fontSize)}px`,
                     fontWeight: node.fontBold ? 700 : 500,
                     fontStyle: node.fontItalic ? "italic" : "normal",

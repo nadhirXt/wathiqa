@@ -97,18 +97,33 @@
   - *Critère :* Thèse/Mémoire, Article scientifique (2 colonnes), Rapport institutionnel/bancaire, Feuille de TD/Examen (`tcolorbox`), Présentation Beamer — chacun compilant sans avertissement.
 - [x] **T3.5 — Décoration TikZ des 7 niveaux de titres & Numérotation personnalisée**
   - *Critère :* Support complet de `\part`, `\chapter`, `\section`, `\subsection`, `\subsubsection`, `\paragraph`, `\subparagraph` dans l'Atelier TikZ (`{NUM}` + `{TITRE}`) + décoration TikZ des numérotations (listes `enumerate`, numéros de pages, badges d'exercices/questions), compilé proprement via `wathiqa-theme.tex` sans casser la numérotation ni la TDM.
-- [ ] **T3.6 — Table des matières décorée en TikZ (En-tête + Lignes par niveau)**
+- [x] **T3.6 — Table des matières décorée en TikZ (En-tête + Lignes par niveau)**
   - *Critère :* En-tête TikZ personnalisable pour « Table des matières » + lignes stylées par niveau via `titletoc`/TikZ (pastilles de numéros, couleurs, points de conduite, badges de numéros de page), compilé sans erreur sur `pdflatex` et `lualatex`.
-- [ ] **T3.7 — Cadres de page, En-têtes/Pieds & Boîtes Théorèmes/Exercices TikZ**
+- [x] **T3.7 — Cadres de page, En-têtes/Pieds & Boîtes Théorèmes/Exercices TikZ**
   - *Critère :* Bordures/cadres et filigranes de page (`eso-pic` + TikZ), en-têtes/pieds de page décoratifs TikZ (`fancyhdr` + badges de page) et boîtes `tcolorbox` + overlay TikZ pour Théorèmes/Définitions/Exercices, configurables visuellement et compilant sans avertissement.
-- [ ] **T3.8 — Stabilisation multi-plateforme (Linux, Windows, macOS) pour `v1.0`**
-  - *Critère :* Installateurs `.deb`/`.AppImage`, `.msi` et `.dmg` fonctionnels hors ligne avec TeX Live local.
-
-**🎯 Critère de sortie Jalon 3 (`v1.0`) :** Scénarios S01 à S10 tous validés par le créateur sur de vrais documents.
 
 ---
 
-## Jalon 4 — Wathiqa Motion & Publication (`v1.1` · Mois 15 à 18)
+## Jalon 3.5 — Adoption Mondiale & Zéro-Friction (Pré-`v1.0`)
+
+- [x] **T3.9 — Import `.docx` → `.tex` (titres, listes, tableaux, images, notes)**
+  - *Critère :* 5 documents Word réels importés et compilés sans erreur, hiérarchie de titres, tableaux et figures préservés.
+- [x] **T3.10 — Gestionnaire de bibliographie visuel (`.bib`, DOI/ISBN, Zotero local, APA/IEEE/ISO 690)**
+  - *Critère :* Ajouter 10 références par DOI/ISBN ou import `.bib`/Zotero et les citer dans le texte sans taper de code.
+- [ ] **T3.11 — Éditeur d'équations visuel hors ligne (`MathLive`)**
+  - *Critère :* Un débutant compose une intégrale avec fraction et matrice visuellement sans taper de syntaxe LaTeX, aller-retour `.tex` intact.
+- [ ] **T3.12 — Correcteur orthographique hors ligne (`Hunspell` FR/EN/AR) & Export `PDF/A`**
+  - *Critère :* Soulignement et suggestions hors ligne en FR/EN/AR sans toucher aux macros LaTeX, plus export `PDF/A` conforme au dépôt académique.
+- [ ] **T3.13 — Distribution TinyTeX embarquée dans l'installateur (~250 Mo)**
+  - *Critère :* Sur une machine vierge hors ligne, premier PDF compilé en moins de 30 secondes après installation, sans terminal ni configuration.
+- [ ] **T3.8 — Stabilisation multi-plateforme (Linux, Windows, macOS) & Installateurs `v1.0` avec TinyTeX**
+  - *Critère :* Installateurs `.deb`/`.AppImage`, `.msi` et `.dmg` autonomes fonctionnels hors ligne, bundle Vite optimisé et compilation partielle `\includeonly` opérationnelle sur longues thèses.
+
+**🎯 Critère de sortie Jalon 3 / 3.5 (`v1.0`) :** Scénarios S01 à S10 + adoption zéro-friction tous validés sur de vrais documents.
+
+---
+
+## Jalon 4 — Wathiqa Motion, IA Optionnelle & Publication (`v1.1` · Mois 15 à 18)
 
 - [ ] **T4.1 — Mode Miroir RTL automatique pour les schémas TikZ**
   - *Critère :* Inversion horizontale intelligente du graphe (`left <-> right`, sens des flèches de flux) lors du passage d'un document en langue principale arabe, sans casser les coordonnées relatives.
@@ -116,3 +131,5 @@
   - *Critère :* Attribution visuelle des étapes d'apparition aux nœuds/flèches du canvas et prévisualisation pas à pas des diapositives.
 - [ ] **T4.3 — Revue finale GPL-3.0, documentation utilisateur et préparation GitHub**
   - *Critère :* Vérification des en-têtes de licence GPL-3.0, guide de démarrage rapide illustré, feu vert explicite du créateur avant tout ajout d'un remote GitHub.
+- [ ] **T4.4 — Connecteur IA optionnel (Ollama local + clé API BYOK, désactivé par défaut)**
+  - *Critère :* 0 appel réseau tant que désactivé ; une fois activé par l'utilisateur, explication d'erreurs `.log`, croquis → TikZ et reformulation fonctionnels en local (Ollama) ou via clé API personnelle.

@@ -846,6 +846,144 @@ describe("Transpileur pur theme.json -> wathiqa-theme.tex + wathiqa-hash (T2.3 �
     }
   });
 
+  it("gère les badges TikZ de numéros de page (T3.6 pageBadgeShape) et compile en 2 passes sur pdflatex et lualatex", () => {
+    const cfg: WathiqaThemeConfig = {
+      ...createThemePreset("academic"),
+      documentKind: "report",
+      secnumdepth: 3,
+      tocdepth: 3,
+      toc: {
+        enabled: true,
+        preset: "modern-badges",
+        title: "Sommaire",
+        headerStyle: "banner",
+        badgeShape: "rounded",
+        pageBadgeShape: "pill",
+        leaderStyle: "dots",
+        framed: false,
+      },
+    };
+    const parsed = parseThemeConfig(serializeThemeConfig(cfg));
+    assert.equal(parsed.toc?.pageBadgeShape, "pill");
+    const out = transpileThemeToLatex(parsed);
+    assert.ok(out.texBody.includes("\\wathiqaTocPageBadge{\\thecontentspage}"));
+    assert.ok(out.texBody.includes("\\wathiqaTocSubPageBadge{\\thecontentspage}"));
+    assert.ok(out.packagesUsed.includes("titletoc"));
+    assert.ok(out.packagesUsed.includes("tikz"));
+
+    const engines: Array<"pdflatex" | "lualatex"> = ["pdflatex", "lualatex"];
+    for (const engine of engines) {
+      const mainTex = ensureThemeInputInDocument(
+        [
+          "\\documentclass[11pt,a4paper]{report}",
+          ...(engine === "pdflatex"
+            ? ["\\usepackage[utf8]{inputenc}", "\\usepackage[T1]{fontenc}"]
+            : []),
+          "\\begin{document}",
+          "\\tableofcontents",
+          "\\chapter{Introduction}",
+          "\\section{Contexte}",
+          "\\subsection{Objectifs}",
+          "Texte de validation T3.6.",
+          "\\end{document}",
+          "",
+        ].join("\n"),
+      );
+      const workDir = mkdtempSync(join(tmpdir(), `wathiqa-toc-pbadge-${engine}-`));
+      try {
+        writeFileSync(join(workDir, "wathiqa-theme.tex"), out.texWithHeader, "utf8");
+        writeFileSync(join(workDir, "main.tex"), mainTex, "utf8");
+        for (let pass = 0; pass < 2; pass++) {
+          execFileSync(
+            engine,
+            ["-interaction=nonstopmode", "-halt-on-error", "main.tex"],
+            { cwd: workDir, stdio: "pipe", timeout: 45_000 },
+          );
+        }
+        const st = statSync(join(workDir, "main.pdf"));
+        assert.ok(st.size > 2048, `PDF invalide pour TOC pageBadgeShape (${engine})`);
+      } finally {
+        rmSync(workDir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("génère et compile (pdflatex + lualatex) cadres de page eso-pic, filigrane, badges fancyhdr et boîtes TikZ Théorèmes/Définitions/Exercices (T3.7)", () => {
+    const cfg: WathiqaThemeConfig = {
+      ...createThemePreset("academic"),
+      documentKind: "article",
+      pageFrame: {
+        enabled: true,
+        borderStyle: "double",
+        marginMm: 12,
+        lineWidthPt: 0.9,
+        cornerRadiusMm: 2,
+        watermarkText: "BROUILLON \\write18{bad}",
+        watermarkOpacity: 0.08,
+        watermarkAngle: 45,
+        fancyBadgeStyle: "pill",
+        tikzTheoremBoxes: true,
+      },
+    };
+    const parsed = parseThemeConfig(serializeThemeConfig(cfg));
+    assert.equal(parsed.pageFrame?.enabled, true);
+    assert.equal(parsed.pageFrame?.borderStyle, "double");
+    assert.equal(parsed.pageFrame?.fancyBadgeStyle, "pill");
+    assert.equal(parsed.pageFrame?.tikzTheoremBoxes, true);
+    assert.ok(!parsed.pageFrame?.watermarkText?.includes("\\"));
+
+    const out = transpileThemeToLatex(parsed);
+    assert.ok(out.packagesUsed.includes("eso-pic"));
+    assert.ok(out.packagesUsed.includes("tikz"));
+    assert.ok(out.packagesUsed.includes("tcolorbox"));
+    assert.ok(out.texBody.includes("\\AddToShipoutPictureBG"));
+    assert.ok(out.texBody.includes("\\wathiqaPageBadge{\\thepage}"));
+    assert.ok(out.texBody.includes("\\newtcolorbox[auto counter]{wathiqaTheorem}"));
+    assert.ok(out.texBody.includes("\\newtcolorbox[auto counter]{wathiqaDefinition}"));
+    assert.ok(out.texBody.includes("\\newtcolorbox[auto counter]{wathiqaExercise}"));
+
+    const engines: Array<"pdflatex" | "lualatex"> = ["pdflatex", "lualatex"];
+    for (const engine of engines) {
+      const mainTex = ensureThemeInputInDocument(
+        [
+          "\\documentclass[11pt,a4paper]{article}",
+          ...(engine === "pdflatex"
+            ? ["\\usepackage[utf8]{inputenc}", "\\usepackage[T1]{fontenc}"]
+            : []),
+          "\\begin{document}",
+          "\\section{Validation T3.7}",
+          "\\begin{wathiqaTheorem}",
+          "Pour tout entier $n \\ge 1$, la somme vaut $n(n+1)/2$.",
+          "\\end{wathiqaTheorem}",
+          "\\begin{wathiqaDefinition}",
+          "Un espace métrique est un couple $(E, d)$.",
+          "\\end{wathiqaDefinition}",
+          "\\begin{wathiqaExercise}",
+          "Montrer que la suite $(u_n)$ converge.",
+          "\\end{wathiqaExercise}",
+          "\\end{document}",
+          "",
+        ].join("\n"),
+      );
+      const workDir = mkdtempSync(join(tmpdir(), `wathiqa-t37-${engine}-`));
+      try {
+        writeFileSync(join(workDir, "wathiqa-theme.tex"), out.texWithHeader, "utf8");
+        writeFileSync(join(workDir, "main.tex"), mainTex, "utf8");
+        for (let pass = 0; pass < 2; pass++) {
+          execFileSync(
+            engine,
+            ["-interaction=nonstopmode", "-halt-on-error", "main.tex"],
+            { cwd: workDir, stdio: "pipe", timeout: 45_000 },
+          );
+        }
+        const st = statSync(join(workDir, "main.pdf"));
+        assert.ok(st.size > 2048, `PDF invalide pour T3.7 (${engine})`);
+      } finally {
+        rmSync(workDir, { recursive: true, force: true });
+      }
+    }
+  });
+
   it("sérialise, transpile et compile (pdflatex + lualatex) le Constructeur modulaire de décorations de titres (y compris titres étoilés *)", () => {
     const cfg: WathiqaThemeConfig = {
       ...createThemePreset("academic"),

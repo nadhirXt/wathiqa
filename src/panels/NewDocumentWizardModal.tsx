@@ -28,6 +28,7 @@ import {
 } from "../../packages/transpilers/index.ts";
 import { ColorPalettePicker } from "../components/ColorPalettePicker.tsx";
 import { FontPickerDropdown } from "../components/FontPickerDropdown.tsx";
+import { IconClose, IconFileText, IconPlus } from "../components/UiIcons.tsx";
 import { getUiDirection, type UiLang } from "../i18n/translations.ts";
 import { listUserThemes, type SavedUserThemeItem } from "../themeClient.ts";
 
@@ -110,6 +111,18 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
       .then((items) => setUserThemes(items))
       .catch(() => setUserThemes([]));
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -285,140 +298,62 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
     });
   };
 
-  const labelStyle: React.CSSProperties = {
-    fontSize: 11,
-    color: "var(--text-secondary)",
-    display: "block",
-    marginBottom: 3,
-  };
-
-  const inputStyle: React.CSSProperties = {
-    width: "100%",
-    padding: "6px 8px",
-    borderRadius: 5,
-    border: "1px solid var(--border-solid)",
-    background: "var(--bg-panel)",
-    color: "var(--text-light)",
-    fontSize: 12,
-    boxSizing: "border-box",
-  };
-
   return (
     <div
+      className="wq-wizard-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Nouveau Document Académique Pro"
       dir={dir}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 1250,
-        background: "rgba(2, 6, 23, 0.84)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 16,
-        color: "var(--text-light)",
-        fontFamily: "var(--font-ui)",
-      }}
+      lang={uiLang}
+      onClick={onClose}
     >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 960,
-          maxHeight: "92vh",
-          background: "var(--bg-panel)",
-          border: "1px solid var(--border-solid)",
-          borderRadius: 10,
-          display: "flex",
-          flexDirection: "column",
-          overflow: "hidden",
-          boxShadow: "0 24px 60px rgba(0, 0, 0, 0.6)",
-        }}
-      >
+      <div className="wq-wizard-modal" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
-        <div
-          style={{
-            padding: "12px 18px",
-            borderBottom: "1px solid var(--bg-surface)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <div>
-            <strong style={{ fontSize: 15, color: "var(--text-light)" }}>
-              Nouveau Document Académique Pro — Architecture &amp; Style Complet
-            </strong>
-            <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-              Configurez la structure LaTeX et tous les composants dès la création (modifiable à tout moment).
+        <header className="wq-wizard-header">
+          <div className="wq-wizard-header-copy">
+            <div className="wq-wizard-eyebrow">
+              <IconFileText size={14} />
+              <span>Wathiqa Studio</span>
             </div>
+            <h2>Nouveau Document Académique Pro — Architecture &amp; Style Complet</h2>
+            <p>
+              Configurez la structure LaTeX et tous les composants dès la création (modifiable à tout moment).
+            </p>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="wq-wizard-header-actions">
             <button
               type="button"
+              className="wq-btn wq-btn-subtle"
               onClick={onCreateMinimalBlank}
-              style={{
-                padding: "6px 10px",
-                borderRadius: 6,
-                border: "1px solid var(--border-solid)",
-                background: "var(--bg-surface)",
-                color: "var(--text-secondary)",
-                fontSize: 12,
-                cursor: "pointer",
-              }}
             >
-              Feuille vierge rapide
+              <IconPlus size={14} />
+              <span>Feuille vierge rapide</span>
             </button>
             <button
               type="button"
+              className="wq-btn wq-btn-icon"
               onClick={onClose}
-              style={{
-                padding: "6px 10px",
-                borderRadius: 6,
-                border: "1px solid var(--border-solid)",
-                background: "transparent",
-                color: "var(--text-secondary)",
-                fontSize: 12,
-                cursor: "pointer",
-              }}
+              aria-label="Fermer"
+              title="Fermer (Esc)"
             >
-              Fermer
+              <IconClose size={16} />
             </button>
           </div>
-        </div>
+        </header>
 
         {/* Quick-Start Strip: 5 Publish-Ready Templates (T3.4) */}
-        <div
-          style={{
-            padding: "12px 18px",
-            borderBottom: "1px solid var(--border-subtle)",
-            background: "var(--bg-app)",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 8,
-            }}
-          >
-            <strong style={{ fontSize: 12.5, color: "var(--text-light)" }}>
-              Bibliothèque de 5 modèles prêts à publier (1 clic)
-            </strong>
-            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
-              Compilent sans avertissement · modifiables ensuite
-            </span>
+        <section className="wq-wizard-templates">
+          <div className="wq-wizard-templates-head">
+            <strong>Bibliothèque de 5 modèles prêts à publier (1 clic)</strong>
+            <span>Compilent sans avertissement · modifiables ensuite</span>
           </div>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
-              gap: 8,
-            }}
-          >
+          <div className="wq-wizard-templates-grid">
             {PUBLISH_TEMPLATES_CATALOG.map((tpl) => (
               <button
                 key={tpl.id}
                 type="button"
+                className="wq-wizard-tpl-card"
                 onClick={() => {
                   const built = generatePublishTemplate(tpl.id as PublishTemplateId, {
                     title: title.trim() || undefined,
@@ -432,63 +367,30 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                     themeTex: built.themeTex,
                   });
                 }}
-                style={{
-                  textAlign: "left",
-                  padding: "8px 10px",
-                  borderRadius: 8,
-                  border: "1px solid var(--border-solid)",
-                  background: "var(--bg-surface)",
-                  color: "var(--text-light)",
-                  cursor: "pointer",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 4,
-                }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 4, alignItems: "center" }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 600, lineHeight: 1.25 }}>
-                    {tpl.name}
-                  </span>
-                </div>
-                <span
-                  style={{
-                    fontSize: 10,
-                    color: "#a9c1f2",
-                    fontFamily: "var(--font-mono)",
-                  }}
-                >
+                <span className="wq-wizard-tpl-badge" dir="ltr">
                   {tpl.badge}
                 </span>
-                <span style={{ fontSize: 10.5, color: "var(--text-secondary)", lineHeight: 1.3 }}>
-                  {tpl.description}
-                </span>
+                <strong className="wq-wizard-tpl-name">{tpl.name}</strong>
+                <span className="wq-wizard-tpl-desc">{tpl.description}</span>
               </button>
             ))}
           </div>
-        </div>
+        </section>
 
         {/* 2-Column Body */}
-        <div
-          style={{
-            flex: 1,
-            overflowY: "auto",
-            padding: 18,
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: 18,
-          }}
-        >
+        <div className="wq-wizard-body">
           {/* LEFT: Document Architecture & Structure Blocks */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <strong style={{ fontSize: 13, color: "var(--accent-primary)" }}>
-              1. Classe &amp; Architecture LaTeX
-            </strong>
+          <div className="wq-wizard-col">
+            <div className="wq-wizard-section-title">
+              <span className="wq-style-card-index" aria-hidden="true">01</span>
+              <strong>Classe &amp; Architecture LaTeX</strong>
+            </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <div>
-                <label style={labelStyle}>Classe LaTeX</label>
+            <div className="wq-wizard-grid-2">
+              <div className="wq-wizard-field">
+                <label>Classe LaTeX</label>
                 <select
-                  style={inputStyle}
                   value={docClass}
                   onChange={(e) => setDocClass(e.target.value as "article" | "report" | "book")}
                 >
@@ -497,10 +399,9 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                   <option value="article">article (Article / Rapport court)</option>
                 </select>
               </div>
-              <div>
-                <label style={labelStyle}>Corps de police</label>
+              <div className="wq-wizard-field">
+                <label>Corps de police</label>
                 <select
-                  style={inputStyle}
                   value={baseFontSizePt}
                   onChange={(e) => setBaseFontSizePt(Number(e.target.value) as 10 | 11 | 12)}
                 >
@@ -509,10 +410,9 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                   <option value={12}>12 pt (Standard mémoire/thèse)</option>
                 </select>
               </div>
-              <div>
-                <label style={labelStyle}>Recto / Recto-verso</label>
+              <div className="wq-wizard-field">
+                <label>Recto / Recto-verso</label>
                 <select
-                  style={inputStyle}
                   value={sidedness}
                   onChange={(e) => setSidedness(e.target.value as "oneside" | "twoside")}
                 >
@@ -520,11 +420,10 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                   <option value="twoside">Recto-verso reliure (twoside)</option>
                 </select>
               </div>
-              <div>
-                <label style={labelStyle}>Colonnes &amp; Papier</label>
-                <div style={{ display: "flex", gap: 4 }}>
+              <div className="wq-wizard-field">
+                <label>Colonnes &amp; Papier</label>
+                <div className="wq-wizard-inline-pair">
                   <select
-                    style={inputStyle}
                     value={columns}
                     onChange={(e) => setColumns(e.target.value as "onecolumn" | "twocolumn")}
                   >
@@ -532,7 +431,6 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                     <option value="twocolumn">2 col.</option>
                   </select>
                   <select
-                    style={inputStyle}
                     value={paper}
                     onChange={(e) =>
                       setPaper(e.target.value as "a4paper" | "letterpaper" | "b5paper")
@@ -546,44 +444,44 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <div style={{ gridColumn: "span 2" }}>
-                <label style={labelStyle}>Titre principal</label>
-                <input style={inputStyle} value={title} onChange={(e) => setTitle(e.target.value)} />
+            <div className="wq-wizard-grid-2">
+              <div className="wq-wizard-field is-span-2">
+                <label>Titre principal</label>
+                <input value={title} onChange={(e) => setTitle(e.target.value)} />
               </div>
-              <div style={{ gridColumn: "span 2" }}>
-                <label style={labelStyle}>Sous-titre</label>
-                <input style={inputStyle} value={subtitle} onChange={(e) => setSubtitle(e.target.value)} />
+              <div className="wq-wizard-field is-span-2">
+                <label>Sous-titre</label>
+                <input value={subtitle} onChange={(e) => setSubtitle(e.target.value)} />
               </div>
-              <div>
-                <label style={labelStyle}>Auteur(s)</label>
-                <input style={inputStyle} value={author} onChange={(e) => setAuthor(e.target.value)} />
+              <div className="wq-wizard-field">
+                <label>Auteur(s)</label>
+                <input value={author} onChange={(e) => setAuthor(e.target.value)} />
               </div>
-              <div>
-                <label style={labelStyle}>Institution / Université</label>
+              <div className="wq-wizard-field">
+                <label>Institution / Université</label>
                 <input
-                  style={inputStyle}
                   value={institution}
                   onChange={(e) => setInstitution(e.target.value)}
                 />
               </div>
             </div>
 
-            <strong style={{ fontSize: 13, color: "var(--accent-primary)", marginTop: 4 }}>
-              2. Briques du document à inclure dès le départ
-            </strong>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, fontSize: 12 }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <div className="wq-wizard-section-title is-spaced">
+              <span className="wq-style-card-index" aria-hidden="true">02</span>
+              <strong>Briques du document à inclure dès le départ</strong>
+            </div>
+            <div className="wq-wizard-checks-grid">
+              <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
                   checked={includeVisualCover}
                   onChange={(e) => setIncludeVisualCover(e.target.checked)}
                 />
-                Page de garde visuelle (grille)
+                <span>Page de garde visuelle (grille)</span>
               </label>
               {includeVisualCover && (
                 <select
-                  style={{ ...inputStyle, padding: "3px 6px", fontSize: 11.5 }}
+                  className="wq-wizard-compact-select"
                   value={coverTemplate}
                   onChange={(e) => setCoverTemplate(e.target.value as VisualPageTemplateId)}
                 >
@@ -592,76 +490,76 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                   <option value="internship-report">Modèle Rapport moderne</option>
                 </select>
               )}
-              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
                   checked={includeAbstract}
                   onChange={(e) => setIncludeAbstract(e.target.checked)}
                 />
-                Résumé / Abstract
+                <span>Résumé / Abstract</span>
               </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
                   checked={includeToc}
                   onChange={(e) => setIncludeToc(e.target.checked)}
                 />
-                Sommaire (\tableofcontents)
+                <span>Sommaire (\tableofcontents)</span>
               </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
                   checked={includeLofLot}
                   onChange={(e) => setIncludeLofLot(e.target.checked)}
                 />
-                Listes Figures &amp; Tableaux
+                <span>Listes Figures &amp; Tableaux</span>
               </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
                   checked={includeSampleStructure}
                   onChange={(e) => setIncludeSampleStructure(e.target.checked)}
                 />
-                Structure initiale (Chapitres/Sections)
+                <span>Structure initiale (Chapitres/Sections)</span>
               </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
                   checked={includeSampleComponents}
                   onChange={(e) => setIncludeSampleComponents(e.target.checked)}
                 />
-                Exemples Tableaux / Citations / Maths
+                <span>Exemples Tableaux / Citations / Maths</span>
               </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
                   checked={includeAppendices}
                   onChange={(e) => setIncludeAppendices(e.target.checked)}
                 />
-                Annexes (\appendix)
+                <span>Annexes (\appendix)</span>
               </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
                   checked={includeBibliography}
                   onChange={(e) => setIncludeBibliography(e.target.checked)}
                 />
-                Bibliographie académique
+                <span>Bibliographie académique</span>
               </label>
             </div>
           </div>
 
           {/* RIGHT: Complete Visual & Component Identity from Second 0 */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <strong style={{ fontSize: 13, color: "#34d399" }}>
-              3. Style Global &amp; Composants (100 % personnalisable)
-            </strong>
+          <div className="wq-wizard-col">
+            <div className="wq-wizard-section-title">
+              <span className="wq-style-card-index is-success" aria-hidden="true">03</span>
+              <strong>Style Global &amp; Composants (100 % personnalisable)</strong>
+            </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <div>
-                <label style={labelStyle}>Base académique LaTeX</label>
+            <div className="wq-wizard-grid-2">
+              <div className="wq-wizard-field">
+                <label>Base académique LaTeX</label>
                 <select
-                  style={inputStyle}
                   value={baseProfile}
                   onChange={(e) => handleApplyProfileDefaults(e.target.value as ThemeProfileId)}
                 >
@@ -672,10 +570,9 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                 </select>
               </div>
               {userThemes.length > 0 && (
-                <div>
-                  <label style={labelStyle}>Ou charger un de « Mes Thèmes »</label>
+                <div className="wq-wizard-field">
+                  <label>Ou charger un de « Mes Thèmes »</label>
                   <select
-                    style={inputStyle}
                     value={selectedUserThemeId}
                     onChange={(e) => setSelectedUserThemeId(e.target.value)}
                   >
@@ -690,8 +587,8 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
               )}
             </div>
 
-            <div>
-              <label style={labelStyle}>Police principale (LaTeX Original en #1)</label>
+            <div className="wq-wizard-field">
+              <label>Police principale (LaTeX Original en #1)</label>
               <FontPickerDropdown
                 value={mainFont}
                 installedFonts={installedFonts}
@@ -701,9 +598,9 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <div>
-                <label style={labelStyle}>Couleur principale (Titres / Cadres)</label>
+            <div className="wq-wizard-grid-2">
+              <div className="wq-wizard-field">
+                <label>Couleur principale (Titres / Cadres)</label>
                 <ColorPalettePicker
                   value={primaryColor}
                   fallbackColor="#1E3A5F"
@@ -711,8 +608,8 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                   onChange={(hex) => setPrimaryColor(hex ?? "#1E3A5F")}
                 />
               </div>
-              <div>
-                <label style={labelStyle}>Couleur d&apos;accentuation</label>
+              <div className="wq-wizard-field">
+                <label>Couleur d&apos;accentuation</label>
                 <ColorPalettePicker
                   value={accentColor}
                   fallbackColor="#0F766E"
@@ -722,11 +619,10 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <div>
-                <label style={labelStyle}>Style des Chapitres (\chapter)</label>
+            <div className="wq-wizard-grid-2">
+              <div className="wq-wizard-field">
+                <label>Style des Chapitres (\chapter)</label>
                 <select
-                  style={inputStyle}
                   value={chapterVisualStyle}
                   onChange={(e) =>
                     setChapterVisualStyle(e.target.value as AcademicChapterVisualStyle)
@@ -740,10 +636,9 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                   <option value="left-bar">Barre Latérale</option>
                 </select>
               </div>
-              <div>
-                <label style={labelStyle}>Style des Paragraphes</label>
+              <div className="wq-wizard-field">
+                <label>Style des Paragraphes</label>
                 <select
-                  style={inputStyle}
                   value={paragraphMode}
                   onChange={(e) => setParagraphMode(e.target.value as "indent" | "parskip")}
                 >
@@ -751,10 +646,9 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                   <option value="parskip">Espacement moderne sans alinéa</option>
                 </select>
               </div>
-              <div>
-                <label style={labelStyle}>Style des Citations (`quote`)</label>
+              <div className="wq-wizard-field">
+                <label>Style des Citations (quote)</label>
                 <select
-                  style={inputStyle}
                   value={quoteStyle}
                   onChange={(e) => setQuoteStyle(e.target.value as QuoteVisualStyle)}
                 >
@@ -763,30 +657,30 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                   <option value="classic-indent">Retrait classique</option>
                 </select>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 4, fontSize: 11.5 }}>
-                <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <div className="wq-wizard-checks-col">
+                <label className="wq-img-checkbox">
                   <input
                     type="checkbox"
                     checked={indentFirst}
                     onChange={(e) => setIndentFirst(e.target.checked)}
                   />
-                  Alinéa après titre (`indentfirst`)
+                  <span>Alinéa après titre (indentfirst)</span>
                 </label>
-                <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <label className="wq-img-checkbox">
                   <input
                     type="checkbox"
                     checked={enableProTables}
                     onChange={(e) => setEnableProTables(e.target.checked)}
                   />
-                  Tableaux `booktabs` aérés
+                  <span>Tableaux booktabs aérés</span>
                 </label>
-                <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <label className="wq-img-checkbox">
                   <input
                     type="checkbox"
                     checked={enableProCode}
                     onChange={(e) => setEnableProCode(e.target.checked)}
                   />
-                  Blocs de code `listings` stylés
+                  <span>Blocs de code listings stylés</span>
                 </label>
               </div>
             </div>
@@ -794,48 +688,27 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div
-          style={{
-            padding: "12px 18px",
-            borderTop: "1px solid var(--bg-surface)",
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 10,
-            background: "var(--bg-app)",
-          }}
-        >
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              padding: "8px 14px",
-              borderRadius: 6,
-              border: "1px solid var(--border-solid)",
-              background: "var(--bg-surface)",
-              color: "var(--text-secondary)",
-              fontSize: 12.5,
-              cursor: "pointer",
-            }}
-          >
-            Annuler
-          </button>
-          <button
-            type="button"
-            onClick={handleBuildAndCreate}
-            style={{
-              padding: "8px 18px",
-              borderRadius: 6,
-              border: "1px solid var(--accent-primary)",
-              background: "var(--accent-primary)",
-              color: "#ffffff",
-              fontSize: 13,
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
-          >
-            Créer &amp; Compiler ce Document Pro
-          </button>
-        </div>
+        <footer className="wq-wizard-footer">
+          <span className="wq-wizard-footer-hint">
+            <kbd className="wq-kbd">Esc</kbd> pour fermer
+          </span>
+          <div className="wq-wizard-footer-actions">
+            <button
+              type="button"
+              className="wq-modal-btn"
+              onClick={onClose}
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              className="wq-modal-btn is-primary"
+              onClick={handleBuildAndCreate}
+            >
+              Créer &amp; Compiler ce Document Pro
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
   );

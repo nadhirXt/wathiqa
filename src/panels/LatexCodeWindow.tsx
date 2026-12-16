@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { IconClose, IconCode, IconSearch } from "../components/UiIcons.tsx";
 import {
   CodeMirrorPane,
   type CodeMirrorHandle,
@@ -89,7 +90,7 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
 
   const headerBar = (
     <div
-      className="wq-codewin-header"
+      className={`wq-codewin-header${layoutMode === "floating" ? " is-floating" : ""}`}
       dir="ltr"
       onPointerDown={(e) => {
         if (layoutMode !== "floating") return;
@@ -104,9 +105,6 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
           origY: floatRect.y,
         };
       }}
-      style={{
-        cursor: layoutMode === "floating" ? "move" : "default",
-      }}
     >
       <div className="wq-codewin-tabs" role="tablist">
         <button
@@ -116,7 +114,8 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
           className={`wq-codewin-tab ${activeTab === "document" ? "active" : ""}`}
           onClick={() => setActiveTab("document")}
         >
-          {docFileName || "document.tex"}
+          <IconCode size={13} />
+          <span>{docFileName || "document.tex"}</span>
         </button>
         <button
           type="button"
@@ -125,7 +124,7 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
           className={`wq-codewin-tab ${activeTab === "theme" ? "active" : ""}`}
           onClick={() => setActiveTab("theme")}
         >
-          wathiqa-theme.tex
+          <span>wathiqa-theme.tex</span>
         </button>
       </div>
 
@@ -133,11 +132,12 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
         {activeTab === "document" && (
           <button
             type="button"
-            className="wq-codewin-btn"
+            className="wq-codewin-btn is-icon"
             onClick={() => editorRef.current?.openSearch()}
-            title="Rechercher dans le code"
+            title="Rechercher dans le code (Ctrl+F)"
+            aria-label="Rechercher dans le code"
           >
-            
+            <IconSearch size={13} />
           </button>
         )}
         <button
@@ -152,15 +152,16 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
               : "Ancrer en panneau latéral droit"
           }
         >
-          {layoutMode === "drawer" ? "↗ Détacher" : "⇥ Ancrer"}
+          {layoutMode === "drawer" ? "Détacher" : "Ancrer"}
         </button>
         <button
           type="button"
-          className="wq-codewin-btn"
+          className="wq-codewin-btn is-icon"
           onClick={onClose}
           title="Fermer la fenêtre Code LaTeX"
+          aria-label="Fermer la fenêtre Code LaTeX"
         >
-          
+          <IconClose size={13} />
         </button>
       </div>
     </div>

@@ -19,6 +19,7 @@ import {
   type WathiqaThemeConfig,
 } from "../../packages/transpilers/index.ts";
 import { ColorPalettePicker } from "./ColorPalettePicker.tsx";
+import { IconCheck, IconPlus, IconRefresh } from "./UiIcons.tsx";
 
 export interface DocumentComponentsSectionProps {
   config: WathiqaThemeConfig;
@@ -58,61 +59,14 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
     setOpenCard((prev) => (prev === id ? null : id));
   };
 
-  const cardBoxStyle: React.CSSProperties = {
-    border: "1px solid rgba(148, 163, 184, 0.25)",
-    borderRadius: 7,
-    marginBottom: 8,
-    overflow: "hidden",
-    background: "rgba(15, 23, 42, 0.35)",
-  };
-
-  const cardHeadStyle: React.CSSProperties = {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: "7px 10px",
-    cursor: "pointer",
-    fontSize: 12,
-    fontWeight: 600,
-    background: "rgba(30, 41, 59, 0.55)",
-  };
-
-  const cardBodyStyle: React.CSSProperties = {
-    padding: "10px",
-    display: "flex",
-    flexDirection: "column",
-    gap: 8,
-    fontSize: 11.5,
-  };
-
-  const resetBtnStyle: React.CSSProperties = {
-    fontSize: 10.5,
-    padding: "2px 7px",
-    borderRadius: 4,
-    border: "1px solid #475569",
-    background: "transparent",
-    color: "#cbd5e1",
-    cursor: "pointer",
-  };
-
   const primaryHex = `#${normalizeHexColor(config.palette.primary, "1E3A5F")}`;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+    <div className="wq-doccomp-root">
       {/* Non-blocking Academic Typography Advisor */}
       {adviceList.length > 0 ? (
-        <div
-          style={{
-            padding: "7px 10px",
-            borderRadius: 6,
-            background: "rgba(217, 119, 6, 0.12)",
-            border: "1px solid rgba(245, 158, 11, 0.35)",
-            fontSize: 11,
-            lineHeight: 1.4,
-            marginBottom: 4,
-          }}
-        >
-          <strong style={{ display: "block", marginBottom: 3, color: "#fbbf24" }}>
+        <div className="wq-doccomp-advice is-warn" role="status">
+          <strong className="wq-doccomp-advice-title">
             Conseils typographiques LaTeX (non bloquants)
           </strong>
           {adviceList.map((tip) => (
@@ -120,32 +74,30 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
           ))}
         </div>
       ) : (
-        <div
-          style={{
-            padding: "5px 9px",
-            borderRadius: 6,
-            background: "rgba(16, 185, 129, 0.1)",
-            border: "1px solid rgba(16, 185, 129, 0.3)",
-            fontSize: 11,
-            color: "#6ee7b7",
-            marginBottom: 4,
-          }}
-        >
-          ✓ Équilibre typographique et contrastes conformes aux standards académiques LaTeX.
+        <div className="wq-doccomp-advice is-ok" role="status">
+          <IconCheck size={13} />
+          <span>
+            Équilibre typographique et contrastes conformes aux standards académiques LaTeX.
+          </span>
         </div>
       )}
 
       {/* 1. TOC / LOF / LOT */}
-      <div style={cardBoxStyle}>
-        <div style={cardHeadStyle} onClick={() => toggleCard("toc")}>
+      <div className="wq-doccomp-card">
+        <button
+          type="button"
+          className="wq-doccomp-head"
+          aria-expanded={openCard === "toc"}
+          onClick={() => toggleCard("toc")}
+        >
           <span>1. Sommaire &amp; Listes (TOC / LOF / LOT)</span>
-          <span style={{ fontSize: 10.5, color: toc.enabled ? "#34d399" : "#94a3b8" }}>
+          <span className={`wq-doccomp-status${toc.enabled ? " is-on" : ""}`}>
             {toc.enabled ? "Personnalisé" : "Standard"} {openCard === "toc" ? "▴" : "▾"}
           </span>
-        </div>
+        </button>
         {openCard === "toc" && (
-          <div style={cardBodyStyle}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div className="wq-doccomp-body">
+            <div className="wq-doccomp-bar">
               <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
@@ -154,14 +106,15 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                     onChangeComponents({ ...comps, toc: { ...toc, enabled: e.target.checked } })
                   }
                 />
-                Activer la personnalisation du sommaire
+                <span>Activer la personnalisation du sommaire</span>
               </label>
               <button
                 type="button"
-                style={resetBtnStyle}
+                className="wq-doccomp-reset"
                 onClick={() => onChangeComponents({ ...comps, toc: defaultTocComponent() })}
               >
-                ↺ Standard LaTeX
+                <IconRefresh size={11} />
+                <span>Standard LaTeX</span>
               </button>
             </div>
 
@@ -226,23 +179,28 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                   })
                 }
               />
-              Afficher les pointillés jusqu&apos;au numéro de page
+              <span>Afficher les pointillés jusqu&apos;au numéro de page</span>
             </label>
           </div>
         )}
       </div>
 
       {/* 2. TABLES (booktabs) */}
-      <div style={cardBoxStyle}>
-        <div style={cardHeadStyle} onClick={() => toggleCard("tables")}>
+      <div className="wq-doccomp-card">
+        <button
+          type="button"
+          className="wq-doccomp-head"
+          aria-expanded={openCard === "tables"}
+          onClick={() => toggleCard("tables")}
+        >
           <span>2. Tableaux académiques (`booktabs`)</span>
-          <span style={{ fontSize: 10.5, color: tables.enabled ? "#34d399" : "#94a3b8" }}>
+          <span className={`wq-doccomp-status${tables.enabled ? " is-on" : ""}`}>
             {tables.enabled ? `×${tables.rowStretch}` : "Standard"} {openCard === "tables" ? "▴" : "▾"}
           </span>
-        </div>
+        </button>
         {openCard === "tables" && (
-          <div style={cardBodyStyle}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div className="wq-doccomp-body">
+            <div className="wq-doccomp-bar">
               <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
@@ -254,46 +212,36 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                     })
                   }
                 />
-                Personnaliser tous les tableaux
+                <span>Personnaliser tous les tableaux</span>
               </label>
               <button
                 type="button"
-                style={resetBtnStyle}
+                className="wq-doccomp-reset"
                 onClick={() => onChangeComponents({ ...comps, tables: defaultTablesComponent() })}
               >
-                ↺ Standard LaTeX
+                <IconRefresh size={11} />
+                <span>Standard LaTeX</span>
               </button>
             </div>
 
             {/* Mini table preview */}
-            <div
-              style={{
-                background: "#ffffff",
-                color: "#0f172a",
-                padding: "6px 8px",
-                borderRadius: 5,
-                fontSize: 10,
-              }}
-            >
+            <div className="wq-doccomp-mini-table">
               <div
+                className="wq-doccomp-mini-row is-head"
                 style={{
-                  borderTop: `${Math.max(1, tables.topBottomRulePt * 1.4)}px solid ${tables.ruleColor ?? "#0f172a"}`,
-                  borderBottom: `${Math.max(1, tables.midRulePt * 1.4)}px solid ${tables.ruleColor ?? "#0f172a"}`,
+                  borderTop: `${Math.max(1, tables.topBottomRulePt * 1.4)}px solid ${tables.ruleColor ?? "#181a1f"}`,
+                  borderBottom: `${Math.max(1, tables.midRulePt * 1.4)}px solid ${tables.ruleColor ?? "#181a1f"}`,
                   padding: `${Math.round(tables.rowStretch * 2)}px ${tables.colSepPt}px`,
-                  fontWeight: 700,
-                  display: "flex",
-                  justifyContent: "space-between",
                 }}
               >
                 <span>Méthode</span>
                 <span>Score</span>
               </div>
               <div
+                className="wq-doccomp-mini-row"
                 style={{
-                  borderBottom: `${Math.max(1, tables.topBottomRulePt * 1.4)}px solid ${tables.ruleColor ?? "#0f172a"}`,
+                  borderBottom: `${Math.max(1, tables.topBottomRulePt * 1.4)}px solid ${tables.ruleColor ?? "#181a1f"}`,
                   padding: `${Math.round(tables.rowStretch * 2)}px ${tables.colSepPt}px`,
-                  display: "flex",
-                  justifyContent: "space-between",
                 }}
               >
                 <span>Approche LaTeX</span>
@@ -351,9 +299,7 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                 />
               </label>
               <div>
-                <span style={{ fontSize: 11, display: "block", marginBottom: 4 }}>
-                  Couleur des filets
-                </span>
+                <span className="wq-theme-field-label">Couleur des filets</span>
                 <ColorPalettePicker
                   value={tables.ruleColor}
                   fallbackColor={primaryHex}
@@ -374,16 +320,21 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
       </div>
 
       {/* 3. CODE BLOCKS (listings) */}
-      <div style={cardBoxStyle}>
-        <div style={cardHeadStyle} onClick={() => toggleCard("code")}>
+      <div className="wq-doccomp-card">
+        <button
+          type="button"
+          className="wq-doccomp-head"
+          aria-expanded={openCard === "code"}
+          onClick={() => toggleCard("code")}
+        >
           <span>3. Blocs de code (`listings`)</span>
-          <span style={{ fontSize: 10.5, color: code.enabled ? "#34d399" : "#94a3b8" }}>
+          <span className={`wq-doccomp-status${code.enabled ? " is-on" : ""}`}>
             {code.enabled ? code.frameStyle : "Standard"} {openCard === "code" ? "▴" : "▾"}
           </span>
-        </div>
+        </button>
         {openCard === "code" && (
-          <div style={cardBodyStyle}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div className="wq-doccomp-body">
+            <div className="wq-doccomp-bar">
               <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
@@ -395,28 +346,30 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                     })
                   }
                 />
-                Personnaliser les blocs de code
+                <span>Personnaliser les blocs de code</span>
               </label>
               <button
                 type="button"
-                style={resetBtnStyle}
+                className="wq-doccomp-reset"
                 onClick={() =>
                   onChangeComponents({ ...comps, codeBlocks: defaultCodeBlocksComponent() })
                 }
               >
-                ↺ Standard LaTeX
+                <IconRefresh size={11} />
+                <span>Standard LaTeX</span>
               </button>
             </div>
 
             {/* Live mini code preview */}
             <div
+              className="wq-doccomp-mini-code"
               style={{
                 background: code.backgroundColor,
                 border:
                   code.frameStyle === "single"
                     ? `1px solid ${code.borderColor}`
                     : "none",
-                borderLeft:
+                borderInlineStart:
                   code.frameStyle === "leftline"
                     ? `3px solid ${code.borderColor}`
                     : code.frameStyle === "single"
@@ -430,26 +383,27 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                   code.frameStyle === "top-bottom"
                     ? `1px solid ${code.borderColor}`
                     : undefined,
-                padding: "6px 8px",
-                borderRadius: 4,
-                fontFamily: "ui-monospace, monospace",
-                fontSize: 10.5,
-                color: "#0f172a",
               }}
             >
               <div>
                 {code.showLineNumbers && (
-                  <span style={{ color: code.commentColor, marginRight: 8 }}>1</span>
+                  <span className="wq-doccomp-code-ln" style={{ color: code.commentColor }}>
+                    1
+                  </span>
                 )}
-                <span style={{ color: code.commentColor, fontStyle: "italic" }}>
+                <span className="wq-doccomp-code-comment" style={{ color: code.commentColor }}>
                   # Algorithme académique
                 </span>
               </div>
               <div>
                 {code.showLineNumbers && (
-                  <span style={{ color: code.commentColor, marginRight: 8 }}>2</span>
+                  <span className="wq-doccomp-code-ln" style={{ color: code.commentColor }}>
+                    2
+                  </span>
                 )}
-                <span style={{ color: code.keywordColor, fontWeight: 700 }}>def</span>{" "}
+                <span className="wq-doccomp-code-kw" style={{ color: code.keywordColor }}>
+                  def
+                </span>{" "}
                 solve(x=<span style={{ color: code.stringColor }}>&quot;ok&quot;</span>):
               </div>
             </div>
@@ -509,12 +463,12 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                   })
                 }
               />
-              Numéros de lignes à gauche
+              <span>Numéros de lignes à gauche</span>
             </label>
 
             <div className="wq-img-grid">
               <div>
-                <span style={{ fontSize: 11, display: "block", marginBottom: 3 }}>Fond</span>
+                <span className="wq-theme-field-label">Fond</span>
                 <ColorPalettePicker
                   value={code.backgroundColor}
                   fallbackColor="#F8FAFC"
@@ -528,7 +482,7 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                 />
               </div>
               <div>
-                <span style={{ fontSize: 11, display: "block", marginBottom: 3 }}>Bordure</span>
+                <span className="wq-theme-field-label">Bordure</span>
                 <ColorPalettePicker
                   value={code.borderColor}
                   fallbackColor="#CBD5E1"
@@ -542,7 +496,7 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                 />
               </div>
               <div>
-                <span style={{ fontSize: 11, display: "block", marginBottom: 3 }}>Mots-clés</span>
+                <span className="wq-theme-field-label">Mots-clés</span>
                 <ColorPalettePicker
                   value={code.keywordColor}
                   fallbackColor="#1E3A5F"
@@ -556,7 +510,7 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                 />
               </div>
               <div>
-                <span style={{ fontSize: 11, display: "block", marginBottom: 3 }}>Chaînes</span>
+                <span className="wq-theme-field-label">Chaînes</span>
                 <ColorPalettePicker
                   value={code.stringColor}
                   fallbackColor="#0F766E"
@@ -575,16 +529,21 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
       </div>
 
       {/* 4. QUOTES, FOOTNOTES & ABSTRACT */}
-      <div style={cardBoxStyle}>
-        <div style={cardHeadStyle} onClick={() => toggleCard("quotes")}>
+      <div className="wq-doccomp-card">
+        <button
+          type="button"
+          className="wq-doccomp-head"
+          aria-expanded={openCard === "quotes"}
+          onClick={() => toggleCard("quotes")}
+        >
           <span>4. Citations, Notes de bas de page &amp; Abstract</span>
-          <span style={{ fontSize: 10.5, color: quotes.enabled ? "#34d399" : "#94a3b8" }}>
+          <span className={`wq-doccomp-status${quotes.enabled ? " is-on" : ""}`}>
             {quotes.enabled ? quotes.quoteStyle : "Standard"} {openCard === "quotes" ? "▴" : "▾"}
           </span>
-        </div>
+        </button>
         {openCard === "quotes" && (
-          <div style={cardBodyStyle}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div className="wq-doccomp-body">
+            <div className="wq-doccomp-bar">
               <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
@@ -596,11 +555,11 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                     })
                   }
                 />
-                Personnaliser citations, notes &amp; résumé
+                <span>Personnaliser citations, notes &amp; résumé</span>
               </label>
               <button
                 type="button"
-                style={resetBtnStyle}
+                className="wq-doccomp-reset"
                 onClick={() =>
                   onChangeComponents({
                     ...comps,
@@ -608,7 +567,8 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                   })
                 }
               >
-                ↺ Standard LaTeX
+                <IconRefresh size={11} />
+                <span>Standard LaTeX</span>
               </button>
             </div>
 
@@ -657,7 +617,7 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
 
             <div className="wq-img-grid">
               <div>
-                <span style={{ fontSize: 11, display: "block", marginBottom: 3 }}>
+                <span className="wq-theme-field-label">
                   Couleur d&apos;accent citations / abstract
                 </span>
                 <ColorPalettePicker
@@ -700,17 +660,22 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
       </div>
 
       {/* 5. EQUATIONS & BIBLIOGRAPHY */}
-      <div style={cardBoxStyle}>
-        <div style={cardHeadStyle} onClick={() => toggleCard("equations")}>
+      <div className="wq-doccomp-card">
+        <button
+          type="button"
+          className="wq-doccomp-head"
+          aria-expanded={openCard === "equations"}
+          onClick={() => toggleCard("equations")}
+        >
           <span>5. Équations (`amsmath`) &amp; Bibliographie</span>
-          <span style={{ fontSize: 10.5, color: eqBib.enabled ? "#34d399" : "#94a3b8" }}>
+          <span className={`wq-doccomp-status${eqBib.enabled ? " is-on" : ""}`}>
             {eqBib.enabled ? eqBib.equationNumbering : "Standard"}{" "}
             {openCard === "equations" ? "▴" : "▾"}
           </span>
-        </div>
+        </button>
         {openCard === "equations" && (
-          <div style={cardBodyStyle}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div className="wq-doccomp-body">
+            <div className="wq-doccomp-bar">
               <label className="wq-img-checkbox">
                 <input
                   type="checkbox"
@@ -722,11 +687,11 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                     })
                   }
                 />
-                Personnaliser équations &amp; bibliographie
+                <span>Personnaliser équations &amp; bibliographie</span>
               </label>
               <button
                 type="button"
-                style={resetBtnStyle}
+                className="wq-doccomp-reset"
                 onClick={() =>
                   onChangeComponents({
                     ...comps,
@@ -734,7 +699,8 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                   })
                 }
               >
-                ↺ Standard LaTeX
+                <IconRefresh size={11} />
+                <span>Standard LaTeX</span>
               </button>
             </div>
 
@@ -808,15 +774,20 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
 
       {/* 6. LOCAL COMPONENT OVERRIDE GENERATOR (Double-level: Global + Local!) */}
       {onInsertLocalComponent && (
-        <div style={cardBoxStyle}>
-          <div style={cardHeadStyle} onClick={() => toggleCard("local")}>
-            <span>+ Insérer un composant personnalisé localement</span>
-            <span style={{ fontSize: 10.5, color: "#38bdf8" }}>
+        <div className="wq-doccomp-card">
+          <button
+            type="button"
+            className="wq-doccomp-head"
+            aria-expanded={openCard === "local"}
+            onClick={() => toggleCard("local")}
+          >
+            <span>Insérer un composant personnalisé localement</span>
+            <span className="wq-doccomp-status is-accent">
               Au curseur {openCard === "local" ? "▴" : "▾"}
             </span>
-          </div>
+          </button>
           {openCard === "local" && (
-            <div style={cardBodyStyle}>
+            <div className="wq-doccomp-body">
               <div className="wq-img-grid">
                 <label>
                   Type de composant
@@ -848,6 +819,7 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                     Langage
                     <input
                       type="text"
+                      dir="ltr"
                       value={localLang}
                       placeholder="Python, C, SQL..."
                       onChange={(e) => setLocalLang(e.target.value)}
@@ -858,7 +830,7 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
 
               <div className="wq-img-grid">
                 <div>
-                  <span style={{ fontSize: 11, display: "block", marginBottom: 3 }}>
+                  <span className="wq-theme-field-label">
                     Couleur locale (bordure/accent)
                   </span>
                   <ColorPalettePicker
@@ -870,9 +842,7 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                 </div>
                 {localKind !== "quote" && (
                   <div>
-                    <span style={{ fontSize: 11, display: "block", marginBottom: 3 }}>
-                      Fond local
-                    </span>
+                    <span className="wq-theme-field-label">Fond local</span>
                     <ColorPalettePicker
                       value={localBg}
                       fallbackColor="#F8FAFC"
@@ -885,7 +855,7 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
 
               <button
                 type="button"
-                className="wq-btn wq-btn-primary"
+                className="wq-modal-btn is-primary"
                 onClick={() => {
                   const res = transpileLocalComponentSnippet({
                     kind: localKind,
@@ -897,7 +867,8 @@ export const DocumentComponentsSection: React.FC<DocumentComponentsSectionProps>
                   onInsertLocalComponent(res.latex, res.requiredPackages);
                 }}
               >
-                + Insérer ce composant au curseur
+                <IconPlus size={13} />
+                <span>Insérer ce composant au curseur</span>
               </button>
             </div>
           )}

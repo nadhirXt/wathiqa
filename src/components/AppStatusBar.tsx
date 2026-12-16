@@ -1,5 +1,6 @@
 import type React from "react";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { analyzeDocumentLanguages } from "../editor/visual/latexBilingual.ts";
 import { UI_TRANSLATIONS } from "../i18n/index.ts";
 import { useCompilerStore } from "../stores/useCompilerStore.ts";
@@ -7,22 +8,33 @@ import { useDocumentStore } from "../stores/useDocumentStore.ts";
 import { useUiStore } from "../stores/useUiStore.ts";
 import { formatDistroBadge } from "../texEnvClient.ts";
 
-export const AppStatusBar: React.FC = () => {
-  const doc = useDocumentStore((s) => s.doc);
-  const cursor = useDocumentStore((s) => s.cursor);
-  const bilingualMode = useDocumentStore((s) => s.bilingualMode);
-  const toggleLineEnding = useDocumentStore((s) => s.toggleLineEnding);
-
-  const texEnvInfo = useCompilerStore((s) => s.texEnvInfo);
-  const localPackageCount = useCompilerStore(
-    (s) => s.localPackageIndex?.packages.length ?? null,
+export const AppStatusBar: React.FC = memo(() => {
+  const { doc, cursor, bilingualMode, toggleLineEnding } = useDocumentStore(
+    useShallow((s) => ({
+      doc: s.doc,
+      cursor: s.cursor,
+      bilingualMode: s.bilingualMode,
+      toggleLineEnding: s.toggleLineEnding,
+    })),
   );
 
-  const uiLang = useUiStore((s) => s.uiLang);
-  const statusMsg = useUiStore((s) => s.statusMsg);
-  const workspaceView = useUiStore((s) => s.workspaceView);
-  const setStatusMsg = useUiStore((s) => s.setStatusMsg);
-  const setShowTexEnvModal = useUiStore((s) => s.setShowTexEnvModal);
+  const { texEnvInfo, localPackageCount } = useCompilerStore(
+    useShallow((s) => ({
+      texEnvInfo: s.texEnvInfo,
+      localPackageCount: s.localPackageIndex?.packages.length ?? null,
+    })),
+  );
+
+  const { uiLang, statusMsg, workspaceView, setStatusMsg, setShowTexEnvModal } =
+    useUiStore(
+      useShallow((s) => ({
+        uiLang: s.uiLang,
+        statusMsg: s.statusMsg,
+        workspaceView: s.workspaceView,
+        setStatusMsg: s.setStatusMsg,
+        setShowTexEnvModal: s.setShowTexEnvModal,
+      })),
+    );
 
   const t = UI_TRANSLATIONS[uiLang];
 
@@ -83,17 +95,18 @@ export const AppStatusBar: React.FC = () => {
         <span>
           {lineCount} {t.linesUnit}
         </span>
-        <span>{doc.hasBom ? t.utf8Bom : "UTF-8"}</span>
+        <span dir="ltr">{doc.hasBom ? t.utf8Bom : "UTF-8"}</span>
         <button
           type="button"
+          dir="ltr"
           className="wq-btn-inline"
           onClick={handleToggleLineEnding}
           title="Basculer entre LF (Unix) et CRLF (Windows)"
         >
           {doc.lineEnding}
         </button>
-        {doc.sha256 && <span>sha256:{doc.sha256.slice(0, 10)}</span>}
+        {doc.sha256 && <span dir="ltr">sha256:{doc.sha256.slice(0, 10)}</span>}
       </div>
     </footer>
   );
-};
+});

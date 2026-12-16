@@ -1,4 +1,6 @@
 import type React from "react";
+import { memo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { parentDirectoryOf } from "../fsClient.ts";
 import { UI_TRANSLATIONS } from "../i18n/index.ts";
 import { LatexOutlinePanel } from "../panels/LatexOutlinePanel.tsx";
@@ -9,6 +11,13 @@ import {
 import { useDocumentStore } from "../stores/useDocumentStore.ts";
 import { useThemeStore } from "../stores/useThemeStore.ts";
 import { useUiStore } from "../stores/useUiStore.ts";
+import {
+  IconFileText,
+  IconFolder,
+  IconImage,
+  IconOutline,
+  IconPalette,
+} from "./UiIcons.tsx";
 
 export interface AppSidebarProps {
   onRefreshDir: (targetDir?: string) => Promise<void>;
@@ -19,7 +28,7 @@ export interface AppSidebarProps {
   onEnableChapters?: () => void;
 }
 
-export const AppSidebar: React.FC<AppSidebarProps> = ({
+export const AppSidebar: React.FC<AppSidebarProps> = memo(({
   onRefreshDir,
   onOpenFile,
   onJumpToLine,
@@ -27,28 +36,70 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onInsertLocalComponent,
   onEnableChapters,
 }) => {
-  const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
-  const sidebarTab = useUiStore((s) => s.sidebarTab);
-  const uiLang = useUiStore((s) => s.uiLang);
-  const uiMode = useUiStore((s) => s.uiMode);
-  const themeCardFocus = useUiStore((s) => s.themeCardFocus);
-  const setSidebarTab = useUiStore((s) => s.setSidebarTab);
-  const setShowImageTool = useUiStore((s) => s.setShowImageTool);
-  const setShowCoverPageStudio = useUiStore((s) => s.setShowCoverPageStudio);
-  const openTikzStudio = useUiStore((s) => s.openTikzStudio);
+  const {
+    sidebarCollapsed,
+    sidebarTab,
+    uiLang,
+    uiMode,
+    themeCardFocus,
+    setSidebarTab,
+    setShowImageTool,
+    setShowCoverPageStudio,
+    openTikzStudio,
+  } = useUiStore(
+    useShallow((s) => ({
+      sidebarCollapsed: s.sidebarCollapsed,
+      sidebarTab: s.sidebarTab,
+      uiLang: s.uiLang,
+      uiMode: s.uiMode,
+      themeCardFocus: s.themeCardFocus,
+      setSidebarTab: s.setSidebarTab,
+      setShowImageTool: s.setShowImageTool,
+      setShowCoverPageStudio: s.setShowCoverPageStudio,
+      openTikzStudio: s.openTikzStudio,
+    })),
+  );
 
-  const doc = useDocumentStore((s) => s.doc);
-  const docSessionId = useDocumentStore((s) => s.docSessionId);
-  const outline = useDocumentStore((s) => s.outline);
-  const cursorLine = useDocumentStore((s) => s.cursor.line);
-  const currentDir = useDocumentStore((s) => s.currentDir);
-  const entries = useDocumentStore((s) => s.entries);
-  const setDroppedImages = useDocumentStore((s) => s.setDroppedImages);
+  const isOutlineVisible = !sidebarCollapsed && sidebarTab === "outline";
+  const isThemeVisible = !sidebarCollapsed && sidebarTab === "theme";
 
-  const activeThemeConfig = useThemeStore((s) => s.activeThemeConfig);
-  const setActiveThemeConfig = useThemeStore((s) => s.setActiveThemeConfig);
-  const setHoverPreviewFont = useThemeStore((s) => s.setHoverPreviewFont);
-  const setEphemeralTheme = useThemeStore((s) => s.setEphemeralTheme);
+  const {
+    docPath,
+    isReadonlyCorpus,
+    docContentForTheme,
+    docSessionId,
+    outline,
+    cursorLine,
+    currentDir,
+    entries,
+    setDroppedImages,
+  } = useDocumentStore(
+    useShallow((s) => ({
+      docPath: s.doc.path,
+      isReadonlyCorpus: s.doc.isReadonlyCorpus,
+      docContentForTheme: isThemeVisible ? s.doc.content : "",
+      docSessionId: s.docSessionId,
+      outline: s.outline,
+      cursorLine: isOutlineVisible ? s.cursor.line : 1,
+      currentDir: s.currentDir,
+      entries: s.entries,
+      setDroppedImages: s.setDroppedImages,
+    })),
+  );
+
+  const {
+    activeThemeConfig,
+    setActiveThemeConfig,
+    setHoverPreviewFont,
+    setEphemeralTheme,
+  } = useThemeStore(
+    useShallow((s) => ({
+      activeThemeConfig: s.activeThemeConfig,
+      setActiveThemeConfig: s.setActiveThemeConfig,
+      setHoverPreviewFont: s.setHoverPreviewFont,
+      setEphemeralTheme: s.setEphemeralTheme,
+    })),
+  );
 
   if (sidebarCollapsed) {
     return null;
@@ -66,7 +117,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           className={`wq-sidebar-tab ${sidebarTab === "files" ? "active" : ""}`}
           onClick={() => setSidebarTab("files")}
         >
-          {t.sidebarTabFiles}
+          <IconFolder size={14} />
+          <span className="wq-sidebar-tab-label">{t.sidebarTabFiles}</span>
         </button>
         <button
           type="button"
@@ -75,7 +127,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           className={`wq-sidebar-tab ${sidebarTab === "outline" ? "active" : ""}`}
           onClick={() => setSidebarTab("outline")}
         >
-          <span>{t.sidebarTabOutline}</span>
+          <IconOutline size={14} />
+          <span className="wq-sidebar-tab-label">{t.sidebarTabOutline}</span>
           {outline.headings.length > 0 && (
             <span className="wq-tab-count">{outline.headings.length}</span>
           )}
@@ -87,7 +140,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           className={`wq-sidebar-tab ${sidebarTab === "theme" ? "active" : ""}`}
           onClick={() => setSidebarTab("theme")}
         >
-          <span>{uiMode === "simple" ? t.btnDocumentStyle : t.sidebarTabTheme}</span>
+          <IconPalette size={14} />
+          <span className="wq-sidebar-tab-label">
+            {uiMode === "simple" ? t.btnDocumentStyle : t.sidebarTabTheme}
+          </span>
           {activeThemeConfig && (
             <span className="wq-theme-dot" aria-hidden="true" />
           )}
@@ -95,7 +151,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       </div>
 
       {sidebarTab === "files" ? (
-        <>
+        <div className="wq-sidebar-files-pane">
           <div className="wq-sidebar-header">
             <span className="wq-sidebar-title">{t.sidebarTitle}</span>
             {currentDir && (
@@ -116,7 +172,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               <li key={item.path}>
                 <button
                   type="button"
-                  className={`wq-file-item ${doc.path === item.path ? "active" : ""}`}
+                  className={`wq-file-item ${docPath === item.path ? "active" : ""}`}
                   onClick={() => {
                     if (item.isDir) {
                       void onRefreshDir(item.path);
@@ -128,17 +184,29 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                     }
                   }}
                 >
-                  <span className="wq-item-kind">
-                    {item.isDir ? t.dirTag : item.isImage ? t.imgTag : ".tex"}
+                  <span
+                    className={`wq-item-icon ${item.isDir ? "is-dir" : item.isImage ? "is-img" : "is-tex"}`}
+                    aria-hidden="true"
+                  >
+                    {item.isDir ? (
+                      <IconFolder size={14} />
+                    ) : item.isImage ? (
+                      <IconImage size={14} />
+                    ) : (
+                      <IconFileText size={14} />
+                    )}
                   </span>
                   <span className="wq-item-name" dir="ltr">
                     {item.name}
+                  </span>
+                  <span className="wq-item-kind">
+                    {item.isDir ? t.dirTag : item.isImage ? t.imgTag : ".tex"}
                   </span>
                 </button>
               </li>
             ))}
           </ul>
-        </>
+        </div>
       ) : sidebarTab === "outline" ? (
         <LatexOutlinePanel
           outline={outline}
@@ -149,10 +217,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       ) : (
         <ThemeStudioPanel
           layout="docked"
-          projectTexPath={doc.path || null}
+          projectTexPath={docPath || null}
           docSessionId={docSessionId}
-          isReadonlyCorpus={doc.isReadonlyCorpus}
-          docContent={doc.content}
+          isReadonlyCorpus={isReadonlyCorpus}
+          docContent={docContentForTheme}
           uiLang={uiLang}
           uiMode={uiMode}
           focusedCard={themeCardFocus}
@@ -182,4 +250,4 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       )}
     </aside>
   );
-};
+});

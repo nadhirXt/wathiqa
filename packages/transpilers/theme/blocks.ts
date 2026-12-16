@@ -83,6 +83,8 @@ export function emitColorPaletteSection(
     flags.willEmitTitlesec ||
     config.callouts.enabled ||
     flags.willEmitTheoremsTcb ||
+    Boolean(config.toc?.enabled) ||
+    Boolean(config.pageFrame?.enabled) ||
     hasCustomSwatches;
 
   if (!needsColorBlock) {

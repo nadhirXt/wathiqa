@@ -1,4 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import { ModalDialogShell } from "../components/ModalDialogShell.tsx";
+import {
+  IconCheck,
+  IconClose,
+  IconDownload,
+  IconRefresh,
+  IconSettings,
+} from "../components/UiIcons.tsx";
 import { getUiDirection, UI_TRANSLATIONS, type UiLang } from "../i18n/translations.ts";
 import {
   type LocalPackageIndex,
@@ -115,216 +123,233 @@ export function TexEnvPanel({
   const cleanInstallDraft = normalizePackageInstallName(installDraft);
 
   return (
-    <div
-      className="wq-img-modal-backdrop"
-      role="dialog"
-      aria-label={t.texEnvModalTitle}
+    <ModalDialogShell
+      title={t.texEnvModalTitle}
+      icon={<IconSettings size={15} />}
+      closeLabel={t.close}
+      size="lg"
       dir={dir}
       lang={uiLang}
+      onClose={onClose}
+      headerExtra={
+        <>
+          <span className="wq-badge wq-badge-info">{distroBadge}</span>
+          {!isReadonlyCorpus && allowShellEscape && (
+            <span className="wq-badge wq-badge-warn">-shell-escape ON</span>
+          )}
+        </>
+      }
+      footerStart={
+        envInfo?.activeBinDir ? (
+          <code className="wq-texenv-bin-pill" dir="ltr">
+            {envInfo.activeBinDir}
+          </code>
+        ) : undefined
+      }
+      footerEnd={
+        <button type="button" className="wq-modal-btn is-primary" onClick={onClose}>
+          {t.close}
+        </button>
+      }
     >
-      <div className="wq-texenv-modal">
-        <header className="wq-img-modal-header">
-          <div className="wq-theme-title-row">
-            <strong>{t.texEnvModalTitle}</strong>
-            <span className="wq-badge wq-badge-info">{distroBadge}</span>
-            {!isReadonlyCorpus && allowShellEscape && (
-              <span className="wq-badge wq-badge-warn">-shell-escape ON</span>
-            )}
-          </div>
-          <button type="button" className="wq-btn-inline" onClick={onClose}>
-            {t.close}
-          </button>
-        </header>
-
-        <div className="wq-img-modal-body">
-          {/* 1. Distribution & outils détectés */}
-          <section className="wq-texenv-section">
-            <div className="wq-theme-section-head">
-              <span>
-                {t.texEnvDistroLabel}{" "}
-                <strong>{envInfo ? envInfo.distroLabel : "…"}</strong>
-              </span>
-              {envInfo?.activeBinDir && (
-                <code className="wq-texenv-bin-pill" dir="ltr">
-                  {envInfo.activeBinDir}
-                </code>
-              )}
-            </div>
-
-            {envInfo && !envInfo.canUseLatexmk && (
-              <div className="wq-theme-notice-info">{t.texEnvNativeFallbackNotice}</div>
-            )}
-
-            <div className="wq-texenv-tools-grid" dir="ltr">
-              {tools.map((tool) => (
-                <span
-                  key={tool.name}
-                  className={`wq-texenv-tool ${tool.found ? "is-ok" : "is-missing"}`}
-                  title={tool.path ?? tool.name}
-                >
-                  <span>{tool.found ? "✓" : "×"}</span>
-                  <span>{tool.name}</span>
-                </span>
-              ))}
-            </div>
-
-            <form
-              className="wq-texenv-path-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                onApplyCustomBinDir(draftBinDir.trim());
-              }}
-            >
-              <label htmlFor="wq-tex-custom-bin">{t.texEnvCustomBinLabel}</label>
-              <div className="wq-texenv-path-row">
-                <input
-                  id="wq-tex-custom-bin"
-                  type="text"
-                  dir="ltr"
-                  value={draftBinDir}
-                  onChange={(e) => setDraftBinDir(e.target.value)}
-                  placeholder={t.texEnvCustomBinPlaceholder}
-                />
-                <button type="submit" className="wq-btn wq-btn-primary">
-                  {t.texEnvApplyRescanBtn}
-                </button>
-                <button
-                  type="button"
-                  className="wq-btn"
-                  onClick={() => {
-                    setDraftBinDir("");
-                    onApplyCustomBinDir("");
-                  }}
-                >
-                  {t.texEnvAutoDetectBtn}
-                </button>
-              </div>
-            </form>
-          </section>
-
-          {/* 2. Sécurité -shell-escape par projet */}
-          <section className="wq-texenv-section">
-            <div className="wq-theme-section-head">
-              <span>{t.texEnvShellEscapeTitle}</span>
-            </div>
-            <label className="wq-img-checkbox">
-              <input
-                type="checkbox"
-                checked={isReadonlyCorpus ? false : allowShellEscape}
-                disabled={isReadonlyCorpus}
-                onChange={(e) => onToggleShellEscape(e.target.checked)}
-              />
-              <span>{t.texEnvShellEscapeToggle}</span>
-            </label>
-            {isReadonlyCorpus ? (
-              <div className="wq-theme-notice-warn">{t.texEnvShellEscapeCorpusLocked}</div>
-            ) : (
-              <div
-                className={
-                  allowShellEscape ? "wq-theme-notice-warn" : "wq-theme-notice-info"
-                }
-              >
-                {t.texEnvShellEscapeWarn}
-              </div>
-            )}
-          </section>
-
-          {/* 3. Index local (.sty / .cls) & Installateur 1 clic */}
-          <section className="wq-texenv-section">
-            <div className="wq-theme-section-head">
-              <div className="wq-theme-title-row">
-                <span>{t.texEnvPackagesTitle}</span>
-                <span className="wq-badge wq-badge-info" dir="ltr">
-                  {pkgIndex?.packages.length ?? 0} .sty · {pkgIndex?.classes.length ?? 0} .cls
-                </span>
-                {pkgIndex?.source && (
-                  <span className="wq-theme-hash-tag" dir="ltr">
-                    {pkgIndex.source} ({pkgIndex.durationMs} ms)
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                className="wq-btn-inline"
-                onClick={onReindexPackages}
-              >
-                {t.texEnvReindexBtn}
-              </button>
-            </div>
-
-            <form
-              className="wq-texenv-path-row"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (cleanInstallDraft && installingPackage === null) {
-                  onInstallPackage(cleanInstallDraft);
-                }
-              }}
-            >
-              <input
-                type="text"
-                dir="ltr"
-                value={installDraft}
-                onChange={(e) => setInstallDraft(e.target.value)}
-                placeholder={t.texEnvInstallInputPlaceholder}
-              />
-              <button
-                type="submit"
-                className="wq-btn wq-btn-compile"
-                disabled={!cleanInstallDraft || installingPackage !== null}
-              >
-                {installingPackage ? t.texEnvInstallingBtn : t.texEnvInstallBtn}
-              </button>
-            </form>
-
-            {installFeedback && (
-              <div
-                className={`wq-texenv-install-feedback ${
-                  installFeedback.success ? "is-ok" : "is-err"
-                }`}
-              >
-                {installFeedback.commandDisplay && (
-                  <code dir="ltr">{installFeedback.commandDisplay}</code>
-                )}
-                <pre dir="ltr">{installFeedback.message}</pre>
-              </div>
-            )}
-
-            <input
-              type="text"
-              className="wq-texenv-search-input"
-              value={pkgSearch}
-              onChange={(e) => setPkgSearch(e.target.value)}
-              placeholder={t.texEnvPackagesSearchPlaceholder}
-            />
-
-            <div className="wq-texenv-pkg-list" dir="ltr">
-              {matchedItems.map((item) => (
-                <button
-                  key={`${item.kind}:${item.name}`}
-                  type="button"
-                  className="wq-texenv-pkg-pill"
-                  onClick={() => setInstallDraft(item.name)}
-                >
-                  <span>{item.name}</span>
-                  <span className="wq-texenv-pkg-ext">{item.kind}</span>
-                </button>
-              ))}
-              {totalMatches > matchedItems.length && (
-                <span className="wq-texenv-pkg-more">
-                  +{totalMatches - matchedItems.length}
-                </span>
-              )}
-            </div>
-          </section>
+      {/* 1. Distribution & outils détectés */}
+      <section className="wq-texenv-section">
+        <div className="wq-theme-section-head">
+          <span>
+            {t.texEnvDistroLabel}{" "}
+            <strong>{envInfo ? envInfo.distroLabel : "…"}</strong>
+          </span>
+          {envInfo?.activeBinDir && (
+            <code className="wq-texenv-bin-pill" dir="ltr">
+              {envInfo.activeBinDir}
+            </code>
+          )}
         </div>
 
-        <footer className="wq-img-modal-footer">
-          <button type="button" className="wq-btn wq-btn-primary" onClick={onClose}>
-            {t.close}
+        {envInfo && !envInfo.canUseLatexmk && (
+          <div className="wq-theme-notice-info">{t.texEnvNativeFallbackNotice}</div>
+        )}
+
+        {tools.length > 0 ? (
+          <div className="wq-texenv-tools-grid" dir="ltr">
+            {tools.map((tool) => (
+              <span
+                key={tool.name}
+                className={`wq-texenv-tool ${tool.found ? "is-ok" : "is-missing"}`}
+                title={tool.path ?? tool.name}
+              >
+                {tool.found ? <IconCheck size={12} /> : <IconClose size={12} />}
+                <span>{tool.name}</span>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <div className="wq-modal-empty">
+            Détection de l&apos;environnement TeX en cours…
+          </div>
+        )}
+
+        <form
+          className="wq-texenv-path-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onApplyCustomBinDir(draftBinDir.trim());
+          }}
+        >
+          <label htmlFor="wq-tex-custom-bin">{t.texEnvCustomBinLabel}</label>
+          <div className="wq-texenv-path-row">
+            <input
+              id="wq-tex-custom-bin"
+              type="text"
+              dir="ltr"
+              value={draftBinDir}
+              onChange={(e) => setDraftBinDir(e.target.value)}
+              placeholder={t.texEnvCustomBinPlaceholder}
+            />
+            <button type="submit" className="wq-modal-btn is-primary">
+              {t.texEnvApplyRescanBtn}
+            </button>
+            <button
+              type="button"
+              className="wq-modal-btn"
+              onClick={() => {
+                setDraftBinDir("");
+                onApplyCustomBinDir("");
+              }}
+            >
+              {t.texEnvAutoDetectBtn}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* 2. Sécurité -shell-escape par projet */}
+      <section className="wq-texenv-section">
+        <div className="wq-theme-section-head">
+          <span>{t.texEnvShellEscapeTitle}</span>
+        </div>
+        <label className="wq-img-checkbox">
+          <input
+            type="checkbox"
+            checked={isReadonlyCorpus ? false : allowShellEscape}
+            disabled={isReadonlyCorpus}
+            onChange={(e) => onToggleShellEscape(e.target.checked)}
+          />
+          <span>{t.texEnvShellEscapeToggle}</span>
+        </label>
+        {isReadonlyCorpus ? (
+          <div className="wq-theme-notice-warn">{t.texEnvShellEscapeCorpusLocked}</div>
+        ) : (
+          <div
+            className={
+              allowShellEscape ? "wq-theme-notice-warn" : "wq-theme-notice-info"
+            }
+          >
+            {t.texEnvShellEscapeWarn}
+          </div>
+        )}
+      </section>
+
+      {/* 3. Index local (.sty / .cls) & Installateur 1 clic */}
+      <section className="wq-texenv-section">
+        <div className="wq-theme-section-head">
+          <div className="wq-theme-title-row">
+            <span>{t.texEnvPackagesTitle}</span>
+            <span className="wq-badge wq-badge-info" dir="ltr">
+              {pkgIndex?.packages.length ?? 0} .sty · {pkgIndex?.classes.length ?? 0} .cls
+            </span>
+            {pkgIndex?.source && (
+              <span className="wq-theme-hash-tag" dir="ltr">
+                {pkgIndex.source} ({pkgIndex.durationMs} ms)
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="wq-modal-btn is-sm"
+            onClick={onReindexPackages}
+          >
+            <IconRefresh size={13} />
+            <span>{t.texEnvReindexBtn}</span>
           </button>
-        </footer>
-      </div>
-    </div>
+        </div>
+
+        <form
+          className="wq-texenv-path-row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (cleanInstallDraft && installingPackage === null) {
+              onInstallPackage(cleanInstallDraft);
+            }
+          }}
+        >
+          <input
+            type="text"
+            dir="ltr"
+            value={installDraft}
+            onChange={(e) => setInstallDraft(e.target.value)}
+            placeholder={t.texEnvInstallInputPlaceholder}
+          />
+          <button
+            type="submit"
+            className="wq-modal-btn is-primary"
+            disabled={!cleanInstallDraft || installingPackage !== null}
+          >
+            <IconDownload size={14} />
+            <span>{installingPackage ? t.texEnvInstallingBtn : t.texEnvInstallBtn}</span>
+          </button>
+        </form>
+
+        {installFeedback && (
+          <div
+            role={installFeedback.success ? "status" : "alert"}
+            className={`wq-texenv-install-feedback ${
+              installFeedback.success ? "is-ok" : "is-err"
+            }`}
+          >
+            {installFeedback.commandDisplay && (
+              <code dir="ltr">{installFeedback.commandDisplay}</code>
+            )}
+            <pre dir="ltr">{installFeedback.message}</pre>
+          </div>
+        )}
+
+        <input
+          type="text"
+          dir="ltr"
+          className="wq-texenv-search-input"
+          value={pkgSearch}
+          onChange={(e) => setPkgSearch(e.target.value)}
+          placeholder={t.texEnvPackagesSearchPlaceholder}
+        />
+
+        {matchedItems.length > 0 ? (
+          <div className="wq-texenv-pkg-list" dir="ltr">
+            {matchedItems.map((item) => (
+              <button
+                key={`${item.kind}:${item.name}`}
+                type="button"
+                className="wq-texenv-pkg-pill"
+                onClick={() => setInstallDraft(item.name)}
+              >
+                <span>{item.name}</span>
+                <span className="wq-texenv-pkg-ext">{item.kind}</span>
+              </button>
+            ))}
+            {totalMatches > matchedItems.length && (
+              <span className="wq-texenv-pkg-more">
+                +{totalMatches - matchedItems.length}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div className="wq-modal-empty">
+            {pkgIndex
+              ? `Aucun paquet ou classe trouvé pour « ${pkgSearch.trim()} ».`
+              : "Aucun paquet indexé pour le moment. Cliquez sur Réindexer."}
+          </div>
+        )}
+      </section>
+    </ModalDialogShell>
   );
 }

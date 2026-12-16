@@ -5,6 +5,12 @@ const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    dedupe: ["react", "react-dom"],
+  },
+  optimizeDeps: {
+    include: ["react", "react-dom", "zustand", "zustand/react/shallow"],
+  },
   clearScreen: false,
   build: {
     rollupOptions: {

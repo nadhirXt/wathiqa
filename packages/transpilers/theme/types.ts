@@ -274,6 +274,7 @@ export interface ThemeTocConfig {
   title?: string;
   headerStyle?: TocHeaderStyle;
   badgeShape?: TocBadgeShape;
+  pageBadgeShape?: TocBadgeShape;
   leaderStyle?: TocLeaderStyle;
   framed?: boolean;
   primaryColor?: string;
@@ -282,10 +283,31 @@ export interface ThemeTocConfig {
 }
 
 /**
- * Emplacement extensible réservé pour les cadres de page et filigranes (`T3.7` — `pageFrame.ts`).
+ * Options de cadres de page, filigranes, badges fancyhdr & boîtes TikZ (`T3.7` — `pageFrame.ts`).
  */
+export type PageFrameBorderStyle =
+  | "none"
+  | "simple"
+  | "double"
+  | "corners"
+  | "accent-bar";
+
+export type PageFrameFancyBadgeStyle = "none" | "pill" | "circle" | "ribbon";
+
 export interface ThemePageFrameConfig {
   enabled?: boolean;
+  borderStyle?: PageFrameBorderStyle;
+  marginMm?: number;
+  lineWidthPt?: number;
+  cornerRadiusMm?: number;
+  borderColor?: string;
+  accentColor?: string;
+  firstPageOnly?: boolean;
+  watermarkText?: string;
+  watermarkOpacity?: number;
+  watermarkAngle?: number;
+  fancyBadgeStyle?: PageFrameFancyBadgeStyle;
+  tikzTheoremBoxes?: boolean;
   [key: string]: unknown;
 }
 

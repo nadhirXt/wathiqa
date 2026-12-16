@@ -108,6 +108,7 @@ export interface UiStoreState {
   showImageTool: boolean;
   showTableEditor: boolean;
   showTexEnvModal: boolean;
+  showBibManager: boolean;
   showCoverPageStudio: boolean;
   showTikzStudio: boolean;
   showNewDocWizard: boolean;
@@ -138,6 +139,7 @@ export interface UiStoreState {
   setShowImageTool: (show: boolean) => void;
   setShowTableEditor: (show: boolean) => void;
   setShowTexEnvModal: (show: boolean) => void;
+  setShowBibManager: (show: boolean) => void;
   setShowCoverPageStudio: (show: boolean) => void;
   setShowNewDocWizard: (show: boolean) => void;
   setShowMathSymbols: (show: boolean | ((prev: boolean) => boolean)) => void;
@@ -173,6 +175,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   showImageTool: false,
   showTableEditor: false,
   showTexEnvModal: false,
+  showBibManager: false,
   showCoverPageStudio: false,
   showTikzStudio: false,
   showNewDocWizard: false,
@@ -234,6 +237,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   setShowImageTool: (showImageTool) => set({ showImageTool }),
   setShowTableEditor: (showTableEditor) => set({ showTableEditor }),
   setShowTexEnvModal: (showTexEnvModal) => set({ showTexEnvModal }),
+  setShowBibManager: (showBibManager) => set({ showBibManager }),
   setShowCoverPageStudio: (showCoverPageStudio) => set({ showCoverPageStudio }),
   setShowNewDocWizard: (showNewDocWizard) => set({ showNewDocWizard }),
   setShowMathSymbols: (show) =>

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   normalizeHexColor,
   type ThemePaletteConfig,
 } from "../../packages/transpilers/index.ts";
+import { IconRefresh } from "./UiIcons.tsx";
+import { useViewportPopover } from "./useViewportPopover.ts";
 
 export interface ColorPalettePickerProps {
   value: string | undefined;
@@ -118,6 +121,12 @@ export function ColorPalettePicker({
   const [hexDraft, setHexDraft] = useState(effectiveHex);
   const [recentColors, setRecentColors] = useState<string[]>(() => loadRecentColors());
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const popoverPos = useViewportPopover(open, triggerRef, {
+    width: 248,
+    preferredHeight: 330,
+  });
 
   useEffect(() => {
     setHexDraft(effectiveHex);
@@ -127,20 +136,28 @@ export function ColorPalettePicker({
     if (!open) return;
     setRecentColors(loadRecentColors());
     const onDocDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
     document.addEventListener("mousedown", onDocDown);
-    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("mousedown", onDocDown);
-      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
     };
   }, [open]);
 
@@ -190,9 +207,12 @@ export function ColorPalettePicker({
   return (
     <div className={`wq-color-picker ${compact ? "is-compact" : ""}`} ref={rootRef}>
       <button
+        ref={triggerRef}
         type="button"
         className={`wq-color-trigger ${!value ? "is-auto" : ""}`}
         aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={label ?? title ?? `Couleur ${effectiveHex}`}
         title={title ?? label ?? effectiveHex}
         onClick={() => setOpen((v) => !v)}
       >
@@ -211,27 +231,41 @@ export function ColorPalettePicker({
           />
         )}
         {!compact && (
-          <span className="wq-color-trigger-code">
+          <span className="wq-color-trigger-code" dir="ltr">
             {value ? effectiveHex : "Auto"}
           </span>
         )}
       </button>
 
-      {open && (
-        <div className="wq-color-popover" role="dialog" aria-label={label ?? "Palette de couleurs"}>
-          {allowReset && (
-            <button
-              type="button"
-              className="wq-color-reset-btn"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                onChange(undefined);
-                setOpen(false);
-              }}
-            >
-              ↺ {resetLabel}
-            </button>
-          )}
+      {open &&
+        popoverPos &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            className="wq-color-popover is-portal"
+            role="dialog"
+            aria-label={label ?? "Palette de couleurs"}
+            dir={popoverPos.dir}
+            style={{
+              top: popoverPos.top,
+              left: popoverPos.left,
+              maxHeight: popoverPos.maxHeight,
+            }}
+          >
+            {allowReset && (
+              <button
+                type="button"
+                className="wq-color-reset-btn"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  onChange(undefined);
+                  setOpen(false);
+                }}
+              >
+                <IconRefresh size={11} />
+                <span>{resetLabel}</span>
+              </button>
+            )}
 
           <div className="wq-color-section-title">Couleurs du thème &amp; nuances</div>
           <div className="wq-color-theme-grid">
@@ -291,7 +325,7 @@ export function ColorPalettePicker({
           )}
 
           <div className="wq-color-section-title">Personnalisée (HEX / RGB)</div>
-          <div className="wq-color-custom-row">
+          <div className="wq-color-custom-row" dir="ltr">
             <input
               type="color"
               value={effectiveHex}
@@ -300,6 +334,7 @@ export function ColorPalettePicker({
             />
             <input
               type="text"
+              dir="ltr"
               maxLength={7}
               value={hexDraft}
               onChange={(e) => {
@@ -313,7 +348,7 @@ export function ColorPalettePicker({
             />
           </div>
 
-          <div className="wq-color-rgb-row">
+          <div className="wq-color-rgb-row" dir="ltr">
             {(
               [
                 ["R", rgb.r, (n: number) => rgbToHex(n, rgb.g, rgb.b)],
@@ -338,7 +373,8 @@ export function ColorPalettePicker({
               </label>
             ))}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

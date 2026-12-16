@@ -32,6 +32,7 @@ import { ColorPalettePicker } from "../components/ColorPalettePicker.tsx";
 import { DocumentComponentsSection } from "../components/DocumentComponentsSection.tsx";
 import { FontPickerDropdown } from "../components/FontPickerDropdown.tsx";
 import { StructurePreviewCard } from "../components/StructurePreviewCard.tsx";
+import { IconClose, IconPalette } from "../components/UiIcons.tsx";
 import { DocumentStyleCards } from "./DocumentStyleCards.tsx";
 import type { ThemeStyleCardId } from "../stores/useUiStore.ts";
 import {
@@ -328,6 +329,18 @@ export function ThemeStudioPanel({
     initialConfig?.customTikzHeadings,
     initialConfig?.documentKind,
   ]);
+
+  useEffect(() => {
+    if (layout !== "modal" || !onClose) return;
+    const handleEsc = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [layout, onClose]);
 
   const transpiled = useMemo(() => transpileThemeToLatex(config), [config]);
 
@@ -756,14 +769,15 @@ export function ThemeStudioPanel({
       )}
 
       {libraryNotice && (
-        <div className="wq-theme-notice-info">
-          <span>{libraryNotice}</span>{" "}
+        <div className="wq-theme-notice-info" role="status">
+          <span>{libraryNotice}</span>
           <button
             type="button"
-            className="wq-btn-inline"
+            className="wq-modal-close-btn"
             onClick={() => setLibraryNotice(null)}
+            aria-label={t.close}
           >
-            ×
+            <IconClose size={13} />
           </button>
         </div>
       )}
@@ -775,8 +789,9 @@ export function ThemeStudioPanel({
             type="button"
             className="wq-btn-inline"
             onClick={() => setPanelError(null)}
+            aria-label={t.close}
           >
-            {t.close}
+            <IconClose size={12} />
           </button>
         </div>
       )}
@@ -856,7 +871,7 @@ export function ThemeStudioPanel({
                   ref={importInputRef}
                   type="file"
                   accept=".json,application/json"
-                  style={{ display: "none" }}
+                  className="wq-sr-hidden"
                   onChange={(e) => void handleImportJsonFile(e)}
                 />
                 <button
@@ -1375,11 +1390,11 @@ export function ThemeStudioPanel({
                     </div>
 
                     {(activeHeadingLvl === "part" || activeHeadingLvl === "chapter") && (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 8 }}>
-                        <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600 }}>
+                      <div className="wq-theme-subblock">
+                        <div className="wq-theme-sublabel">
                           Style visuel académique (\{activeHeadingLvl})
                         </div>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 4 }}>
+                        <div className="wq-theme-grid-3">
                           {(
                             [
                               ["classic", "Classique"],
@@ -1393,6 +1408,7 @@ export function ThemeStudioPanel({
                             <button
                               key={vId}
                               type="button"
+                              aria-pressed={(activeHeadingStyle.visualStyle ?? "classic") === vId}
                               className={`wq-theme-subtab-btn ${
                                 (activeHeadingStyle.visualStyle ?? "classic") === vId ? "active" : ""
                               }`}
@@ -1417,7 +1433,7 @@ export function ThemeStudioPanel({
                             />
                           </label>
                           <div>
-                            <span style={{ fontSize: 11, display: "block", marginBottom: 4 }}>
+                            <span className="wq-theme-field-label">
                               Couleur du numéro
                             </span>
                             <ColorPalettePicker
@@ -1439,7 +1455,7 @@ export function ThemeStudioPanel({
 
                     {(activeHeadingLvl === "paragraph" ||
                       activeHeadingLvl === "subparagraph") && (
-                      <div className="wq-img-grid" style={{ marginBottom: 8 }}>
+                      <div className="wq-img-grid wq-theme-spacer-sm">
                         <label>
                           Affichage de \{activeHeadingLvl}
                           {"{}"}
@@ -1457,7 +1473,7 @@ export function ThemeStudioPanel({
                           </select>
                         </label>
                         <div>
-                          <span style={{ fontSize: 11, display: "block", marginBottom: 4 }}>
+                          <span className="wq-theme-field-label">
                             Couleur titre \{activeHeadingLvl}
                           </span>
                           <ColorPalettePicker
@@ -2173,6 +2189,7 @@ export function ThemeStudioPanel({
       <div className="wq-theme-dock" dir={dir} lang={uiLang}>
         <div className="wq-theme-dock-head">
           <div className="wq-theme-title-row">
+            <IconPalette size={15} />
             <strong>{t.themeModalTitle}</strong>
             <span className="wq-badge wq-badge-info">
               {fontsCatalog.source === "fc-list"
@@ -2195,8 +2212,14 @@ export function ThemeStudioPanel({
               </button>
             )}
             {onClose && (
-              <button type="button" className="wq-btn-inline" onClick={onClose}>
-                {t.close}
+              <button
+                type="button"
+                className="wq-modal-close-btn"
+                onClick={onClose}
+                aria-label={t.close}
+                title={t.close}
+              >
+                <IconClose size={14} />
               </button>
             )}
           </div>
@@ -2297,16 +2320,27 @@ export function ThemeStudioPanel({
 
   return (
     <div
-      className="wq-img-modal-backdrop"
-      role="dialog"
-      aria-label={t.themeModalTitle}
+      className="wq-modal-backdrop"
       dir={dir}
       lang={uiLang}
+      onMouseDown={(ev) => {
+        if (ev.target === ev.currentTarget) {
+          onClose?.();
+        }
+      }}
     >
-      <div className="wq-theme-modal">
-        <header className="wq-img-modal-header">
-          <div className="wq-theme-title-row">
-            <strong>{t.themeModalTitle}</strong>
+      <div
+        className="wq-theme-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.themeModalTitle}
+      >
+        <header className="wq-modal-header">
+          <div className="wq-modal-title-group">
+            <span className="wq-modal-title-icon">
+              <IconPalette size={15} />
+            </span>
+            <h2 className="wq-modal-title">{t.themeModalTitle}</h2>
             <span className="wq-badge wq-badge-info">
               {fontsCatalog.source === "fc-list"
                 ? `${fontsCatalog.allFonts.length}`
@@ -2317,8 +2351,14 @@ export function ThemeStudioPanel({
             )}
           </div>
           {onClose && (
-            <button type="button" className="wq-btn-inline" onClick={onClose}>
-              {t.close}
+            <button
+              type="button"
+              className="wq-modal-close-btn"
+              onClick={onClose}
+              aria-label={t.close}
+              title={`${t.close} (Esc)`}
+            >
+              <IconClose size={15} />
             </button>
           )}
         </header>
@@ -2479,7 +2519,7 @@ export function ThemeStudioPanel({
           </aside>
         </div>
 
-        <footer className="wq-img-modal-footer wq-theme-footer">
+        <footer className="wq-modal-footer wq-theme-footer">
           {injectionControls}
 
           <div className="wq-theme-footer-right">
@@ -2487,13 +2527,13 @@ export function ThemeStudioPanel({
               <span className="wq-badge wq-badge-info">LuaLaTeX / XeLaTeX</span>
             )}
             {onClose && (
-              <button type="button" className="wq-btn" onClick={onClose}>
+              <button type="button" className="wq-modal-btn" onClick={onClose}>
                 {t.cancel}
               </button>
             )}
             <button
               type="button"
-              className="wq-btn wq-btn-primary"
+              className="wq-modal-btn is-primary"
               disabled={!canApply || isSaving}
               onClick={() => void handleApplyTheme()}
             >

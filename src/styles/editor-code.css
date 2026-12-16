@@ -40,8 +40,8 @@
 }
 
 .wq-cm-host .cm-activeLineGutter {
-  background: #e2e8f0;
-  color: #0f172a;
+  background: var(--bg-ribbon-hover);
+  color: var(--text-editor);
   font-weight: 600;
 }
 
@@ -82,9 +82,9 @@
 
 /* Barre de recherche & remplacement CodeMirror 6 */
 .wq-cm-host .cm-panels {
-  background: #f8fafc;
-  border-bottom: 1px solid #cbd5e1;
-  color: #0f172a;
+  background: var(--bg-ribbon);
+  border-bottom: 1px solid var(--border-light-strong);
+  color: var(--text-editor);
 }
 
 .wq-cm-host .cm-search {
@@ -93,19 +93,19 @@
 }
 
 .wq-cm-host .cm-textfield {
-  border: 1px solid #94a3b8;
-  border-radius: 4px;
+  border: 1px solid var(--border-light-strong);
+  border-radius: var(--radius-xs);
   padding: 3px 7px;
-  background: #ffffff;
-  color: #0f172a;
+  background: var(--bg-editor);
+  color: var(--text-editor);
 }
 
 .wq-cm-host .cm-button {
-  background: #e2e8f0;
-  border: 1px solid #94a3b8;
-  border-radius: 4px;
+  background: var(--bg-ribbon-hover);
+  border: 1px solid var(--border-light-strong);
+  border-radius: var(--radius-xs);
   padding: 3px 8px;
-  color: #0f172a;
+  color: var(--text-editor);
   cursor: pointer;
 }
 
@@ -113,8 +113,8 @@
   display: flex;
   flex-direction: column;
   padding: 0;
-  background: #d8e1eb;
-  color: #1e293b;
+  background: var(--bg-preview);
+  color: var(--text-editor);
   overflow: hidden;
   min-width: 0;
   min-height: 0;
@@ -133,7 +133,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 6px 12px;
-  background: #162238;
+  background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-light);
   font-size: 12px;
@@ -148,22 +148,23 @@
 
 .wq-pdf-page-indicator {
   font-weight: 600;
-  color: #e2e8f0;
-  margin-right: 4px;
+  color: var(--text-light);
+  margin-inline-end: 4px;
 }
 
 .wq-pdf-live-pill {
   font-size: 11px;
   font-weight: 600;
   padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(212, 155, 21, 0.25);
-  color: #fde68a;
+  border-radius: var(--radius-xs);
+  background: var(--warn-bg);
+  color: var(--warn-text);
 }
 
 .wq-btn-inline.active {
-  background: var(--brand-navy);
-  border-color: #0b5394;
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #ffffff;
 }
 
 .wq-pdf-scroller {
@@ -185,8 +186,8 @@
 
 .wq-pdf-page-slot {
   position: relative;
-  background: #ffffff;
-  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.18);
+  background: var(--bg-editor);
+  box-shadow: var(--shadow-paper);
   flex-shrink: 0;
 }
 
@@ -206,13 +207,13 @@
 
 .wq-pdf-page-tag {
   position: absolute;
-  right: 8px;
+  inset-inline-end: 8px;
   bottom: 6px;
   font-size: 10px;
   padding: 1px 5px;
   border-radius: 3px;
-  background: rgba(15, 23, 42, 0.55);
-  color: #f8fafc;
+  background: rgba(17, 18, 21, 0.62);
+  color: var(--text-light);
   pointer-events: none;
 }
 
@@ -220,9 +221,9 @@
   height: 245px;
   display: flex;
   flex-direction: column;
-  background: #0f172a;
-  border-top: 2px solid #334155;
-  color: #f1f5f9;
+  background: var(--bg-app);
+  border-top: 1px solid var(--border-strong);
+  color: var(--text-light);
 }
 
 .wq-diag-header {
@@ -230,7 +231,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 6px 12px;
-  background: #162238;
+  background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
   font-size: 12px;
   gap: 8px;
@@ -244,7 +245,7 @@
 }
 
 .wq-diag-summary {
-  color: #cbd5e1;
+  color: var(--text-secondary);
   font-size: 11.5px;
 }
 
@@ -256,6 +257,7 @@
 .wq-diag-raw-log {
   margin: 0;
   padding: 10px 12px;
+  font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 1.45;
   white-space: pre-wrap;
@@ -267,7 +269,7 @@
 .wq-diag-empty {
   padding: 16px;
   font-size: 12.5px;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .wq-diag-list {
@@ -282,15 +284,15 @@
 }
 
 .wq-diag-card {
-  background: #1e293b;
-  border: 1px solid #334155;
-  border-inline-start: 4px solid #ef4444;
-  border-radius: 5px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-inline-start: 3px solid #ef4444;
+  border-radius: var(--radius-sm);
   padding: 8px 10px;
 }
 
 .wq-diag-card.is-warn {
-  border-inline-start-color: #f59e0b;
+  border-inline-start-color: var(--brand-gold);
 }
 
 .wq-diag-card-top {
@@ -303,17 +305,17 @@
 .wq-diag-title {
   font-size: 12.5px;
   font-weight: 600;
-  color: #f8fafc;
+  color: var(--text-light);
 }
 
 .wq-diag-line-btn {
-  background: #334155;
-  border: 1px solid #475569;
-  color: #fde68a;
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border-strong);
+  color: var(--warn-text);
   font-size: 11px;
   font-weight: 600;
   padding: 2px 7px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -322,7 +324,7 @@
   margin: 5px 0 8px;
   font-size: 12px;
   line-height: 1.4;
-  color: #cbd5e1;
+  color: var(--text-secondary);
 }
 
 .wq-diag-actions,
@@ -334,23 +336,25 @@
 }
 
 .wq-diag-install-box code {
-  background: #0f172a;
+  background: var(--bg-inset);
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
   font-size: 11px;
-  color: #bae6fd;
+  color: var(--info-text);
 }
 
 .wq-btn-fix {
-  background: #0b6e4f;
-  border-color: #10b981;
+  background: var(--success-solid);
+  border-color: var(--success-border);
+  color: #ffffff;
   font-size: 11.5px;
   font-weight: 600;
   padding: 4px 10px;
 }
 
 .wq-btn-fix:hover {
-  background: #095c42;
+  background: var(--success-solid-hover);
 }
 
 .wq-preview-placeholder {
@@ -428,9 +432,10 @@
 .wq-log-box pre {
   margin: 0;
   padding: 10px;
-  background: #0f172a;
-  color: #e2e8f0;
-  border-radius: 5px;
+  background: var(--bg-inset);
+  color: var(--text-light);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 1.45;
   white-space: pre-wrap;
@@ -442,7 +447,15 @@
 .wq-preview-placeholder h2 {
   margin: 0 0 8px;
   font-size: 16px;
-  color: #0f172a;
+  color: var(--text-editor);
+}
+
+.wq-pdf-drawer .wq-preview-placeholder {
+  color: var(--text-secondary);
+}
+
+.wq-pdf-drawer .wq-preview-placeholder h2 {
+  color: var(--text-light);
 }
 
 .wq-meta-path {
@@ -588,8 +601,8 @@
 .cm-vis-code {
   font-family: var(--wq-doc-font-mono, "DejaVu Sans Mono", ui-monospace, monospace);
   font-size: 0.88em;
-  background: var(--wq-doc-surface, #f1f5f9);
-  color: var(--wq-doc-text, #0f172a);
+  background: var(--wq-doc-surface, var(--bg-ribbon-subtle));
+  color: var(--wq-doc-text, var(--text-editor));
   padding: 1px 5px;
   border-radius: 4px;
   border: 1px solid var(--wq-doc-border, #e2e8f0);
@@ -637,8 +650,8 @@
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 0.88em;
   font-weight: 700;
-  color: #0f172a;
-  background: #e2e8f0;
+  color: var(--text-editor);
+  background: var(--bg-ribbon-hover);
   padding: 0 6px;
   border-radius: 4px;
   margin-inline-end: 6px;
@@ -658,7 +671,7 @@
   background: var(--wq-doc-surface, #f1f5f9);
   border-inline-start: 3px solid var(--wq-doc-primary, var(--brand-navy));
   padding-inline-start: 16px !important;
-  color: var(--wq-doc-text, #1e293b);
+  color: var(--wq-doc-text, var(--text-editor));
 }
 
 /* Équations KaTeX */
@@ -766,8 +779,8 @@
 }
 
 .cm-vis-raw-chip:hover {
-  background: #cbd5e1;
-  color: #0f172a;
+  background: var(--border-light-strong);
+  color: var(--text-editor);
 }
 
 /* Surbrillance légère lorsqu'un bloc brut ou une formule est ouvert en cours d'édition */
@@ -794,21 +807,21 @@
 
 /* Autocomplétion & IntelliSense LaTeX CodeMirror 6 (T2.9) */
 .cm-tooltip.cm-tooltip-autocomplete {
-  background: #0f172a;
-  border: 1px solid #334155;
-  border-radius: 7px;
-  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.42);
-  color: #e2e8f0;
-  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Arabic", sans-serif;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  color: var(--text-light);
+  font-family: var(--font-ui);
   overflow: hidden;
-  z-index: 60;
+  z-index: var(--z-popover);
 }
 
 .cm-tooltip.cm-tooltip-autocomplete > ul {
   max-height: 240px;
   min-width: 240px;
   max-width: 440px;
-  font-family: "DejaVu Sans Mono", ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 12.5px;
 }
 
@@ -818,15 +831,15 @@
   justify-content: space-between;
   gap: 10px;
   padding: 4px 10px;
-  color: #e2e8f0;
+  color: var(--text-light);
   direction: ltr;
   text-align: left;
 }
 
 .cm-tooltip-autocomplete ul li[aria-selected] {
-  background: var(--brand-navy);
+  background: var(--accent-soft-strong);
   color: #ffffff;
-  box-shadow: inset 3px 0 0 var(--brand-gold);
+  box-shadow: inset 3px 0 0 var(--accent-primary);
 }
 
 .cm-completionLabel {
@@ -835,25 +848,25 @@
 }
 
 .cm-completionMatchedText {
-  color: #fde68a;
+  color: var(--warn-text);
   text-decoration: none;
   font-weight: 700;
 }
 
 .cm-completionDetail {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 11px;
   font-style: normal;
-  opacity: 0.78;
-  color: #93c5fd;
+  opacity: 0.82;
+  color: var(--accent-text);
   white-space: nowrap;
 }
 
 .cm-tooltip.cm-completionInfo {
-  background: #111c33;
-  border: 1px solid #334155;
-  border-radius: 6px;
-  color: #e2e8f0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-light);
   padding: 7px 10px;
   font-size: 12px;
   line-height: 1.45;

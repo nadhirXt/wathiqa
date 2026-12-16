@@ -41,6 +41,7 @@ export interface ResolvedTocOptions {
   title: string | undefined;
   headerStyle: TocHeaderStyle;
   badgeShape: TocBadgeShape;
+  pageBadgeShape: TocBadgeShape;
   leaderStyle: TocLeaderStyle;
   framed: boolean;
   primaryHex: string;
@@ -155,6 +156,12 @@ export function parseTocConfig(
     out.badgeShape = raw.badgeShape as TocBadgeShape;
   }
   if (
+    typeof raw.pageBadgeShape === "string" &&
+    (VALID_TOC_BADGE_SHAPES as readonly string[]).includes(raw.pageBadgeShape)
+  ) {
+    out.pageBadgeShape = raw.pageBadgeShape as TocBadgeShape;
+  }
+  if (
     typeof raw.leaderStyle === "string" &&
     (VALID_TOC_LEADER_STYLES as readonly string[]).includes(raw.leaderStyle)
   ) {
@@ -195,6 +202,11 @@ export function resolveEffectiveTocOptions(
     (VALID_TOC_BADGE_SHAPES as readonly string[]).includes(toc.badgeShape)
       ? (toc.badgeShape as TocBadgeShape)
       : defaults.badgeShape;
+  const pageBadgeShape: TocBadgeShape =
+    typeof toc.pageBadgeShape === "string" &&
+    (VALID_TOC_BADGE_SHAPES as readonly string[]).includes(toc.pageBadgeShape)
+      ? (toc.pageBadgeShape as TocBadgeShape)
+      : "none";
   const leaderStyle: TocLeaderStyle =
     typeof toc.leaderStyle === "string" &&
     (VALID_TOC_LEADER_STYLES as readonly string[]).includes(toc.leaderStyle)
@@ -218,6 +230,7 @@ export function resolveEffectiveTocOptions(
     title,
     headerStyle,
     badgeShape,
+    pageBadgeShape,
     leaderStyle,
     framed,
     primaryHex,
@@ -239,10 +252,18 @@ function buildTocBadgeShapeOpts(shape: TocBadgeShape): string[] {
   }
 }
 
-function buildLeaderExpr(leaderStyle: TocLeaderStyle, boldPage: boolean): string {
-  const pageExpr = boldPage
-    ? "{\\bfseries\\color{WathiqaTocPrimary}\\contentspage}"
-    : "{\\color{WathiqaMuted}\\contentspage}";
+function buildLeaderExpr(
+  leaderStyle: TocLeaderStyle,
+  boldPage: boolean,
+  hasPageBadge: boolean,
+): string {
+  const pageExpr = hasPageBadge
+    ? boldPage
+      ? "\\wathiqaTocPageBadge{\\thecontentspage}"
+      : "\\wathiqaTocSubPageBadge{\\thecontentspage}"
+    : boldPage
+      ? "{\\bfseries\\color{WathiqaTocPrimary}\\contentspage}"
+      : "{\\color{WathiqaMuted}\\contentspage}";
   if (leaderStyle === "none") {
     return `\\hfill ${pageExpr}`;
   }
@@ -266,8 +287,11 @@ export function emitTocSection(
   }
 
   const opts = resolveEffectiveTocOptions(toc, ctx);
+  const hasPageBadge = opts.pageBadgeShape !== "none";
   const needsTikz =
-    opts.badgeShape !== "none" || (opts.headerStyle === "banner" && !opts.framed);
+    opts.badgeShape !== "none" ||
+    hasPageBadge ||
+    (opts.headerStyle === "banner" && !opts.framed);
 
   lines.push(
     `% --- Table des matières personnalisée (T3.6 · ${opts.preset} · titletoc + TikZ) ---`,
@@ -309,8 +333,22 @@ export function emitTocSection(
     lines.push("}");
   }
 
-  const majorLeader = buildLeaderExpr(opts.leaderStyle, true);
-  const minorLeader = buildLeaderExpr(opts.leaderStyle, false);
+  if (hasPageBadge) {
+    const pageShapeOpts = buildTocBadgeShapeOpts(opts.pageBadgeShape).join(", ");
+    lines.push("\\DeclareRobustCommand{\\wathiqaTocPageBadge}[1]{%");
+    lines.push(
+      `  \\tikz[baseline=(char.base)]{\\node[draw=WathiqaTocPrimary, fill=WathiqaTocPrimary, text=white, font=\\sffamily\\bfseries\\scriptsize, align=center, ${pageShapeOpts}] (char) {#1};}%`,
+    );
+    lines.push("}");
+    lines.push("\\DeclareRobustCommand{\\wathiqaTocSubPageBadge}[1]{%");
+    lines.push(
+      `  \\tikz[baseline=(char.base)]{\\node[draw=WathiqaBorder, fill=WathiqaSurface, text=WathiqaTocPrimary, font=\\sffamily\\scriptsize, align=center, ${pageShapeOpts}] (char) {#1};}%`,
+    );
+    lines.push("}");
+  }
+
+  const majorLeader = buildLeaderExpr(opts.leaderStyle, true, hasPageBadge);
+  const minorLeader = buildLeaderExpr(opts.leaderStyle, false, hasPageBadge);
   const hasBadges = opts.badgeShape !== "none";
 
   // Niveau part

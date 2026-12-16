@@ -1,18 +1,16 @@
-import React, { lazy, Suspense, useMemo } from "react";
+import React, { lazy, memo, Suspense, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type {
+  BibEntry,
+  BibStyleId,
   TikzHeadingLevel,
   TikzNumberingDecorationConfig,
   VisualPageSpec,
   WathiqaFigureSpec,
 } from "../../packages/transpilers/index.ts";
 import { UI_TRANSLATIONS } from "../i18n/index.ts";
-import { ImageToolPanel } from "../panels/ImageToolPanel.tsx";
-import {
-  type CreatedProDocumentPayload,
-  NewDocumentWizardModal,
-} from "../panels/NewDocumentWizardModal.tsx";
-import { TableEditorPanel } from "../panels/TableEditorPanel.tsx";
-import { TexEnvPanel } from "../panels/TexEnvPanel.tsx";
+import { IconClose, IconSave } from "./UiIcons.tsx";
+import type { CreatedProDocumentPayload } from "../panels/NewDocumentWizardModal.tsx";
 import { useCompilerStore } from "../stores/useCompilerStore.ts";
 import { useDocumentStore } from "../stores/useDocumentStore.ts";
 import { useThemeStore } from "../stores/useThemeStore.ts";
@@ -21,6 +19,36 @@ import {
   saveCustomTexBinDir,
   saveProjectShellEscape,
 } from "../texEnvClient.ts";
+
+const LazyImageToolPanel = lazy(() =>
+  import("../panels/ImageToolPanel.tsx").then((m) => ({
+    default: m.ImageToolPanel,
+  })),
+);
+
+const LazyTableEditorPanel = lazy(() =>
+  import("../panels/TableEditorPanel.tsx").then((m) => ({
+    default: m.TableEditorPanel,
+  })),
+);
+
+const LazyNewDocumentWizardModal = lazy(() =>
+  import("../panels/NewDocumentWizardModal.tsx").then((m) => ({
+    default: m.NewDocumentWizardModal,
+  })),
+);
+
+const LazyTexEnvPanel = lazy(() =>
+  import("../panels/TexEnvPanel.tsx").then((m) => ({
+    default: m.TexEnvPanel,
+  })),
+);
+
+const LazyBibManagerPanel = lazy(() =>
+  import("../panels/BibManagerPanel.tsx").then((m) => ({
+    default: m.BibManagerPanel,
+  })),
+);
 
 const LazyTikzStudioModal = lazy(() =>
   import("../canvas/TikzStudioModal.tsx").then((m) => ({
@@ -79,9 +107,16 @@ export interface AppModalsHostProps {
     forceRefresh?: boolean,
   ) => Promise<void>;
   onInstallPackage: (pkgName: string) => Promise<void>;
+  onSaveBibEntries: (
+    entries: BibEntry[],
+    serializedBib: string,
+    style: BibStyleId,
+    applyStyleToDoc: boolean,
+  ) => Promise<void>;
+  onInsertCitation: (citeLatex: string) => void;
 }
 
-export const AppModalsHost: React.FC<AppModalsHostProps> = ({
+export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
   availableFonts,
   activeDocFont,
   onSaveToPath,
@@ -95,49 +130,111 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   onApplyCoverPageTex,
   onRefreshTexEnv,
   onInstallPackage,
+  onSaveBibEntries,
+  onInsertCitation,
 }) => {
-  const doc = useDocumentStore((s) => s.doc);
-  const entries = useDocumentStore((s) => s.entries);
-  const droppedImages = useDocumentStore((s) => s.droppedImages);
-  const saveAsPath = useDocumentStore((s) => s.saveAsPath);
-  const setSaveAsPath = useDocumentStore((s) => s.setSaveAsPath);
-
-  const activeThemeConfig = useThemeStore((s) => s.activeThemeConfig);
-  const fontsCatalog = useThemeStore((s) => s.fontsCatalog);
-
-  const texEnvInfo = useCompilerStore((s) => s.texEnvInfo);
-  const localPackageIndex = useCompilerStore((s) => s.localPackageIndex);
-  const customTexBinDir = useCompilerStore((s) => s.customTexBinDir);
-  const allowShellEscape = useCompilerStore((s) => s.allowShellEscape);
-  const installingPackage = useCompilerStore((s) => s.installingPackage);
-  const installFeedback = useCompilerStore((s) => s.installFeedback);
-  const setCustomTexBinDir = useCompilerStore((s) => s.setCustomTexBinDir);
-  const setAllowShellEscape = useCompilerStore((s) => s.setAllowShellEscape);
-
-  const uiLang = useUiStore((s) => s.uiLang);
-  const isDraggingFiles = useUiStore((s) => s.isDraggingFiles);
-  const errorMsg = useUiStore((s) => s.errorMsg);
-  const showSaveAs = useUiStore((s) => s.showSaveAs);
-  const showImageTool = useUiStore((s) => s.showImageTool);
-  const showTableEditor = useUiStore((s) => s.showTableEditor);
-  const showNewDocWizard = useUiStore((s) => s.showNewDocWizard);
-  const showTikzStudio = useUiStore((s) => s.showTikzStudio);
-  const showCoverPageStudio = useUiStore((s) => s.showCoverPageStudio);
-  const showTexEnvModal = useUiStore((s) => s.showTexEnvModal);
-  const tikzInitialHeadingLevel = useUiStore((s) => s.tikzInitialHeadingLevel);
-  const tikzInitialHeadingFigure = useUiStore(
-    (s) => s.tikzInitialHeadingFigure,
+  const {
+    uiLang,
+    isDraggingFiles,
+    errorMsg,
+    showSaveAs,
+    showImageTool,
+    showTableEditor,
+    showNewDocWizard,
+    showTikzStudio,
+    showCoverPageStudio,
+    showTexEnvModal,
+    showBibManager,
+    tikzInitialHeadingLevel,
+    tikzInitialHeadingFigure,
+    tikzEditTarget,
+    setErrorMsg,
+    setShowSaveAs,
+    setShowImageTool,
+    setShowTableEditor,
+    setShowNewDocWizard,
+    closeTikzStudio,
+    setShowCoverPageStudio,
+    setShowTexEnvModal,
+    setShowBibManager,
+  } = useUiStore(
+    useShallow((s) => ({
+      uiLang: s.uiLang,
+      isDraggingFiles: s.isDraggingFiles,
+      errorMsg: s.errorMsg,
+      showSaveAs: s.showSaveAs,
+      showImageTool: s.showImageTool,
+      showTableEditor: s.showTableEditor,
+      showNewDocWizard: s.showNewDocWizard,
+      showTikzStudio: s.showTikzStudio,
+      showCoverPageStudio: s.showCoverPageStudio,
+      showTexEnvModal: s.showTexEnvModal,
+      showBibManager: s.showBibManager,
+      tikzInitialHeadingLevel: s.tikzInitialHeadingLevel,
+      tikzInitialHeadingFigure: s.tikzInitialHeadingFigure,
+      tikzEditTarget: s.tikzEditTarget,
+      setErrorMsg: s.setErrorMsg,
+      setShowSaveAs: s.setShowSaveAs,
+      setShowImageTool: s.setShowImageTool,
+      setShowTableEditor: s.setShowTableEditor,
+      setShowNewDocWizard: s.setShowNewDocWizard,
+      closeTikzStudio: s.closeTikzStudio,
+      setShowCoverPageStudio: s.setShowCoverPageStudio,
+      setShowTexEnvModal: s.setShowTexEnvModal,
+      setShowBibManager: s.setShowBibManager,
+    })),
   );
-  const tikzEditTarget = useUiStore((s) => s.tikzEditTarget);
 
-  const setErrorMsg = useUiStore((s) => s.setErrorMsg);
-  const setShowSaveAs = useUiStore((s) => s.setShowSaveAs);
-  const setShowImageTool = useUiStore((s) => s.setShowImageTool);
-  const setShowTableEditor = useUiStore((s) => s.setShowTableEditor);
-  const setShowNewDocWizard = useUiStore((s) => s.setShowNewDocWizard);
-  const closeTikzStudio = useUiStore((s) => s.closeTikzStudio);
-  const setShowCoverPageStudio = useUiStore((s) => s.setShowCoverPageStudio);
-  const setShowTexEnvModal = useUiStore((s) => s.setShowTexEnvModal);
+  const {
+    docPath,
+    isReadonlyCorpus,
+    docContentForCover,
+    entries,
+    bibEntries,
+    droppedImages,
+    saveAsPath,
+    setSaveAsPath,
+  } = useDocumentStore(
+    useShallow((s) => ({
+      docPath: s.doc.path,
+      isReadonlyCorpus: s.doc.isReadonlyCorpus,
+      docContentForCover: showCoverPageStudio ? s.doc.content : "",
+      entries: s.entries,
+      bibEntries: s.projectAssets.bibEntries,
+      droppedImages: s.droppedImages,
+      saveAsPath: s.saveAsPath,
+      setSaveAsPath: s.setSaveAsPath,
+    })),
+  );
+
+  const { activeThemeConfig, fontsCatalog } = useThemeStore(
+    useShallow((s) => ({
+      activeThemeConfig: s.activeThemeConfig,
+      fontsCatalog: s.fontsCatalog,
+    })),
+  );
+
+  const {
+    texEnvInfo,
+    localPackageIndex,
+    customTexBinDir,
+    allowShellEscape,
+    installingPackage,
+    installFeedback,
+    setCustomTexBinDir,
+    setAllowShellEscape,
+  } = useCompilerStore(
+    useShallow((s) => ({
+      texEnvInfo: s.texEnvInfo,
+      localPackageIndex: s.localPackageIndex,
+      customTexBinDir: s.customTexBinDir,
+      allowShellEscape: s.allowShellEscape,
+      installingPackage: s.installingPackage,
+      installFeedback: s.installFeedback,
+      setCustomTexBinDir: s.setCustomTexBinDir,
+      setAllowShellEscape: s.setAllowShellEscape,
+    })),
+  );
 
   const t = UI_TRANSLATIONS[uiLang];
   const folderImages = useMemo(
@@ -154,10 +251,12 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
           <span>{errorMsg}</span>
           <button
             type="button"
-            className="wq-btn-inline"
+            className="wq-modal-btn is-sm"
             onClick={() => setErrorMsg(null)}
+            aria-label={t.close}
           >
-            {t.close}
+            <IconClose size={13} />
+            <span>{t.close}</span>
           </button>
         </div>
       )}
@@ -165,6 +264,12 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       {showSaveAs && (
         <form
           className="wq-saveas-bar"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setShowSaveAs(false);
+            }
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             if (saveAsPath.trim()) {
@@ -177,53 +282,68 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             id="saveas-input"
             type="text"
             dir="ltr"
+            autoFocus
             value={saveAsPath}
             onChange={(e) => setSaveAsPath(e.target.value)}
             placeholder="/chemin/vers/mon-document.tex"
           />
-          <button type="submit" className="wq-btn wq-btn-primary">
-            {t.validate}
+          <button type="submit" className="wq-modal-btn is-sm is-primary">
+            <IconSave size={13} />
+            <span>{t.validate}</span>
           </button>
           <button
             type="button"
-            className="wq-btn"
+            className="wq-modal-btn is-sm"
             onClick={() => setShowSaveAs(false)}
           >
-            {t.cancel}
+            <IconClose size={13} />
+            <span>{t.cancel}</span>
           </button>
         </form>
       )}
 
       {showImageTool && (
-        <ImageToolPanel
-          projectTexPath={doc.path || null}
-          isReadonlyCorpus={doc.isReadonlyCorpus}
-          folderImages={folderImages}
-          initialPaths={droppedImages}
-          uiLang={uiLang}
-          onInsertFigure={onInsertFigureFromTool}
-          onClose={() => setShowImageTool(false)}
-        />
+        <Suspense
+          fallback={<ModalLoadingFallback label={t.imageModalTitle} />}
+        >
+          <LazyImageToolPanel
+            projectTexPath={docPath || null}
+            isReadonlyCorpus={isReadonlyCorpus}
+            folderImages={folderImages}
+            initialPaths={droppedImages}
+            uiLang={uiLang}
+            onInsertFigure={onInsertFigureFromTool}
+            onClose={() => setShowImageTool(false)}
+          />
+        </Suspense>
       )}
 
       {showTableEditor && (
-        <TableEditorPanel
-          uiLang={uiLang}
-          onInsertTable={onInsertTableFromEditor}
-          onClose={() => setShowTableEditor(false)}
-        />
+        <Suspense
+          fallback={<ModalLoadingFallback label={t.tableModalTitle} />}
+        >
+          <LazyTableEditorPanel
+            uiLang={uiLang}
+            onInsertTable={onInsertTableFromEditor}
+            onClose={() => setShowTableEditor(false)}
+          />
+        </Suspense>
       )}
 
       {showNewDocWizard && (
-        <NewDocumentWizardModal
-          isOpen={showNewDocWizard}
-          installedFonts={availableFonts}
-          arabicFonts={fontsCatalog?.arabicFonts ?? []}
-          uiLang={uiLang}
-          onCreateProDocument={onCreateProDocument}
-          onCreateMinimalBlank={onNewDocument}
-          onClose={() => setShowNewDocWizard(false)}
-        />
+        <Suspense
+          fallback={<ModalLoadingFallback label={t.btnNew} />}
+        >
+          <LazyNewDocumentWizardModal
+            isOpen={showNewDocWizard}
+            installedFonts={availableFonts}
+            arabicFonts={fontsCatalog?.arabicFonts ?? []}
+            uiLang={uiLang}
+            onCreateProDocument={onCreateProDocument}
+            onCreateMinimalBlank={onNewDocument}
+            onClose={() => setShowNewDocWizard(false)}
+          />
+        </Suspense>
       )}
 
       {showTikzStudio && (
@@ -264,9 +384,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         >
           <LazyCoverPageStudioModal
             isOpen={showCoverPageStudio}
-            projectTexPath={doc.path || null}
-            currentTexContent={doc.content}
-            isReadonlyCorpus={doc.isReadonlyCorpus}
+            projectTexPath={docPath || null}
+            currentTexContent={docContentForCover}
+            isReadonlyCorpus={isReadonlyCorpus}
             folderImages={folderImages}
             installedFonts={availableFonts}
             arabicFonts={fontsCatalog?.arabicFonts ?? []}
@@ -278,32 +398,50 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       )}
 
       {showTexEnvModal && (
-        <TexEnvPanel
-          uiLang={uiLang}
-          envInfo={texEnvInfo}
-          pkgIndex={localPackageIndex}
-          customBinDir={customTexBinDir}
-          isReadonlyCorpus={doc.isReadonlyCorpus}
-          allowShellEscape={doc.isReadonlyCorpus ? false : allowShellEscape}
-          installingPackage={installingPackage}
-          installFeedback={installFeedback}
-          onApplyCustomBinDir={(nextDir) => {
-            saveCustomTexBinDir(nextDir);
-            setCustomTexBinDir(nextDir);
-            void onRefreshTexEnv(nextDir, doc.path || null, true);
-          }}
-          onReindexPackages={() =>
-            void onRefreshTexEnv(customTexBinDir, doc.path || null, true)
-          }
-          onToggleShellEscape={(enabled) => {
-            if (doc.isReadonlyCorpus) return;
-            setAllowShellEscape(enabled);
-            saveProjectShellEscape(doc.path || null, enabled);
-          }}
-          onInstallPackage={(pkgName) => void onInstallPackage(pkgName)}
-          onClose={() => setShowTexEnvModal(false)}
-        />
+        <Suspense
+          fallback={<ModalLoadingFallback label={t.texEnvModalTitle} />}
+        >
+          <LazyTexEnvPanel
+            uiLang={uiLang}
+            envInfo={texEnvInfo}
+            pkgIndex={localPackageIndex}
+            customBinDir={customTexBinDir}
+            isReadonlyCorpus={isReadonlyCorpus}
+            allowShellEscape={isReadonlyCorpus ? false : allowShellEscape}
+            installingPackage={installingPackage}
+            installFeedback={installFeedback}
+            onApplyCustomBinDir={(nextDir) => {
+              saveCustomTexBinDir(nextDir);
+              setCustomTexBinDir(nextDir);
+              void onRefreshTexEnv(nextDir, docPath || null, true);
+            }}
+            onReindexPackages={() =>
+              void onRefreshTexEnv(customTexBinDir, docPath || null, true)
+            }
+            onToggleShellEscape={(enabled) => {
+              if (isReadonlyCorpus) return;
+              setAllowShellEscape(enabled);
+              saveProjectShellEscape(docPath || null, enabled);
+            }}
+            onInstallPackage={(pkgName) => void onInstallPackage(pkgName)}
+            onClose={() => setShowTexEnvModal(false)}
+          />
+        </Suspense>
+      )}
+
+      {showBibManager && (
+        <Suspense
+          fallback={<ModalLoadingFallback label="Bibliographie (.bib)…" />}
+        >
+          <LazyBibManagerPanel
+            uiLang={uiLang}
+            initialBibEntries={bibEntries}
+            onSaveBibEntries={onSaveBibEntries}
+            onInsertCitation={onInsertCitation}
+            onClose={() => setShowBibManager(false)}
+          />
+        </Suspense>
       )}
     </>
   );
-};
+});

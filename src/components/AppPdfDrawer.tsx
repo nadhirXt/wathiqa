@@ -1,4 +1,5 @@
-import React, { lazy, type MutableRefObject, Suspense, useMemo } from "react";
+import React, { lazy, memo, type MutableRefObject, Suspense, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { parseFiguresInSource } from "../../packages/transpilers/index.ts";
 import type { QuickFix } from "../diagnosticsClient.ts";
 import { UI_TRANSLATIONS } from "../i18n/index.ts";
@@ -6,6 +7,12 @@ import type { PdfPreviewHandle } from "../preview/PdfPreviewPane.tsx";
 import { useCompilerStore } from "../stores/useCompilerStore.ts";
 import { useDocumentStore } from "../stores/useDocumentStore.ts";
 import { useUiStore } from "../stores/useUiStore.ts";
+import {
+  IconClose,
+  IconDownload,
+  IconPdf,
+  IconRefresh,
+} from "./UiIcons.tsx";
 
 const LazyPdfPreviewPane = lazy(() =>
   import("../preview/PdfPreviewPane.tsx").then((m) => ({
@@ -24,7 +31,7 @@ export interface AppPdfDrawerProps {
   onInstallPackage: (pkgName: string) => Promise<void>;
 }
 
-export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = ({
+export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
   pdfPreviewRef,
   onCompileFull,
   onExportPdfDownload,
@@ -34,22 +41,39 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = ({
   onResizeFigureWidth,
   onInstallPackage,
 }) => {
-  const showPdfViewer = useUiStore((s) => s.showPdfViewer);
-  const pdfViewerFullscreen = useUiStore((s) => s.pdfViewerFullscreen);
-  const uiLang = useUiStore((s) => s.uiLang);
-  const setPdfViewerFullscreen = useUiStore((s) => s.setPdfViewerFullscreen);
-  const setShowPdfViewer = useUiStore((s) => s.setShowPdfViewer);
+  const {
+    showPdfViewer,
+    pdfViewerFullscreen,
+    uiLang,
+    setPdfViewerFullscreen,
+    setShowPdfViewer,
+  } = useUiStore(
+    useShallow((s) => ({
+      showPdfViewer: s.showPdfViewer,
+      pdfViewerFullscreen: s.pdfViewerFullscreen,
+      uiLang: s.uiLang,
+      setPdfViewerFullscreen: s.setPdfViewerFullscreen,
+      setShowPdfViewer: s.setShowPdfViewer,
+    })),
+  );
 
-  const docContent = useDocumentStore((s) => s.doc.content);
+  const docContent = useDocumentStore((s) =>
+    showPdfViewer ? s.doc.content : "",
+  );
 
-  const isCompiling = useCompilerStore((s) => s.isCompiling);
-  const lastCompile = useCompilerStore((s) => s.lastCompile);
-  const installingPackage = useCompilerStore((s) => s.installingPackage);
-  const installFeedback = useCompilerStore((s) => s.installFeedback);
+  const { isCompiling, lastCompile, installingPackage, installFeedback } =
+    useCompilerStore(
+      useShallow((s) => ({
+        isCompiling: s.isCompiling,
+        lastCompile: s.lastCompile,
+        installingPackage: s.installingPackage,
+        installFeedback: s.installFeedback,
+      })),
+    );
 
   const detectedFigures = useMemo(
-    () => parseFiguresInSource(docContent),
-    [docContent],
+    () => (showPdfViewer ? parseFiguresInSource(docContent) : []),
+    [docContent, showPdfViewer],
   );
 
   if (!showPdfViewer) {
@@ -63,46 +87,50 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = ({
       className={`wq-pdf-drawer ${pdfViewerFullscreen ? "is-fullscreen" : ""}`}
       aria-label={t.previewHeading}
     >
-      <div className="wq-pdf-drawer-bar" dir="ltr">
-        <strong>
-          Aperçu PDF Typographique ({lastCompile?.engine ?? "LuaLaTeX"})
+      <div className="wq-pdf-drawer-bar">
+        <strong className="wq-pdf-drawer-title">
+          <IconPdf size={15} />
+          <span>
+            Aperçu PDF Typographique (
+            <span dir="ltr">{lastCompile?.engine ?? "LuaLaTeX"}</span>)
+          </span>
         </strong>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div className="wq-pdf-drawer-actions">
           <button
             type="button"
             className="wq-codewin-btn"
             onClick={() => void onCompileFull()}
           >
-            ↻ Recompiler
+            <IconRefresh size={13} />
+            <span>Recompiler</span>
           </button>
           <button
             type="button"
-            className="wq-codewin-btn"
-            style={{
-              background: "#16a34a",
-              borderColor: "#22c55e",
-              color: "#fff",
-            }}
+            className="wq-codewin-btn is-primary"
             onClick={() => void onExportPdfDownload()}
           >
-            ⬇ Exporter .pdf
+            <IconDownload size={13} />
+            <span>Exporter .pdf</span>
           </button>
           <button
             type="button"
+            aria-pressed={pdfViewerFullscreen}
             className="wq-codewin-btn"
             onClick={() => setPdfViewerFullscreen((v) => !v)}
           >
-            {pdfViewerFullscreen ? "⤡ Réduire" : "⤢ Plein écran"}
+            {pdfViewerFullscreen ? "Réduire" : "Plein écran"}
           </button>
           <button
             type="button"
-            className="wq-codewin-btn"
+            className="wq-codewin-btn is-icon"
+            aria-label={t.close}
+            title={t.close}
             onClick={() => {
               setPdfViewerFullscreen(false);
               setShowPdfViewer(false);
             }}
           >
-            ✕
+            <IconClose size={13} />
           </button>
         </div>
       </div>
@@ -131,4 +159,4 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = ({
       </Suspense>
     </section>
   );
-};
+});

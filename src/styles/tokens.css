@@ -1,20 +1,115 @@
+/* ==========================================================================
+   WATHIQA — DESIGN SYSTEM TOKENS (UNIQUE SOURCE OF TRUTH)
+   Direction : "Encre & Papier"
+   Chrome graphite neutre · Bureau pierre douce · Feuille A4 ivoire/blanche
+   Grille 4px/8px · Bordures 1px · Contraste WCAG AA · Support natif LTR/RTL
+   ========================================================================== */
+
 :root {
-  --bg-app: #0f172a;
-  --bg-panel: #111c33;
-  --bg-editor: #fcfdff;
-  --bg-preview: #e8eef5;
-  --border-subtle: #24324d;
-  --border-light: #d0dae7;
-  --text-light: #f1f5f9;
-  --text-muted: #94a3b8;
-  --text-editor: #0f172a;
-  --brand-navy: #003a70;
-  --brand-gold: #d49b15;
-  --danger-bg: #7f1d1d;
+  /* 1. Surfaces sombres (Chrome applicatif) */
+  --bg-inset: #0d0e11;
+  --bg-app: #111215;
+  --bg-panel: #16181d;
+  --bg-surface: #1d2027;
+  --bg-surface-hover: #252932;
+  --bg-surface-active: #2c313c;
+  --bg-backdrop: rgba(10, 11, 13, 0.72);
+
+  /* 2. Surfaces claires (Ruban éditorial, Bureau & Papier A4) */
+  --bg-ribbon: #fafafb;
+  --bg-ribbon-hover: #eef0f5;
+  --bg-ribbon-subtle: #f1f3f7;
+  --bg-preview: #e6e8ec;
+  --bg-editor: #ffffff;
+  --bg-paper-subtle: #f8f9fb;
+
+  /* 3. Bordures */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-solid: #2c313b;
+  --border-light: #e2e5eb;
+  --border-light-strong: #d0d6e0;
+
+  /* 4. Textes (WCAG AA) */
+  --text-light: #f3f4f6;
+  --text-secondary: #a1a7b3;
+  --text-muted: #848b99;
+  --text-editor: #181a1f;
+  --text-editor-secondary: #4b5563;
+  --text-editor-muted: #64748b;
+
+  /* 5. Accents & Identité */
+  --accent-primary: #3b6fd9;
+  --accent-primary-hover: #315fc0;
+  --accent-soft: rgba(59, 111, 217, 0.14);
+  --accent-soft-strong: rgba(59, 111, 217, 0.24);
+  --accent-border: rgba(59, 111, 217, 0.38);
+  --accent-text: #a9c1f2;
+  --accent-ink: #1e3a8a;
+  --brand-navy: #2b59c3;
+  --brand-gold: #c9942e;
+
+  /* 6. Couleurs sémantiques */
+  --info-bg: rgba(59, 111, 217, 0.14);
+  --info-border: rgba(59, 111, 217, 0.34);
+  --info-text: #a9c1f2;
+
+  --warn-bg: rgba(201, 148, 46, 0.14);
+  --warn-bg-strong: rgba(180, 83, 9, 0.2);
+  --warn-border: rgba(201, 148, 46, 0.4);
+  --warn-text: #ecd08f;
+
+  --success-bg: rgba(34, 197, 94, 0.14);
+  --success-border: rgba(34, 197, 94, 0.38);
+  --success-text: #86efac;
+  --success-solid: #15803d;
+  --success-solid-hover: #166534;
+
+  --danger-bg: #2a1717;
+  --danger-bg-soft: rgba(239, 68, 68, 0.14);
+  --danger-border: rgba(242, 169, 169, 0.32);
   --danger-text: #fecaca;
+  --danger-soft: #f2a9a9;
+
+  /* 7. Typographie */
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-ar: "Noto Sans Arabic", "Amiri", "DejaVu Sans", system-ui, sans-serif;
+
+  /* 8. Géométrie, Élévation & Transitions */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 22px 56px rgba(0, 0, 0, 0.58);
+  --shadow-paper:
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 14px 36px rgba(0, 0, 0, 0.09);
+
+  --focus-ring: 0 0 0 2px rgba(59, 111, 217, 0.55);
+  --focus-ring-soft: 0 0 0 2px rgba(59, 111, 217, 0.25);
+  --transition-ui: 140ms cubic-bezier(0.2, 0, 0, 1);
+
+  /* 9. Échelle Z-index unifiée (aucun chevauchement involontaire) */
+  --z-ribbon: 10;
+  --z-resizer: 25;
+  --z-slash: 40;
+  --z-floating-panel: 65;
+  --z-popover: 130;
+  --z-floating-win: 200;
+  --z-modal: 300;
+  --z-command-palette: 400;
+  --z-fullscreen: 500;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -25,34 +120,54 @@ body,
   padding: 0;
   width: 100%;
   height: 100%;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   background: var(--bg-app);
   color: var(--text-light);
 }
 
-
-/* Sélecteur de langue FR / EN / عربي et support UI RTL (T2.6) */
-.wq-ui-lang-switch {
-  display: inline-flex;
-  background: #0b1220;
-  border: 1px solid #334155;
-  border-radius: 6px;
-  padding: 2px;
-  gap: 2px;
+/* Scrollbars discrètes */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: var(--radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.46);
+}
+
+/* Anneau de focus clavier cohérent */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid rgba(59, 111, 217, 0.65);
+  outline-offset: 1px;
+}
+
+/* Support typographique & directionnel AR / RTL (T2.6) */
+html[dir="rtl"] body,
 .wq-shell[dir="rtl"],
 .wq-img-modal-backdrop[dir="rtl"],
 .wq-diag-drawer[dir="rtl"] {
-  font-family: "Noto Sans Arabic", "Amiri", "DejaVu Sans", system-ui, sans-serif;
+  font-family: var(--font-ar);
 }
 
-/* Garder les extraits de code source et journaux bruts lisibles de gauche à droite en mode RTL */
-.wq-shell[dir="rtl"] pre,
-.wq-img-modal-backdrop[dir="rtl"] pre,
-.wq-diag-drawer[dir="rtl"] .wq-diag-raw-log,
-.wq-diag-drawer[dir="rtl"] .wq-diag-install-box code {
+/* Garder les extraits de code source, chemins et journaux bruts en LTR en mode RTL */
+[dir="rtl"] pre,
+[dir="rtl"] .wq-diag-raw-log,
+[dir="rtl"] .wq-diag-install-box code,
+[dir="rtl"] .wq-codewin-theme-pre {
   direction: ltr;
   text-align: left;
 }
-

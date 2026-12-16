@@ -12,6 +12,7 @@ import {
   VALID_HEADING_NUM_SHAPES,
 } from "./headingDecorations.ts";
 import { parseTikzNumberingConfig } from "./numbering.ts";
+import { parsePageFrameConfig } from "./pageFrame.ts";
 import { parseTocConfig } from "./toc.ts";
 import {
   ALL_THEME_PRESET_IDS,
@@ -812,11 +813,10 @@ export function parseThemeConfig(rawJson: string): WathiqaThemeConfig {
   const tocdepth = parseDepthCounter(parsed.tocdepth, base.tocdepth);
 
   const toc: ThemeTocConfig | undefined = parseTocConfig(parsed.toc, base.toc);
-  const pageFrame: ThemePageFrameConfig | undefined = isPlainRecord(
+  const pageFrame: ThemePageFrameConfig | undefined = parsePageFrameConfig(
     parsed.pageFrame,
-  )
-    ? (parsed.pageFrame as ThemePageFrameConfig)
-    : base.pageFrame;
+    base.pageFrame,
+  );
 
   return {
     schemaVersion: 1,

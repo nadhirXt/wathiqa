@@ -9,3 +9,5 @@ export * from "./tikz/tikzDecorations.ts";
 export * from "./tikz/tikzCalibration.ts";
 export * from "./packages/autoPackageResolver.ts";
 export * from "./templates/publishTemplates.ts";
+export * from "./docx/transpileDocx.ts";
+export * from "./bib/transpileBib.ts";

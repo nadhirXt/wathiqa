@@ -1,5 +1,6 @@
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { IconClose } from "../components/UiIcons.tsx";
 import {
   filterMathSymbols,
   getMathCategoryLabel,
@@ -92,6 +93,7 @@ export const MathSymbolsPanel: React.FC<MathSymbolsPanelProps> = ({
         <div className="wq-math-panel-header-actions">
           <button
             type="button"
+            aria-pressed={docked}
             className="wq-btn-inline"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setDocked((v) => !v)}
@@ -101,13 +103,13 @@ export const MathSymbolsPanel: React.FC<MathSymbolsPanelProps> = ({
           </button>
           <button
             type="button"
-            className="wq-btn-inline"
+            className="wq-modal-close-btn"
             onMouseDown={(e) => e.preventDefault()}
             onClick={onClose}
             title={t.close}
             aria-label={t.close}
           >
-            ×
+            <IconClose size={14} />
           </button>
         </div>
       </div>
@@ -124,11 +126,11 @@ export const MathSymbolsPanel: React.FC<MathSymbolsPanelProps> = ({
         {query && (
           <button
             type="button"
-            className="wq-btn-inline"
+            className="wq-modal-close-btn"
             onClick={() => setQuery("")}
             aria-label="Effacer"
           >
-            ×
+            <IconClose size={13} />
           </button>
         )}
       </div>

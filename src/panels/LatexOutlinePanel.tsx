@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { IconClose, IconOutline } from "../components/UiIcons.tsx";
 import {
   findActiveOutlineId,
   type LatexOutline,
@@ -63,7 +64,10 @@ export function LatexOutlinePanel({
   return (
     <div className="wq-outline-panel">
       <div className="wq-sidebar-header">
-        <span className="wq-sidebar-title">{t.outlineTitle}</span>
+        <span className="wq-sidebar-title wq-theme-title-row">
+          <IconOutline size={14} />
+          <span>{t.outlineTitle}</span>
+        </span>
         <span className="wq-outline-count">{outline.headings.length}</span>
       </div>
 
@@ -76,11 +80,23 @@ export function LatexOutlinePanel({
           placeholder={t.outlineSearchPlaceholder}
           aria-label={t.outlineSearchPlaceholder}
         />
+        {filterText && (
+          <button
+            type="button"
+            className="wq-outline-search-clear"
+            onClick={() => setFilterText("")}
+            aria-label={t.close}
+          >
+            <IconClose size={12} />
+          </button>
+        )}
       </div>
 
       <div className="wq-outline-scroll">
         {filteredHeadings.length === 0 ? (
-          <div className="wq-outline-empty">{t.outlineEmpty}</div>
+          <div className="wq-outline-empty">
+            {query ? `« ${filterText.trim()} » — 0` : t.outlineEmpty}
+          </div>
         ) : (
           <ul className="wq-outline-list" role="tree" aria-label={t.outlineTitle}>
             {filteredHeadings.map((item) => {
@@ -90,6 +106,7 @@ export function LatexOutlinePanel({
                 <li key={item.id}>
                   <button
                     type="button"
+                    aria-current={isActive ? "location" : undefined}
                     className={`wq-outline-item is-level-${item.level} ${isActive ? "active" : ""} ${item.starred ? "is-starred" : ""}`}
                     style={{ paddingInlineStart: `${10 + indentLevel * 14}px` }}
                     onClick={() => onJumpToLine(item.line)}
@@ -105,7 +122,9 @@ export function LatexOutlinePanel({
                     <span className="wq-outline-text" dir="auto">
                       {item.title}
                     </span>
-                    <span className="wq-outline-line">L{item.line}</span>
+                    <span className="wq-outline-line" dir="ltr">
+                      L{item.line}
+                    </span>
                   </button>
                 </li>
               );

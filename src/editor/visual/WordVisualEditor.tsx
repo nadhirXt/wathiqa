@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -17,6 +18,7 @@ import type {
 } from "../../../packages/transpilers/index.ts";
 import { TikzSvgInlinePreview } from "../../canvas/TikzSvgInlinePreview.tsx";
 import { ColorPalettePicker } from "../../components/ColorPalettePicker.tsx";
+import { IconPalette, IconTikz } from "../../components/UiIcons.tsx";
 import { UI_TRANSLATIONS, type UiLang } from "../../i18n/translations.ts";
 import type { BibEntrySummary } from "../../texEnvClient.ts";
 import { extractDocumentLatexContext } from "../intellisense/documentContext.ts";
@@ -207,10 +209,9 @@ function resolveLineFromSelection(
   return typeof srcLine === "number" && srcLine >= 1 ? srcLine : fallbackLine;
 }
 
-export const WordVisualEditor = forwardRef<
-  WordVisualEditorHandle,
-  WordVisualEditorProps
->(function WordVisualEditor(
+export const WordVisualEditor = memo(
+  forwardRef<WordVisualEditorHandle, WordVisualEditorProps>(
+    function WordVisualEditor(
   {
     docSessionId,
     value,
@@ -1149,34 +1150,15 @@ export const WordVisualEditor = forwardRef<
 
       {/* Word-style Contextual Heading Bar (part..subparagraph) + Live TikZ SVG Preview */}
       {activeHeading && editor && (
-        <div
-          style={{
-            background: "var(--bg-panel)",
-            borderBottom: "1px solid var(--border-subtle)",
-            padding: "6px 14px",
-            display: "flex",
-            flexDirection: "column",
-            gap: 6,
-            color: "var(--text-light)",
-            fontSize: 12,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span
-              style={{
-                fontFamily: "var(--font-mono)",
-                fontSize: 11,
-                color: "#a9c1f2",
-                background: "rgba(59, 111, 217, 0.16)",
-                padding: "2px 7px",
-                borderRadius: 4,
-              }}
-            >
+        <div className="wq-word-heading-bar">
+          <div className="wq-word-heading-bar-row">
+            <span className="wq-word-heading-pill" dir="ltr">
               \{activeHeading.level}
               {activeHeading.starred ? "*" : ""}
             </span>
 
             <select
+              aria-label="Niveau hiérarchique du titre"
               value={activeHeading.level}
               onChange={(e) => {
                 const nextLvl = e.target.value as TikzHeadingLevel;
@@ -1201,14 +1183,7 @@ export const WordVisualEditor = forwardRef<
                   .updateAttributes("heading", { level: tiptapLvl, command: nextLvl })
                   .run();
               }}
-              style={{
-                background: "var(--bg-surface)",
-                color: "var(--text-light)",
-                border: "1px solid var(--border-solid)",
-                borderRadius: 5,
-                padding: "3px 6px",
-                fontSize: 11.5,
-              }}
+              className="wq-word-heading-select"
               title="Changer le niveau hiérarchique de ce titre"
             >
               <option value="part">Partie (\part)</option>
@@ -1230,11 +1205,13 @@ export const WordVisualEditor = forwardRef<
                     : onOpenThemeTab?.()
                 }
               >
-                {t.styleEditHeadingsCta}
+                <IconPalette size={13} />
+                <span>{t.styleEditHeadingsCta}</span>
               </button>
             ) : (
               <>
                 <select
+                  aria-label="Police de ce titre"
                   value=""
                   onChange={(e) => {
                     const font = e.target.value;
@@ -1250,15 +1227,7 @@ export const WordVisualEditor = forwardRef<
                       .setTextSelection(end)
                       .run();
                   }}
-                  style={{
-                    background: "var(--bg-surface)",
-                    color: "var(--text-light)",
-                    border: "1px solid var(--border-solid)",
-                    borderRadius: 5,
-                    padding: "3px 6px",
-                    fontSize: 11.5,
-                    maxWidth: 185,
-                  }}
+                  className="wq-word-heading-select is-font"
                   title="Appliquer une police système réelle à ce titre"
                 >
                   <option value="">Police de ce titre…</option>
@@ -1266,7 +1235,7 @@ export const WordVisualEditor = forwardRef<
                   <option value="sans">Sans-serif</option>
                   <option value="mono">Monospace</option>
                   {availableFonts.slice(0, 80).map((f) => (
-                    <option key={f} value={f} style={{ fontFamily: `"${f}", sans-serif` }}>
+                    <option key={f} value={f}>
                       {f}
                     </option>
                   ))}
@@ -1297,9 +1266,12 @@ export const WordVisualEditor = forwardRef<
                     onClick={() => onOpenTikzHeadingStudio(activeHeading.level)}
                     title="Ouvrir l'Atelier TikZ Pro pour personnaliser visuellement tous les titres de ce niveau"
                   >
-                    {liveTikzHeadingPreviewSpec
-                      ? "Modifier le design TikZ"
-                      : "Décorer ce niveau en TikZ"}
+                    <IconTikz size={13} />
+                    <span>
+                      {liveTikzHeadingPreviewSpec
+                        ? "Modifier le design TikZ"
+                        : "Décorer ce niveau en TikZ"}
+                    </span>
                   </button>
                 )}
               </>
@@ -1307,29 +1279,9 @@ export const WordVisualEditor = forwardRef<
           </div>
 
           {liveTikzHeadingPreviewSpec && (
-            <div
-              style={{
-                background: "#ffffff",
-                borderRadius: 6,
-                padding: "6px 10px",
-                border: "1px solid var(--border-solid)",
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                overflowX: "auto",
-              }}
-            >
-              <span
-                style={{
-                  fontSize: 10,
-                  color: "#64748b",
-                  fontFamily: "var(--font-mono)",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Aperçu TikZ :
-              </span>
-              <div style={{ flex: 1, minWidth: 180 }}>
+            <div className="wq-word-heading-tikz-pv">
+              <span className="wq-word-heading-tikz-lbl">Aperçu TikZ :</span>
+              <div className="wq-word-heading-tikz-slot">
                 <TikzSvgInlinePreview
                   spec={liveTikzHeadingPreviewSpec}
                   themePalette={themePalette}
@@ -1406,12 +1358,8 @@ export const WordVisualEditor = forwardRef<
           {pageGridEnabled && (
             <div
               aria-hidden="true"
+              className="wq-word-grid-overlay"
               style={{
-                position: "absolute",
-                inset: 0,
-                pointerEvents: "none",
-                zIndex: 1,
-                overflow: "hidden",
                 backgroundImage:
                   pageGridStepCm === 0.5
                     ? `linear-gradient(to right, rgba(37, 99, 235, 0.22) 1px, transparent 1px),
@@ -1428,28 +1376,20 @@ export const WordVisualEditor = forwardRef<
             >
               {/* Margin guide box */}
               <div
+                className="wq-word-grid-margin"
                 style={{
-                  position: "absolute",
                   top: mTopPx,
                   right: mRightPx,
                   bottom: mBottomPx,
                   left: mLeftPx,
-                  border: "1px dashed rgba(37, 99, 235, 0.45)",
                 }}
               />
               {/* Top cm ruler ticks */}
               {Array.from({ length: 20 }, (_, i) => i + 1).map((cm) => (
                 <span
                   key={`rx-${cm}`}
-                  style={{
-                    position: "absolute",
-                    top: 2,
-                    left: Math.round(cm * PX_PER_CM) + 2,
-                    fontSize: 9,
-                    color: "rgba(37, 99, 235, 0.72)",
-                    fontFamily: "ui-monospace, monospace",
-                    lineHeight: 1,
-                  }}
+                  className="wq-word-grid-tick is-x"
+                  style={{ left: Math.round(cm * PX_PER_CM) + 2 }}
                 >
                   {cm}
                 </span>
@@ -1458,15 +1398,8 @@ export const WordVisualEditor = forwardRef<
               {Array.from({ length: 28 }, (_, i) => i + 1).map((cm) => (
                 <span
                   key={`ry-${cm}`}
-                  style={{
-                    position: "absolute",
-                    left: 3,
-                    top: Math.round(cm * PX_PER_CM) + 2,
-                    fontSize: 9,
-                    color: "rgba(37, 99, 235, 0.72)",
-                    fontFamily: "ui-monospace, monospace",
-                    lineHeight: 1,
-                  }}
+                  className="wq-word-grid-tick is-y"
+                  style={{ top: Math.round(cm * PX_PER_CM) + 2 }}
                 >
                   {cm}
                 </span>
@@ -1478,7 +1411,7 @@ export const WordVisualEditor = forwardRef<
             !hasMaketitleBlock &&
             !hasVisualCoverInput &&
             (envelopeMeta.titlePreview.title || envelopeMeta.titlePreview.author) && (
-              <div className="wq-word-doc-header" dir="auto" style={{ marginBottom: 22 }}>
+              <div className="wq-word-doc-header" dir="auto">
                 {envelopeMeta.titlePreview.title && (
                   <div className="wq-word-doc-title">
                     {envelopeMeta.titlePreview.title}
@@ -1499,7 +1432,7 @@ export const WordVisualEditor = forwardRef<
             )}
 
           <VisualEditorContext.Provider value={visualCtxValue}>
-            <div style={{ position: "relative", zIndex: 2 }}>
+            <div className="wq-word-content-layer">
               <EditorContent editor={editor} className="wq-word-content" />
             </div>
           </VisualEditorContext.Provider>
@@ -1550,4 +1483,4 @@ export const WordVisualEditor = forwardRef<
       </div>
     </div>
   );
-});
+}));

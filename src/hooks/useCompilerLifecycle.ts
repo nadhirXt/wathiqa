@@ -1,4 +1,10 @@
-import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
+import {
+  type MutableRefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import {
   LATEX_ORIGINAL_MAIN_FONT,
   resolveAndInjectAutoPackages,
@@ -585,21 +591,37 @@ export function useCompilerLifecycle({
     useCompilerStore.getState().setPdfBytes(null);
   }, []);
 
-  return {
-    skipNextLiveDebounceRef,
-    lastCompiledSnapshotRef,
-    inFlightSnapshotRef,
-    applyAutoPackages,
-    refreshTexEnvironment,
-    runCompilation,
-    handleCancelCompile,
-    handleForwardSyncLine,
-    jumpToSourceLine,
-    handleBackwardSync,
-    handleApplyDiagnosticFix,
-    handleInstallMissingPackage,
-    handleExportPdfDownload,
-    switchWorkspaceView,
-    resetCompileSnapshots,
-  };
+  return useMemo(
+    () => ({
+      skipNextLiveDebounceRef,
+      lastCompiledSnapshotRef,
+      inFlightSnapshotRef,
+      applyAutoPackages,
+      refreshTexEnvironment,
+      runCompilation,
+      handleCancelCompile,
+      handleForwardSyncLine,
+      jumpToSourceLine,
+      handleBackwardSync,
+      handleApplyDiagnosticFix,
+      handleInstallMissingPackage,
+      handleExportPdfDownload,
+      switchWorkspaceView,
+      resetCompileSnapshots,
+    }),
+    [
+      applyAutoPackages,
+      handleApplyDiagnosticFix,
+      handleBackwardSync,
+      handleCancelCompile,
+      handleExportPdfDownload,
+      handleForwardSyncLine,
+      handleInstallMissingPackage,
+      jumpToSourceLine,
+      refreshTexEnvironment,
+      resetCompileSnapshots,
+      runCompilation,
+      switchWorkspaceView,
+    ],
+  );
 }

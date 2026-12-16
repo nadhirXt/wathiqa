@@ -15,6 +15,13 @@ import {
   type WathiqaFigureSpec,
   type WathiqaThemeConfig,
 } from "../../packages/transpilers/index.ts";
+import {
+  IconAlignCenter,
+  IconAlignLeft,
+  IconAlignRight,
+  IconRefresh,
+  IconTikz,
+} from "../components/UiIcons.tsx";
 import type { UiLang } from "../i18n/index.ts";
 
 export interface HeadingDecorationBuilderProps {
@@ -306,17 +313,13 @@ export const HeadingDecorationBuilder: React.FC<
   );
 
   const previewBoxStyle: React.CSSProperties = {
-    position: "relative",
-    display: "flex",
     flexDirection: effectiveSpec.align === "center" ? "column" : "row",
-    alignItems: "center",
     justifyContent:
       effectiveSpec.align === "center"
         ? "center"
         : effectiveSpec.align === "right"
           ? "flex-end"
           : "flex-start",
-    gap: 8,
     padding:
       isEnabled && effectiveSpec.boxStyle !== "none"
         ? "8px 11px"
@@ -326,7 +329,7 @@ export const HeadingDecorationBuilder: React.FC<
     borderRadius: isEnabled ? `${radiusPx}px` : 0,
     boxShadow:
       isEnabled && effectiveSpec.dropShadow && effectiveSpec.boxStyle !== "none"
-        ? "0 3px 10px rgba(15, 23, 42, 0.16)"
+        ? "0 3px 10px rgba(0, 0, 0, 0.16)"
         : "none",
     textAlign: effectiveSpec.align ?? "left",
     background: !isEnabled
@@ -370,14 +373,10 @@ export const HeadingDecorationBuilder: React.FC<
     if (effectiveSpec.numShape === "giant") {
       return (
         <span
+          className="wq-hdeco-pv-giant"
           style={{
-            fontSize: 22,
-            fontWeight: 800,
-            lineHeight: 1,
             color: isDarkBox ? numTextColor : accentColor,
-            paddingInlineEnd: 8,
             borderInlineEnd: `2px solid ${isDarkBox ? "rgba(255,255,255,0.55)" : secondaryColor}`,
-            flexShrink: 0,
           }}
         >
           {levelMeta.sampleNum}
@@ -392,26 +391,18 @@ export const HeadingDecorationBuilder: React.FC<
     const isSquare = effectiveSpec.numShape === "square";
     return (
       <span
+        className="wq-hdeco-pv-badge"
         style={{
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
           background: bg,
           color: numTextColor,
-          fontWeight: 700,
-          fontSize: 11,
-          lineHeight: 1,
           minWidth: isCircle || isHex ? 24 : 22,
           height: isCircle || isHex ? 24 : 22,
           padding: isCircle || isHex ? "0 4px" : isRibbon ? "0 11px 0 7px" : "0 7px",
-          borderRadius: isCircle
+          borderRadius: isCircle || isPill
             ? "999px"
-            : isPill
-              ? "999px"
-              : isSquare || isHex || isRibbon
-                ? "0px"
-                : `${Math.max(2, Math.min(8, radiusPx))}px`,
+            : isSquare || isHex || isRibbon
+              ? "0px"
+              : `${Math.max(2, Math.min(8, radiusPx))}px`,
           border: isDarkBox ? "1px solid rgba(255,255,255,0.45)" : "none",
           clipPath: isHex
             ? "polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0% 50%)"
@@ -420,7 +411,7 @@ export const HeadingDecorationBuilder: React.FC<
               : undefined,
           boxShadow:
             effectiveSpec.dropShadow && effectiveSpec.boxStyle === "none"
-              ? "0 2px 5px rgba(15, 23, 42, 0.22)"
+              ? "0 2px 5px rgba(0, 0, 0, 0.22)"
               : undefined,
         }}
       >
@@ -542,6 +533,7 @@ export const HeadingDecorationBuilder: React.FC<
           </span>
           <button
             type="button"
+            aria-pressed={previewStarred}
             className={`wq-hdeco-star-toggle ${previewStarred ? "active" : ""}`}
             onClick={() => setPreviewStarred((v) => !v)}
             title={pickLang(
@@ -558,26 +550,22 @@ export const HeadingDecorationBuilder: React.FC<
         </div>
 
         <div className="wq-hdeco-preview-paper">
-          <div style={previewBoxStyle}>
+          <div className="wq-hdeco-pv-box" style={previewBoxStyle}>
             {renderPreviewBadge()}
-            <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="wq-hdeco-pv-copy">
               {isEnabled && !previewStarred && cleanPrefix && compactBadge && (
                 <div
+                  className="wq-hdeco-pv-prefix"
                   style={{
-                    fontSize: 9.5,
-                    letterSpacing: "0.06em",
-                    textTransform: "uppercase",
-                    fontWeight: 600,
                     color: isDarkBox ? "rgba(255,255,255,0.82)" : secondaryColor,
-                    marginBottom: 1,
                   }}
                 >
                   {cleanPrefix}
                 </div>
               )}
               <div
+                className="wq-hdeco-pv-title"
                 style={{
-                  fontWeight: 700,
                   fontSize:
                     activeLevel === "part" || activeLevel === "chapter"
                       ? 14.5
@@ -585,11 +573,10 @@ export const HeadingDecorationBuilder: React.FC<
                         ? 13.5
                         : 12.5,
                   color: isEnabled ? textColor : primaryHex,
-                  lineHeight: 1.25,
                 }}
               >
                 {!isEnabled && !previewStarred && (
-                  <span style={{ color: accentPaletteHex, marginInlineEnd: 5 }}>
+                  <span className="wq-hdeco-pv-num" style={{ color: accentPaletteHex }}>
                     {levelMeta.sampleNum}.
                   </span>
                 )}
@@ -599,15 +586,8 @@ export const HeadingDecorationBuilder: React.FC<
             {isEnabled && effectiveSpec.lineStyle === "accent-line" && (
               <span
                 aria-hidden="true"
-                style={{
-                  position: "absolute",
-                  insetInlineStart: 0,
-                  bottom: -1,
-                  width: 44,
-                  height: 2.5,
-                  background: accentColor,
-                  borderRadius: 2,
-                }}
+                className="wq-hdeco-pv-accent-line"
+                style={{ background: accentColor }}
               />
             )}
           </div>
@@ -773,11 +753,19 @@ export const HeadingDecorationBuilder: React.FC<
                 <button
                   key={al}
                   type="button"
+                  aria-pressed={(effectiveSpec.align ?? "left") === al}
+                  aria-label={al}
                   className={`wq-hdeco-mini-pill ${(effectiveSpec.align ?? "left") === al ? "active" : ""}`}
                   onClick={() => patchSpec({ align: al })}
                   title={al}
                 >
-                  {al === "left" ? "G" : al === "center" ? "C" : "D"}
+                  {al === "left" ? (
+                    <IconAlignLeft size={12} />
+                  ) : al === "center" ? (
+                    <IconAlignCenter size={12} />
+                  ) : (
+                    <IconAlignRight size={12} />
+                  )}
                 </button>
               ))}
             </div>
@@ -844,12 +832,15 @@ export const HeadingDecorationBuilder: React.FC<
               onOpenTikzForLevel(activeLevel, seed);
             }}
           >
-            {pickLang(
-              uiLang,
-              "Éditer librement en TikZ",
-              "Edit freely in TikZ",
-              "تعديل حر في TikZ",
-            )}
+            <IconTikz size={14} />
+            <span>
+              {pickLang(
+                uiLang,
+                "Éditer librement en TikZ",
+                "Edit freely in TikZ",
+                "تعديل حر في TikZ",
+              )}
+            </span>
           </button>
         )}
         {isEnabled && (
@@ -858,7 +849,8 @@ export const HeadingDecorationBuilder: React.FC<
             className="wq-btn-inline wq-hdeco-reset-btn"
             onClick={() => commitLevelSpec(null)}
           >
-            {pickLang(uiLang, "Réinitialiser", "Reset", "إعادة ضبط")}
+            <IconRefresh size={12} />
+            <span>{pickLang(uiLang, "Réinitialiser", "Reset", "إعادة ضبط")}</span>
           </button>
         )}
       </div>

@@ -108,24 +108,16 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
       lineHeight: 1.25,
     };
 
-    const wrapStyle: React.CSSProperties = {
-      cursor: onSelectLevel ? "pointer" : "default",
-      padding: "4px 6px",
-      borderRadius: 4,
-      outline: isSelected ? "1.5px solid #2563eb" : "1px solid transparent",
-      marginBottom: 8,
-    };
+    const slotClass = `wq-struct-pv-slot${onSelectLevel ? " is-clickable" : ""}${isSelected ? " is-selected" : ""}`;
 
     if (vStyle === "giant-number") {
       return (
-        <div style={wrapStyle} onClick={() => onSelectLevel?.(lvl)}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className={slotClass} onClick={() => onSelectLevel?.(lvl)}>
+          <div className="wq-struct-pv-giant-row">
             {numStr && (
               <span
+                className="wq-struct-pv-giant-num"
                 style={{
-                  fontSize: 28,
-                  fontWeight: 800,
-                  lineHeight: 1,
                   color: numColor,
                   fontFamily: resolveHeadingFont(style, config),
                 }}
@@ -133,7 +125,10 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
                 {numStr}
               </span>
             )}
-            <div style={{ borderLeft: `2px solid ${ruleColor}`, paddingLeft: 8, ...baseTextStyle }}>
+            <div
+              className="wq-struct-pv-giant-title"
+              style={{ borderInlineStart: `2px solid ${ruleColor}`, ...baseTextStyle }}
+            >
               {sampleTitle}
             </div>
           </div>
@@ -143,20 +138,10 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
 
     if (vStyle === "color-banner") {
       return (
-        <div style={wrapStyle} onClick={() => onSelectLevel?.(lvl)}>
+        <div className={slotClass} onClick={() => onSelectLevel?.(lvl)}>
           {labelStr && (
-            <div style={{ marginBottom: 4, textAlign: style.align }}>
-              <span
-                style={{
-                  display: "inline-block",
-                  background: numColor,
-                  color: "#ffffff",
-                  fontSize: 9.5,
-                  fontWeight: 700,
-                  padding: "2px 7px",
-                  borderRadius: 2,
-                }}
-              >
+            <div className="wq-struct-pv-banner-wrap" style={{ textAlign: style.align }}>
+              <span className="wq-struct-pv-banner-pill" style={{ background: numColor }}>
                 {labelStr}
               </span>
             </div>
@@ -176,18 +161,9 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
 
     if (vStyle === "double-rule") {
       return (
-        <div style={wrapStyle} onClick={() => onSelectLevel?.(lvl)}>
+        <div className={slotClass} onClick={() => onSelectLevel?.(lvl)}>
           {labelStr && (
-            <div
-              style={{
-                textAlign: "center",
-                fontSize: 10,
-                fontVariant: "small-caps",
-                letterSpacing: "0.06em",
-                color: numColor,
-                marginBottom: 3,
-              }}
-            >
+            <div className="wq-struct-pv-double-lbl" style={{ color: numColor }}>
               {labelStr}
             </div>
           )}
@@ -208,27 +184,15 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
 
     if (vStyle === "academic-frame") {
       return (
-        <div style={wrapStyle} onClick={() => onSelectLevel?.(lvl)}>
+        <div className={slotClass} onClick={() => onSelectLevel?.(lvl)}>
           <div
-            style={{
-              border: `1.2px solid ${numColor}`,
-              padding: "5px 8px",
-              position: "relative",
-              marginTop: 4,
-            }}
+            className="wq-struct-pv-frame"
+            style={{ border: `1.2px solid ${numColor}` }}
           >
             {labelStr && (
               <span
-                style={{
-                  position: "absolute",
-                  top: -7,
-                  left: 8,
-                  background: pageBg,
-                  padding: "0 4px",
-                  fontSize: 9,
-                  fontVariant: "small-caps",
-                  color: numColor,
-                }}
+                className="wq-struct-pv-frame-lbl"
+                style={{ background: pageBg, color: numColor }}
               >
                 {labelStr}
               </span>
@@ -241,16 +205,18 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
 
     if (vStyle === "left-bar") {
       return (
-        <div style={wrapStyle} onClick={() => onSelectLevel?.(lvl)}>
+        <div className={slotClass} onClick={() => onSelectLevel?.(lvl)}>
           <div
+            className="wq-struct-pv-leftbar"
             style={{
-              borderLeft: `4px solid ${numColor}`,
-              paddingLeft: 8,
+              borderInlineStart: `4px solid ${numColor}`,
               ...baseTextStyle,
             }}
           >
             {labelStr && (
-              <span style={{ color: numColor, marginRight: 6 }}>{labelStr}</span>
+              <span className="wq-struct-pv-prefix" style={{ color: numColor }}>
+                {labelStr}
+              </span>
             )}
             <span>{sampleTitle}</span>
           </div>
@@ -260,17 +226,22 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
 
     // classic
     return (
-      <div style={wrapStyle} onClick={() => onSelectLevel?.(lvl)}>
+      <div className={slotClass} onClick={() => onSelectLevel?.(lvl)}>
         <div
           style={{
             ...baseTextStyle,
-            borderBottom: style.rule === "bottom" || style.rule === "top-bottom" ? `1px solid ${ruleColor}` : "none",
+            borderBottom:
+              style.rule === "bottom" || style.rule === "top-bottom"
+                ? `1px solid ${ruleColor}`
+                : "none",
             borderTop: style.rule === "top-bottom" ? `1px solid ${ruleColor}` : "none",
             padding: style.rule === "none" ? 0 : "2px 0",
           }}
         >
           {labelStr && (
-            <span style={{ color: numColor, marginRight: 6 }}>{labelStr}</span>
+            <span className="wq-struct-pv-prefix" style={{ color: numColor }}>
+              {labelStr}
+            </span>
           )}
           <span>{sampleTitle}</span>
         </div>
@@ -282,27 +253,14 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
 
   return (
     <div
+      className="wq-struct-pv-card"
       style={{
         background: pageBg,
         color: bodyColor,
-        border: "1px solid #334155",
-        borderRadius: 8,
-        padding: "12px 14px",
         fontFamily: fontCss(config.fonts.main),
-        boxShadow: "0 6px 18px rgba(0, 0, 0, 0.25)",
       }}
     >
-      <div
-        style={{
-          fontSize: 9.5,
-          textTransform: "uppercase",
-          letterSpacing: "0.06em",
-          color: "#64748b",
-          marginBottom: 8,
-          display: "flex",
-          justifyContent: "space-between",
-        }}
-      >
+      <div className="wq-struct-pv-head">
         <span>Aperçu live — Structure &amp; Paragraphes</span>
         <span>Cliquez un niveau</span>
       </div>
@@ -316,13 +274,7 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
       {/* SECTION */}
       <div
         onClick={() => onSelectLevel?.("section")}
-        style={{
-          cursor: onSelectLevel ? "pointer" : "default",
-          padding: "3px 6px",
-          borderRadius: 4,
-          outline: activeLevel === "section" ? "1.5px solid #2563eb" : "1px solid transparent",
-          marginBottom: 6,
-        }}
+        className={`wq-struct-pv-slot${onSelectLevel ? " is-clickable" : ""}${activeLevel === "section" ? " is-selected" : ""}`}
       >
         <div
           style={{
@@ -333,9 +285,12 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
             fontVariant: secStyle.smallCaps ? "small-caps" : "normal",
             textAlign: secStyle.align,
             color: secColor,
-            borderBottom: secStyle.rule === "bottom" || secStyle.rule === "top-bottom" ? `1px solid ${ruleColor}` : "none",
-            borderLeft: secStyle.rule === "left-bar" ? `3px solid ${ruleColor}` : "none",
-            paddingLeft: secStyle.rule === "left-bar" ? 6 : 0,
+            borderBottom:
+              secStyle.rule === "bottom" || secStyle.rule === "top-bottom"
+                ? `1px solid ${ruleColor}`
+                : "none",
+            borderInlineStart: secStyle.rule === "left-bar" ? `3px solid ${ruleColor}` : "none",
+            paddingInlineStart: secStyle.rule === "left-bar" ? 6 : 0,
             paddingBottom: secStyle.rule === "bottom" ? 2 : 0,
           }}
         >
@@ -347,19 +302,11 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
       {/* BODY PARAGRAPHS + \paragraph{} */}
       <div
         onClick={() => onSelectLevel?.("paragraph")}
-        style={{
-          cursor: onSelectLevel ? "pointer" : "default",
-          padding: "4px 6px",
-          borderRadius: 4,
-          outline: activeLevel === "paragraph" ? "1.5px solid #2563eb" : "1px solid transparent",
-          fontSize: 10.5,
-          lineHeight,
-          textAlign,
-        }}
+        className={`wq-struct-pv-slot wq-struct-pv-body-slot${onSelectLevel ? " is-clickable" : ""}${activeLevel === "paragraph" ? " is-selected" : ""}`}
+        style={{ lineHeight, textAlign }}
       >
         <p
           style={{
-            margin: 0,
             marginBottom: parSkipPx,
             textIndent: indentFirst ? `${parIndentEm}em` : "0em",
           }}
@@ -369,7 +316,6 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
         </p>
         <p
           style={{
-            margin: 0,
             marginBottom: parSkipPx,
             textIndent: `${parIndentEm}em`,
           }}
@@ -379,16 +325,16 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
         </p>
 
         {/* \paragraph{} preview */}
-        <div style={{ marginTop: 4 }}>
+        <div className="wq-struct-pv-para-preview">
           {pMode === "hang" ? (
             <>
               <div
+                className="wq-struct-pv-para-hang"
                 style={{
                   fontFamily: resolveHeadingFont(paraHeadStyle, config),
                   fontWeight: paraHeadStyle.bold ? 700 : 400,
                   fontStyle: paraHeadStyle.italic ? "italic" : "normal",
                   color: paraHeadColor,
-                  marginBottom: 2,
                 }}
               >
                 Remarque importante
@@ -400,14 +346,14 @@ export const StructurePreviewCard: React.FC<StructurePreviewCardProps> = ({
           ) : (
             <div>
               <span
+                className="wq-struct-pv-para-runin"
                 style={{
                   fontFamily: resolveHeadingFont(paraHeadStyle, config),
                   fontWeight: paraHeadStyle.bold ? 700 : 400,
                   fontStyle: paraHeadStyle.italic ? "italic" : "normal",
                   color: paraHeadColor,
-                  borderLeft: pMode === "accent" ? `2.5px solid ${paraHeadNumColor}` : "none",
-                  paddingLeft: pMode === "accent" ? 5 : 0,
-                  marginRight: 5,
+                  borderInlineStart: pMode === "accent" ? `2.5px solid ${paraHeadNumColor}` : "none",
+                  paddingInlineStart: pMode === "accent" ? 5 : 0,
                 }}
               >
                 Remarque importante.
