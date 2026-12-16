@@ -9,6 +9,7 @@ import type {
   WathiqaFigureSpec,
 } from "../../packages/transpilers/index.ts";
 import { UI_TRANSLATIONS } from "../i18n/index.ts";
+import type { MathEquationKind } from "../editor/math/mathEquationModel.ts";
 import { IconClose, IconSave } from "./UiIcons.tsx";
 import type { CreatedProDocumentPayload } from "../panels/NewDocumentWizardModal.tsx";
 import { useCompilerStore } from "../stores/useCompilerStore.ts";
@@ -47,6 +48,12 @@ const LazyTexEnvPanel = lazy(() =>
 const LazyBibManagerPanel = lazy(() =>
   import("../panels/BibManagerPanel.tsx").then((m) => ({
     default: m.BibManagerPanel,
+  })),
+);
+
+const LazyMathEquationModal = lazy(() =>
+  import("../panels/MathEquationModal.tsx").then((m) => ({
+    default: m.MathEquationModal,
   })),
 );
 
@@ -114,6 +121,12 @@ export interface AppModalsHostProps {
     applyStyleToDoc: boolean,
   ) => Promise<void>;
   onInsertCitation: (citeLatex: string) => void;
+  onInsertEquation: (payload: {
+    rawLatex: string;
+    innerLatex: string;
+    kind: MathEquationKind;
+    requiredPackages: ("amsmath" | "amssymb")[];
+  }) => void;
 }
 
 export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
@@ -132,6 +145,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
   onInstallPackage,
   onSaveBibEntries,
   onInsertCitation,
+  onInsertEquation,
 }) => {
   const {
     uiLang,
@@ -145,6 +159,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
     showCoverPageStudio,
     showTexEnvModal,
     showBibManager,
+    showMathEquationModal,
+    mathEquationEditTarget,
     tikzInitialHeadingLevel,
     tikzInitialHeadingFigure,
     tikzEditTarget,
@@ -157,6 +173,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
     setShowCoverPageStudio,
     setShowTexEnvModal,
     setShowBibManager,
+    closeMathEquationModal,
   } = useUiStore(
     useShallow((s) => ({
       uiLang: s.uiLang,
@@ -170,6 +187,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
       showCoverPageStudio: s.showCoverPageStudio,
       showTexEnvModal: s.showTexEnvModal,
       showBibManager: s.showBibManager,
+      showMathEquationModal: s.showMathEquationModal,
+      mathEquationEditTarget: s.mathEquationEditTarget,
       tikzInitialHeadingLevel: s.tikzInitialHeadingLevel,
       tikzInitialHeadingFigure: s.tikzInitialHeadingFigure,
       tikzEditTarget: s.tikzEditTarget,
@@ -182,6 +201,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
       setShowCoverPageStudio: s.setShowCoverPageStudio,
       setShowTexEnvModal: s.setShowTexEnvModal,
       setShowBibManager: s.setShowBibManager,
+      closeMathEquationModal: s.closeMathEquationModal,
     })),
   );
 
@@ -439,6 +459,27 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
             onSaveBibEntries={onSaveBibEntries}
             onInsertCitation={onInsertCitation}
             onClose={() => setShowBibManager(false)}
+          />
+        </Suspense>
+      )}
+
+      {showMathEquationModal && (
+        <Suspense
+          fallback={<ModalLoadingFallback label={t.mathEqModalTitle} />}
+        >
+          <LazyMathEquationModal
+            uiLang={uiLang}
+            initialRawLatex={mathEquationEditTarget?.initialRawLatex}
+            initialKind={mathEquationEditTarget?.initialKind}
+            onInsert={(payload) => {
+              if (mathEquationEditTarget?.commitLatex) {
+                mathEquationEditTarget.commitLatex(payload.rawLatex, payload.kind);
+              } else {
+                onInsertEquation(payload);
+              }
+              closeMathEquationModal();
+            }}
+            onClose={closeMathEquationModal}
           />
         </Suspense>
       )}

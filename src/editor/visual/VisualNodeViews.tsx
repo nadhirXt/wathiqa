@@ -31,13 +31,20 @@ import {
   IconTrash,
 } from "../../components/UiIcons.tsx";
 import { readProjectImageBlobUrl } from "../../fsClient.ts";
-import type { UiLang } from "../../i18n/translations.ts";
+import { UI_TRANSLATIONS, type UiLang } from "../../i18n/translations.ts";
 import {
   consumePendingInlineMathAutoEdit,
   registerActiveMathInput,
   unregisterActiveMathInput,
   type ActiveMathInputHandle,
 } from "../math/activeMathInput.ts";
+import {
+  detectRequiredMathPackages,
+  formatLatexEquation,
+  parseLatexEquation,
+  type MathEquationKind,
+} from "../math/mathEquationModel.ts";
+import { MathLiveField } from "../math/MathLiveField.tsx";
 import type { LatexOutline } from "../outline/latexOutline.ts";
 import type { SmartBlockKind } from "./latexTiptapCodec.ts";
 import { safeRenderMathIntoElement } from "./safeKatex.ts";
@@ -67,6 +74,11 @@ export interface VisualEditorContextValue {
     payload: TikzEmbeddedPayload,
     commitLatex: (nextLatex: string) => void,
   ) => void;
+  onOpenMathEquationModal?: (opts: {
+    initialRawLatex: string;
+    initialKind: MathEquationKind;
+    commitLatex: (nextRawLatex: string, kind: MathEquationKind) => void;
+  }) => void;
   onEnsurePackages?: (packages: readonly string[]) => void;
 }
 
@@ -79,46 +91,19 @@ export const VisualEditorContext = createContext<VisualEditorContextValue>({
   bibEntriesCount: 0,
 });
 
-function extractMathInnerAndKind(
-  rawLatex: string,
-  fallbackKind: string,
-): { kind: string; inner: string } {
-  const trimmed = rawLatex.trim();
-  if (trimmed.startsWith("$$") && trimmed.endsWith("$$") && trimmed.length >= 4) {
-    return { kind: "$$", inner: trimmed.slice(2, -2).trim() };
-  }
-  if (trimmed.startsWith("\\[") && trimmed.endsWith("\\]") && trimmed.length >= 4) {
-    return { kind: "\\[", inner: trimmed.slice(2, -2).trim() };
-  }
-  const m = /^\\begin\{([^}\s]+)\}([\s\S]*)\\end\{\1\}$/.exec(trimmed);
-  if (m) {
-    return { kind: m[1]!, inner: (m[2] ?? "").trim() };
-  }
-  return { kind: fallbackKind || "equation", inner: trimmed };
-}
-
-function wrapMathInnerWithKind(kind: string, inner: string): string {
-  const clean = inner.trim();
-  if (kind === "$$") {
-    return `$$\n${clean}\n$$`;
-  }
-  if (kind === "\\[") {
-    return `\\[\n${clean}\n\\]`;
-  }
-  return `\\begin{${kind}}\n  ${clean}\n\\end{${kind}}`;
-}
-
 export function MathBlockView({ node, updateAttributes, selected }: ReactNodeViewProps) {
-  const { uiLang } = useContext(VisualEditorContext);
+  const { uiLang, onEnsurePackages, onOpenMathEquationModal } = useContext(VisualEditorContext);
+  const t = UI_TRANSLATIONS[uiLang];
   const rawLatex = String(node.attrs.rawLatex ?? "$$\nE = mc^2\n$$");
-  const envName = String(node.attrs.envName ?? "equation");
+  const envName = String(node.attrs.envName ?? "equation") as MathEquationKind;
   const [editing, setEditing] = useState(false);
+  const [editMode, setEditMode] = useState<"visual" | "latex">("visual");
   const parsed = useMemo(
-    () => extractMathInnerAndKind(rawLatex, envName),
+    () => parseLatexEquation(rawLatex, envName),
     [rawLatex, envName],
   );
   const [draftInner, setDraftInner] = useState(parsed.inner);
-  const [draftKind, setDraftKind] = useState(parsed.kind);
+  const [draftKind, setDraftKind] = useState<MathEquationKind>(parsed.kind);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const editPreviewRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -126,7 +111,7 @@ export function MathBlockView({ node, updateAttributes, selected }: ReactNodeVie
   draftInnerRef.current = draftInner;
 
   useEffect(() => {
-    if (!editing) return;
+    if (!editing || editMode !== "latex") return;
     const handle: ActiveMathInputHandle = {
       insertLatex: (latex, cursorOffset) => {
         const el = textareaRef.current;
@@ -146,24 +131,35 @@ export function MathBlockView({ node, updateAttributes, selected }: ReactNodeVie
     };
     registerActiveMathInput(handle);
     return () => unregisterActiveMathInput(handle);
-  }, [editing]);
+  }, [editing, editMode]);
 
   useEffect(() => {
     setDraftInner(parsed.inner);
     setDraftKind(parsed.kind);
   }, [parsed.inner, parsed.kind]);
 
-  const activeRaw = editing ? wrapMathInnerWithKind(draftKind, draftInner) : rawLatex;
+  const activeRaw = editing
+    ? formatLatexEquation(draftKind, draftInner, parsed)
+    : rawLatex;
 
   useEffect(() => {
-    const target = editing ? editPreviewRef.current : previewRef.current;
+    const target =
+      editing && editMode === "latex"
+        ? editPreviewRef.current
+        : !editing
+          ? previewRef.current
+          : null;
     if (target) {
       safeRenderMathIntoElement(target, activeRaw, true);
     }
-  }, [activeRaw, editing]);
+  }, [activeRaw, editing, editMode]);
 
   const commitEdit = () => {
-    const nextRaw = wrapMathInnerWithKind(draftKind, draftInner);
+    const nextRaw = formatLatexEquation(draftKind, draftInner, parsed);
+    const pkgs = detectRequiredMathPackages(nextRaw);
+    if (pkgs.length > 0) {
+      onEnsurePackages?.(pkgs);
+    }
     updateAttributes({ rawLatex: nextRaw, envName: draftKind });
     setEditing(false);
   };
@@ -204,7 +200,7 @@ export function MathBlockView({ node, updateAttributes, selected }: ReactNodeVie
           <div className="wq-vis-card-editor-bar">
             <select
               value={draftKind}
-              onChange={(e) => setDraftKind(e.target.value)}
+              onChange={(e) => setDraftKind(e.target.value as MathEquationKind)}
               className="wq-vis-mini-select"
             >
               <option value="equation">equation</option>
@@ -215,6 +211,41 @@ export function MathBlockView({ node, updateAttributes, selected }: ReactNodeVie
               <option value="\[">\[ ... \]</option>
             </select>
             <div className="wq-vis-card-editor-actions">
+              <button
+                type="button"
+                className={`wq-vis-mini-btn ${editMode === "visual" ? "is-primary" : ""}`}
+                onClick={() => setEditMode("visual")}
+              >
+                {t.mathEqVisualModeBtn}
+              </button>
+              <button
+                type="button"
+                className={`wq-vis-mini-btn ${editMode === "latex" ? "is-primary" : ""}`}
+                onClick={() => setEditMode("latex")}
+              >
+                {t.mathEqLatexModeBtn}
+              </button>
+              {onOpenMathEquationModal && (
+                <button
+                  type="button"
+                  className="wq-vis-mini-btn"
+                  onClick={() => {
+                    const currentRaw = formatLatexEquation(draftKind, draftInner, parsed);
+                    setEditing(false);
+                    onOpenMathEquationModal({
+                      initialRawLatex: currentRaw,
+                      initialKind: draftKind,
+                      commitLatex: (nextRaw, nextKind) => {
+                        const pkgs = detectRequiredMathPackages(nextRaw);
+                        if (pkgs.length > 0) onEnsurePackages?.(pkgs);
+                        updateAttributes({ rawLatex: nextRaw, envName: nextKind });
+                      },
+                    });
+                  }}
+                >
+                  {t.mathEqOpenBuilderBtn}
+                </button>
+              )}
               <button
                 type="button"
                 className="wq-vis-mini-btn is-primary"
@@ -235,24 +266,41 @@ export function MathBlockView({ node, updateAttributes, selected }: ReactNodeVie
               </button>
             </div>
           </div>
-          <textarea
-            ref={textareaRef}
-            className="wq-vis-code-textarea"
-            rows={3}
-            value={draftInner}
-            onChange={(e) => setDraftInner(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                e.preventDefault();
-                commitEdit();
-              } else if (e.key === "Escape") {
-                e.preventDefault();
+          {editMode === "visual" ? (
+            <MathLiveField
+              value={draftInner}
+              onChange={setDraftInner}
+              onSubmit={commitEdit}
+              onEscape={() => {
+                setDraftInner(parsed.inner);
+                setDraftKind(parsed.kind);
                 setEditing(false);
-              }
-            }}
-            autoFocus
-          />
-          <div ref={editPreviewRef} className="wq-vis-katex-live-preview" />
+              }}
+              autoFocus
+              ariaLabel={t.mathEqModalTitle}
+            />
+          ) : (
+            <>
+              <textarea
+                ref={textareaRef}
+                className="wq-vis-code-textarea"
+                rows={3}
+                value={draftInner}
+                onChange={(e) => setDraftInner(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                    e.preventDefault();
+                    commitEdit();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setEditing(false);
+                  }
+                }}
+                autoFocus
+              />
+              <div ref={editPreviewRef} className="wq-vis-katex-live-preview" />
+            </>
+          )}
         </div>
       )}
     </NodeViewWrapper>
@@ -260,42 +308,42 @@ export function MathBlockView({ node, updateAttributes, selected }: ReactNodeVie
 }
 
 export function InlineMathView({ node, updateAttributes, selected }: ReactNodeViewProps) {
+  const { uiLang, onEnsurePackages, onOpenMathEquationModal } = useContext(VisualEditorContext);
+  const t = UI_TRANSLATIONS[uiLang];
   const rawLatex = String(node.attrs.rawLatex ?? "$x$");
+  const parsed = useMemo(() => parseLatexEquation(rawLatex, "$"), [rawLatex]);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(rawLatex);
+  const [editMode, setEditMode] = useState<"visual" | "latex">("visual");
+  const [draftInner, setDraftInner] = useState(parsed.inner);
   const spanRef = useRef<HTMLSpanElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const pendingCaretRef = useRef<number | null>(null);
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
+  const draftInnerRef = useRef(draftInner);
+  draftInnerRef.current = draftInner;
 
   useEffect(() => {
-    setDraft(rawLatex);
-  }, [rawLatex]);
+    setDraftInner(parsed.inner);
+  }, [parsed.inner]);
 
   useEffect(() => {
     const offset = consumePendingInlineMathAutoEdit(rawLatex);
     if (offset !== null) {
       pendingCaretRef.current = offset;
-      setDraft(rawLatex);
+      setDraftInner(parsed.inner);
       setEditing(true);
     }
-  }, [rawLatex]);
+  }, [rawLatex, parsed.inner]);
 
   useEffect(() => {
-    if (!editing) return;
+    if (!editing || editMode !== "latex") return;
     const handle: ActiveMathInputHandle = {
       insertLatex: (latex, cursorOffset) => {
         const el = inputRef.current;
-        const current = draftRef.current;
-        const defaultPos =
-          current.endsWith("$") && current.length >= 2
-            ? current.length - 1
-            : current.length;
-        const start = el?.selectionStart ?? defaultPos;
+        const current = draftInnerRef.current;
+        const start = el?.selectionStart ?? current.length;
         const end = el?.selectionEnd ?? start;
         const next = `${current.slice(0, start)}${latex}${current.slice(end)}`;
-        setDraft(next);
+        setDraftInner(next);
         const nextCaret = start + (cursorOffset ?? latex.length);
         requestAnimationFrame(() => {
           if (inputRef.current) {
@@ -307,7 +355,7 @@ export function InlineMathView({ node, updateAttributes, selected }: ReactNodeVi
     };
     registerActiveMathInput(handle);
     if (pendingCaretRef.current !== null) {
-      const pos = pendingCaretRef.current;
+      const pos = Math.max(0, pendingCaretRef.current - 1);
       pendingCaretRef.current = null;
       requestAnimationFrame(() => {
         if (inputRef.current) {
@@ -317,7 +365,7 @@ export function InlineMathView({ node, updateAttributes, selected }: ReactNodeVi
       });
     }
     return () => unregisterActiveMathInput(handle);
-  }, [editing]);
+  }, [editing, editMode]);
 
   useEffect(() => {
     if (!editing && spanRef.current) {
@@ -326,12 +374,13 @@ export function InlineMathView({ node, updateAttributes, selected }: ReactNodeVi
   }, [editing, rawLatex]);
 
   const commit = () => {
-    const trimmed = draft.trim() || "$x$";
-    const normalized =
-      trimmed.startsWith("$") || trimmed.startsWith("\\(")
-        ? trimmed
-        : `$${trimmed}$`;
-    updateAttributes({ rawLatex: normalized });
+    const cleanInner = draftInner.trim() || "x";
+    const nextRaw = formatLatexEquation(parsed.kind, cleanInner, parsed);
+    const pkgs = detectRequiredMathPackages(nextRaw);
+    if (pkgs.length > 0) {
+      onEnsurePackages?.(pkgs);
+    }
+    updateAttributes({ rawLatex: nextRaw });
     setEditing(false);
   };
 
@@ -352,25 +401,79 @@ export function InlineMathView({ node, updateAttributes, selected }: ReactNodeVi
         />
       ) : (
         <span className="wq-vis-inline-edit-wrap" contentEditable={false}>
-          <input
-            ref={inputRef}
-            type="text"
-            className="wq-vis-inline-input"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                commit();
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                setDraft(rawLatex);
+          {editMode === "visual" ? (
+            <MathLiveField
+              inline
+              value={draftInner}
+              onChange={setDraftInner}
+              onSubmit={commit}
+              onEscape={() => {
+                setDraftInner(parsed.inner);
                 setEditing(false);
-              }
-            }}
-            onBlur={commit}
-            autoFocus
-          />
+              }}
+              autoFocus
+              ariaLabel={t.mathEqModalTitle}
+            />
+          ) : (
+            <input
+              ref={inputRef}
+              type="text"
+              className="wq-vis-inline-input"
+              value={draftInner}
+              onChange={(e) => setDraftInner(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  commit();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  setDraftInner(parsed.inner);
+                  setEditing(false);
+                }
+              }}
+              autoFocus
+            />
+          )}
+          <button
+            type="button"
+            className="wq-vis-mini-btn"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setEditMode((m) => (m === "visual" ? "latex" : "visual"))}
+            title={editMode === "visual" ? t.mathEqLatexModeBtn : t.mathEqVisualModeBtn}
+          >
+            {editMode === "visual" ? "TeX" : "Vis"}
+          </button>
+          {onOpenMathEquationModal && (
+            <button
+              type="button"
+              className="wq-vis-mini-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const currentRaw = formatLatexEquation(parsed.kind, draftInner, parsed);
+                setEditing(false);
+                onOpenMathEquationModal({
+                  initialRawLatex: currentRaw,
+                  initialKind: parsed.kind,
+                  commitLatex: (nextRaw) => {
+                    const pkgs = detectRequiredMathPackages(nextRaw);
+                    if (pkgs.length > 0) onEnsurePackages?.(pkgs);
+                    updateAttributes({ rawLatex: nextRaw });
+                  },
+                });
+              }}
+              title={t.mathEqModalTitle}
+            >
+              ∞
+            </button>
+          )}
+          <button
+            type="button"
+            className="wq-vis-mini-btn is-primary"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={commit}
+          >
+            OK
+          </button>
         </span>
       )}
     </NodeViewWrapper>

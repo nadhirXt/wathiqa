@@ -31,6 +31,10 @@ import {
   insertIntoActiveMathInput,
   setPendingInlineMathAutoEdit,
 } from "../math/activeMathInput.ts";
+import {
+  isInlineEquationKind,
+  type MathEquationKind,
+} from "../math/mathEquationModel.ts";
 import type { LatexOutline } from "../outline/latexOutline.ts";
 import type { DocumentClassInfo } from "./latexDocumentActions.ts";
 import {
@@ -47,6 +51,7 @@ import { type DocumentLayoutUpdate, WordRibbon } from "./WordRibbon.tsx";
 export interface WordVisualEditorHandle {
   jumpToLine: (lineNumber: number) => void;
   insertLatexBlockAtCursor: (latexBlock: string) => void;
+  insertEquation: (rawLatex: string, kind: MathEquationKind) => void;
   insertMathSymbol: (payload: {
     latex: string;
     cursorOffset: number;
@@ -149,6 +154,11 @@ export interface WordVisualEditorProps {
   onOpenAdvancedTableTool: () => void;
   showMathSymbols?: boolean;
   onToggleMathSymbols?: () => void;
+  onOpenMathEquationModal?: (opts?: {
+    initialRawLatex?: string;
+    initialKind?: MathEquationKind;
+    commitLatex?: (nextRawLatex: string, kind: MathEquationKind) => void;
+  }) => void;
   onDropImageFiles?: (files: FileList) => void;
 }
 
@@ -260,6 +270,7 @@ export const WordVisualEditor = memo(
     onOpenAdvancedTableTool,
     showMathSymbols,
     onToggleMathSymbols,
+    onOpenMathEquationModal,
     onDropImageFiles,
   },
   ref,
@@ -904,6 +915,25 @@ export const WordVisualEditor = memo(
           editor.chain().focus().insertContent(nodes).run();
         }
       },
+      insertEquation(rawLatex: string, kind: MathEquationKind) {
+        if (!editor) return;
+        if (isInlineEquationKind(kind)) {
+          editor
+            .chain()
+            .focus()
+            .insertContent({ type: "inlineMath", attrs: { rawLatex } })
+            .run();
+        } else {
+          editor
+            .chain()
+            .focus()
+            .insertContent({
+              type: "mathBlock",
+              attrs: { rawLatex, envName: kind },
+            })
+            .run();
+        }
+      },
       insertMathSymbol({ latex, cursorOffset, isStructure, pkg }) {
         if (pkg) {
           onEnsurePackages?.([pkg]);
@@ -967,6 +997,7 @@ export const WordVisualEditor = memo(
       onOpenCoverPageStudio,
       onOpenCodeWindow: onSwitchToCodeMode,
       onEditTikzBlock,
+      onOpenMathEquationModal,
       onEnsurePackages,
     }),
     [
@@ -978,6 +1009,7 @@ export const WordVisualEditor = memo(
       onEnsurePackages,
       onJumpToLine,
       onOpenCoverPageStudio,
+      onOpenMathEquationModal,
       onSwitchToCodeMode,
       onUpdateTitleMeta,
       outline,
@@ -1140,6 +1172,9 @@ export const WordVisualEditor = memo(
         }
         showMathSymbols={showMathSymbols}
         onToggleMathSymbols={onToggleMathSymbols}
+        onOpenMathEquationModal={
+          onOpenMathEquationModal ? () => onOpenMathEquationModal() : undefined
+        }
         onInsertCalloutBox={insertCalloutBox}
         onInsertTheoremBox={insertTheoremBox}
         onInsertArabicBlock={insertArabicBlock}

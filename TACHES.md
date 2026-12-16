@@ -110,7 +110,7 @@
   - *Critère :* 5 documents Word réels importés et compilés sans erreur, hiérarchie de titres, tableaux et figures préservés.
 - [x] **T3.10 — Gestionnaire de bibliographie visuel (`.bib`, DOI/ISBN, Zotero local, APA/IEEE/ISO 690)**
   - *Critère :* Ajouter 10 références par DOI/ISBN ou import `.bib`/Zotero et les citer dans le texte sans taper de code.
-- [ ] **T3.11 — Éditeur d'équations visuel hors ligne (`MathLive`)**
+- [x] **T3.11 — Éditeur d'équations visuel hors ligne (`MathLive`)**
   - *Critère :* Un débutant compose une intégrale avec fraction et matrice visuellement sans taper de syntaxe LaTeX, aller-retour `.tex` intact.
 - [ ] **T3.12 — Correcteur orthographique hors ligne (`Hunspell` FR/EN/AR) & Export `PDF/A`**
   - *Critère :* Soulignement et suggestions hors ligne en FR/EN/AR sans toucher aux macros LaTeX, plus export `PDF/A` conforme au dépôt académique.

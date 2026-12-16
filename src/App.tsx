@@ -99,6 +99,7 @@ export function App() {
     setShowPdfViewer,
     setShowCoverPageStudio,
     openTikzStudio,
+    openMathEquationModal,
     setShowImageTool,
     setShowTableEditor,
   } = useUiStore(
@@ -122,6 +123,7 @@ export function App() {
       setShowPdfViewer: s.setShowPdfViewer,
       setShowCoverPageStudio: s.setShowCoverPageStudio,
       openTikzStudio: s.openTikzStudio,
+      openMathEquationModal: s.openMathEquationModal,
       setShowImageTool: s.setShowImageTool,
       setShowTableEditor: s.setShowTableEditor,
     })),
@@ -275,6 +277,28 @@ export function App() {
     [setShowMathSymbols],
   );
 
+  const handleInsertEquation = useCallback(
+    (payload: {
+      rawLatex: string;
+      innerLatex: string;
+      kind: import("./editor/math/mathEquationModel.ts").MathEquationKind;
+      requiredPackages: ("amsmath" | "amssymb")[];
+    }) => {
+      if (payload.requiredPackages.length > 0) {
+        actions.handleEnsurePackages(payload.requiredPackages);
+      }
+      if (visualEditorRef.current) {
+        visualEditorRef.current.insertEquation(payload.rawLatex, payload.kind);
+      } else {
+        setDoc((prev) => ({
+          ...prev,
+          content: `${prev.content}\n${payload.rawLatex}\n`,
+        }));
+      }
+    },
+    [actions, setDoc],
+  );
+
   const handlePdfBackwardSync = useCallback(
     (page: number, xPt: number, yPt: number) =>
       compiler.handleBackwardSync(page, xPt, yPt, actions.handleOpenFile),
@@ -357,6 +381,7 @@ export function App() {
         onInstallPackage={compiler.handleInstallMissingPackage}
         onSaveBibEntries={actions.handleSaveBibEntries}
         onInsertCitation={actions.handleInsertCitation}
+        onInsertEquation={handleInsertEquation}
       />
 
       <main
@@ -449,6 +474,7 @@ export function App() {
               onOpenAdvancedTableTool={handleOpenAdvancedTableTool}
               showMathSymbols={showMathSymbols}
               onToggleMathSymbols={handleToggleMathSymbols}
+              onOpenMathEquationModal={openMathEquationModal}
             />
           </section>
         )}

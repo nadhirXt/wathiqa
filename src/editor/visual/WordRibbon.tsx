@@ -98,6 +98,7 @@ export interface WordRibbonProps {
   onInsertDisplayMath: () => void;
   showMathSymbols?: boolean;
   onToggleMathSymbols?: () => void;
+  onOpenMathEquationModal?: () => void;
   onInsertCalloutBox: () => void;
   onInsertTheoremBox: () => void;
   onInsertArabicBlock: () => void;
@@ -191,6 +192,7 @@ export function WordRibbon({
   onInsertDisplayMath,
   showMathSymbols = false,
   onToggleMathSymbols,
+  onOpenMathEquationModal,
   onInsertCalloutBox,
   onInsertTheoremBox,
   onInsertArabicBlock,
@@ -466,8 +468,8 @@ export function WordRibbon({
             <button
               type="button"
               className="wq-ribbon-btn"
-              onClick={onInsertDisplayMath}
-              title={t.ribbonInsertDisplayMath}
+              onClick={onOpenMathEquationModal ?? onInsertDisplayMath}
+              title={t.mathEqModalTitle}
             >
               <span className="wq-ribbon-math-glyph" aria-hidden="true">∑</span>
               <span>{t.ribbonInsertDisplayMath}</span>
@@ -1034,6 +1036,16 @@ export function WordRibbon({
             <button type="button" className="wq-ribbon-btn" onClick={onInsertDisplayMath}>
               ∑ {t.ribbonInsertDisplayMath}
             </button>
+            {onOpenMathEquationModal && (
+              <button
+                type="button"
+                className="wq-ribbon-btn"
+                onClick={onOpenMathEquationModal}
+                title={t.mathEqModalTitle}
+              >
+                ∫ {t.mathEqOpenBuilderBtn}
+              </button>
+            )}
             {onToggleMathSymbols && (
               <button
                 type="button"
