@@ -123,6 +123,8 @@ export interface UiMessages {
   texEnvInstallInputPlaceholder: string;
   texEnvInstallBtn: string;
   texEnvInstallingBtn: string;
+  texEnvBundledTinytexLabel: string;
+  texEnvUseTinytexBtn: string;
   diagInstallNowBtn: string;
   diagInstallingNowBtn: string;
   viewWordFull: string;

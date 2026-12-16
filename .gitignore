@@ -31,3 +31,8 @@ src-tauri/gen/schemas/
 Thumbs.db
 .tmp/
 .wathiqa/cache/
+
+
+# Binaires TinyTeX embarqués (~250 Mo, générés par scripts/prepare_tinytex.py)
+src-tauri/resources/tinytex/*
+!src-tauri/resources/tinytex/README.md

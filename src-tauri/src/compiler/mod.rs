@@ -1312,6 +1312,24 @@ fn configure_tex_environment(cmd: &mut Command, prep: &PreparedWorkspace) {
         cmd.env("PATH", aug_path);
     }
 
+    if let Some(bundled) = crate::tinytex::discover_bundled_tinytex() {
+        let engine_path = texenv::resolve_tool(
+            "pdflatex",
+            prep.custom_tex_bin_dir.as_deref(),
+        )
+        .or_else(|| texenv::resolve_tool("lualatex", prep.custom_tex_bin_dir.as_deref()));
+        let using_tinytex = engine_path
+            .as_deref()
+            .and_then(|p| p.to_str())
+            .map(|s| crate::tinytex::is_path_inside_tinytex(s, &bundled))
+            .unwrap_or(false);
+        if using_tinytex {
+            for (k, v) in crate::tinytex::build_tinytex_env_overrides(&bundled, &std::env::temp_dir()) {
+                cmd.env(k, v);
+            }
+        }
+    }
+
     if let Ok(home) = std::env::var("HOME") {
         if std::env::var_os("TEXMFVAR").is_none() && !is_dir_writable(Path::new(&home)) {
             let fallback_var = std::env::temp_dir().join("wathiqa-texmfvar");

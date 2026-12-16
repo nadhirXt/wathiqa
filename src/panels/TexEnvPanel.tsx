@@ -114,11 +114,13 @@ export function TexEnvPanel({
   }, [pkgIndex, pkgSearch]);
 
   const distroBadge =
-    envInfo?.distro === "mik_tex"
-      ? "MiKTeX"
-      : envInfo?.distro === "tex_live"
-        ? "TeX Live"
-        : "TeX";
+    envInfo?.distro === "tiny_tex_bundled"
+      ? "TinyTeX"
+      : envInfo?.distro === "mik_tex"
+        ? "MiKTeX"
+        : envInfo?.distro === "tex_live"
+          ? "TeX Live"
+          : "TeX";
 
   const cleanInstallDraft = normalizePackageInstallName(installDraft);
 
@@ -168,6 +170,28 @@ export function TexEnvPanel({
 
         {envInfo && !envInfo.canUseLatexmk && (
           <div className="wq-theme-notice-info">{t.texEnvNativeFallbackNotice}</div>
+        )}
+
+        {envInfo?.bundledTinytexDir && (
+          <div className="wq-theme-notice-info">
+            <span>
+              {t.texEnvBundledTinytexLabel} :{" "}
+              <code dir="ltr">{envInfo.bundledTinytexDir}</code>
+            </span>
+            {!envInfo.usingBundledTinytex && (
+              <button
+                type="button"
+                className="wq-modal-btn"
+                onClick={() => {
+                  const tinyDir = envInfo.bundledTinytexDir!;
+                  setDraftBinDir(tinyDir);
+                  onApplyCustomBinDir(tinyDir);
+                }}
+              >
+                {t.texEnvUseTinytexBtn}
+              </button>
+            )}
+          </div>
         )}
 
         {tools.length > 0 ? (

@@ -135,6 +135,8 @@ export const EN_MESSAGES: UiMessages = {
   texEnvInstallInputPlaceholder: "Missing package name (e.g. minted)…",
   texEnvInstallBtn: "Install",
   texEnvInstallingBtn: "Installing…",
+  texEnvBundledTinytexLabel: "Bundled TinyTeX (offline)",
+  texEnvUseTinytexBtn: "Use bundled TinyTeX",
   diagInstallNowBtn: "Install (1-click)",
   diagInstallingNowBtn: "Installing…",
   viewWordFull: "Word Visual",

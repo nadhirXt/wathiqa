@@ -14,6 +14,7 @@ use std::time::Instant;
 pub enum TexDistroKind {
     TexLive,
     MikTex,
+    TinyTexBundled,
     Unknown,
 }
 
@@ -31,6 +32,8 @@ pub struct TexEnvironmentInfo {
     pub distro_label: String,
     pub active_bin_dir: Option<String>,
     pub custom_bin_dir: Option<String>,
+    pub bundled_tinytex_dir: Option<String>,
+    pub using_bundled_tinytex: bool,
     pub pdflatex: TexToolStatus,
     pub lualatex: TexToolStatus,
     pub xelatex: TexToolStatus,
@@ -307,14 +310,32 @@ fn current_candidate_dirs(custom_bin_dir: Option<&str>) -> Vec<PathBuf> {
         .or_else(|_| std::env::var("ProgramFiles"))
         .ok();
 
-    candidate_tex_bin_dirs(
+    let mut dirs = candidate_tex_bin_dirs(
         custom_bin_dir,
         &path_env,
         home_dir.as_deref(),
         local_app_data.as_deref(),
         program_files.as_deref(),
         cfg!(windows),
-    )
+    );
+    // Intégrer la distribution TinyTeX embarquée (prioritaire si WATHIQA_PREFER_BUNDLED_TINYTEX=1,
+    // sinon repli automatique zéro-friction sur machine vierge hors ligne).
+    if let Some(bundled) = crate::tinytex::discover_bundled_tinytex() {
+        let prefer = std::env::var("WATHIQA_PREFER_BUNDLED_TINYTEX")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        if prefer {
+            let insert_at = if custom_bin_dir.map(str::trim).filter(|s| !s.is_empty()).is_some() {
+                1
+            } else {
+                0
+            };
+            dirs.insert(insert_at.min(dirs.len()), bundled.bin_dir);
+        } else if !dirs.iter().any(|d| d == &bundled.bin_dir) {
+            dirs.push(bundled.bin_dir);
+        }
+    }
+    dirs
 }
 
 fn is_executable_file(path: &Path) -> bool {
@@ -437,23 +458,39 @@ pub fn detect_tex_environment(custom_bin_dir: Option<&str>) -> TexEnvironmentInf
         probe_status("mpm", clean_custom.as_deref())
     };
 
-    let distro = classify_distro(
-        pdflatex.path.as_deref(),
-        tlmgr.found,
-        miktex_pkg.found,
-        kpsewhich.found,
-    );
-    let distro_label = match distro {
-        TexDistroKind::TexLive => "TeX Live".to_string(),
-        TexDistroKind::MikTex => "MiKTeX".to_string(),
-        TexDistroKind::Unknown => "Aucune distribution détectée".to_string(),
-    };
+    let bundled = crate::tinytex::discover_bundled_tinytex();
+    let bundled_tinytex_dir = bundled.as_ref().map(|b| b.bin_dir.display().to_string());
 
-    let active_bin_dir = pdflatex
+    let primary_tool_path = pdflatex
         .path
         .as_deref()
         .or(lualatex.path.as_deref())
-        .or(xelatex.path.as_deref())
+        .or(xelatex.path.as_deref());
+
+    let using_bundled_tinytex = match (primary_tool_path, bundled.as_ref()) {
+        (Some(p), Some(loc)) => crate::tinytex::is_path_inside_tinytex(p, loc),
+        (Some(p), None) => p.to_ascii_lowercase().contains("tinytex"),
+        _ => false,
+    };
+
+    let distro = if using_bundled_tinytex {
+        TexDistroKind::TinyTexBundled
+    } else {
+        classify_distro(
+            pdflatex.path.as_deref(),
+            tlmgr.found,
+            miktex_pkg.found,
+            kpsewhich.found,
+        )
+    };
+    let distro_label = match distro {
+        TexDistroKind::TexLive => "TeX Live".to_string(),
+        TexDistroKind::MikTex => "MiKTeX".to_string(),
+        TexDistroKind::TinyTexBundled => "TinyTeX embarqué".to_string(),
+        TexDistroKind::Unknown => "Aucune distribution détectée".to_string(),
+    };
+
+    let active_bin_dir = primary_tool_path
         .and_then(|p| Path::new(p).parent())
         .map(|p| p.display().to_string());
 
@@ -473,6 +510,8 @@ pub fn detect_tex_environment(custom_bin_dir: Option<&str>) -> TexEnvironmentInf
         distro_label,
         active_bin_dir,
         custom_bin_dir: clean_custom,
+        bundled_tinytex_dir,
+        using_bundled_tinytex,
         pdflatex,
         lualatex,
         xelatex,

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "./fsClient.ts";
 
-export type TexDistroKind = "tex_live" | "mik_tex" | "unknown";
+export type TexDistroKind = "tex_live" | "mik_tex" | "tiny_tex_bundled" | "unknown";
 
 export interface TexToolStatus {
   found: boolean;
@@ -13,6 +13,8 @@ export interface TexEnvironmentInfo {
   distroLabel: string;
   activeBinDir: string | null;
   customBinDir: string | null;
+  bundledTinytexDir: string | null;
+  usingBundledTinytex: boolean;
   pdflatex: TexToolStatus;
   lualatex: TexToolStatus;
   xelatex: TexToolStatus;
@@ -190,7 +192,12 @@ export function formatDistroBadge(
   if (env.distro === "unknown") {
     return "TeX non détecté";
   }
-  const base = env.distro === "mik_tex" ? "MiKTeX" : "TeX Live";
+  const base =
+    env.distro === "tiny_tex_bundled"
+      ? "TinyTeX embarqué"
+      : env.distro === "mik_tex"
+        ? "MiKTeX"
+        : "TeX Live";
   if (pkgCount !== null && pkgCount > 0) {
     return `${base} · ${pkgCount} paquets`;
   }

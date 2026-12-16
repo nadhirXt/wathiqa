@@ -8,6 +8,7 @@ pub mod pdfa;
 pub mod synctex;
 pub mod texenv;
 pub mod theme;
+pub mod tinytex;
 
 use compiler::{
     CompileRequest, CompileResult, CompilerError, CompilerManager, TikzStandaloneResult,

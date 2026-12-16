@@ -134,6 +134,8 @@ export const AR_MESSAGES: UiMessages = {
   texEnvInstallInputPlaceholder: "اسم الحزمة الناقصة (مثل minted)…",
   texEnvInstallBtn: "تثبيت",
   texEnvInstallingBtn: "جارٍ التثبيت…",
+  texEnvBundledTinytexLabel: "توزيعة TinyTeX المدمجة (دون إنترنت)",
+  texEnvUseTinytexBtn: "استخدام TinyTeX المدمج",
   diagInstallNowBtn: "تثبيت بنقرة واحدة",
   diagInstallingNowBtn: "جارٍ التثبيت…",
   viewWordFull: "عرض وورد",

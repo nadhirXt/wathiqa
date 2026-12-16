@@ -15,9 +15,17 @@ function fakeEnv(
   const no = { found: false, path: null };
   return {
     distro,
-    distroLabel: distro === "mik_tex" ? "MiKTeX" : "TeX Live",
+    distroLabel:
+      distro === "tiny_tex_bundled"
+        ? "TinyTeX embarqué"
+        : distro === "mik_tex"
+          ? "MiKTeX"
+          : "TeX Live",
     activeBinDir: "/usr/bin",
     customBinDir: null,
+    bundledTinytexDir:
+      distro === "tiny_tex_bundled" ? "/opt/wathiqa/resources/tinytex/bin/x86_64-linux" : null,
+    usingBundledTinytex: distro === "tiny_tex_bundled",
     pdflatex: ok,
     lualatex: ok,
     xelatex: ok,
@@ -65,6 +73,10 @@ describe("Client environnement TeX Live / MiKTeX et garde -shell-escape (T2.8)",
     assert.equal(
       formatDistroBadge(fakeEnv("mik_tex"), 1420),
       "MiKTeX · 1420 paquets",
+    );
+    assert.equal(
+      formatDistroBadge(fakeEnv("tiny_tex_bundled"), 65),
+      "TinyTeX embarqué · 65 paquets",
     );
   });
 });

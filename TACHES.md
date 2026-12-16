@@ -114,7 +114,7 @@
   - *Critère :* Un débutant compose une intégrale avec fraction et matrice visuellement sans taper de syntaxe LaTeX, aller-retour `.tex` intact.
 - [x] **T3.12 — Correcteur orthographique hors ligne (`Hunspell` FR/EN/AR) & Export `PDF/A`**
   - *Critère :* Soulignement et suggestions hors ligne en FR/EN/AR sans toucher aux macros LaTeX, plus export `PDF/A` conforme au dépôt académique.
-- [ ] **T3.13 — Distribution TinyTeX embarquée dans l'installateur (~250 Mo)**
+- [x] **T3.13 — Distribution TinyTeX embarquée dans l'installateur (~250 Mo)**
   - *Critère :* Sur une machine vierge hors ligne, premier PDF compilé en moins de 30 secondes après installation, sans terminal ni configuration.
 - [ ] **T3.8 — Stabilisation multi-plateforme (Linux, Windows, macOS) & Installateurs `v1.0` avec TinyTeX**
   - *Critère :* Installateurs `.deb`/`.AppImage`, `.msi` et `.dmg` autonomes fonctionnels hors ligne, bundle Vite optimisé et compilation partielle `\includeonly` opérationnelle sur longues thèses.
