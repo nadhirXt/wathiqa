@@ -317,4 +317,14 @@ export interface UiMessages {
   mathEqVisualModeBtn: string;
   mathEqLatexModeBtn: string;
   mathEqOpenBuilderBtn: string;
+  spellPanelTitle: string;
+  spellLangLabel: string;
+  spellRecheckBtn: string;
+  spellCheckingStatus: string;
+  spellNoIssues: string;
+  spellIssuesCount: string;
+  spellIgnoreBtn: string;
+  spellAddToDictBtn: string;
+  exportPdfABtn: string;
+  exportPdfATitle: string;
 }

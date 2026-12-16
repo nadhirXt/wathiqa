@@ -157,3 +157,27 @@ export async function compileTikzStandalone(
     standaloneTex,
   });
 }
+
+
+export interface PdfAExportRequest {
+  texSource: string;
+  xmpdataContent: string;
+  engine: TexEngine;
+  projectDir?: string | null;
+  fallbackPdfPath?: string | null;
+  customBinDir?: string | null;
+}
+
+export interface PdfAExportResult {
+  success: boolean;
+  method: string;
+  pdfPath: string | null;
+  durationMs: number;
+  errorSummary: string | null;
+}
+
+export async function exportPdfADocument(
+  request: PdfAExportRequest,
+): Promise<PdfAExportResult> {
+  return invoke<PdfAExportResult>("export_pdfa_document", { request });
+}

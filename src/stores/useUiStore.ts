@@ -120,6 +120,7 @@ export interface UiStoreState {
   showTikzStudio: boolean;
   showNewDocWizard: boolean;
   showMathSymbols: boolean;
+  showSpellcheck: boolean;
   showMathEquationModal: boolean;
   mathEquationEditTarget: MathEquationEditTarget | null;
   showCodeWindow: boolean;
@@ -152,6 +153,7 @@ export interface UiStoreState {
   setShowCoverPageStudio: (show: boolean) => void;
   setShowNewDocWizard: (show: boolean) => void;
   setShowMathSymbols: (show: boolean | ((prev: boolean) => boolean)) => void;
+  setShowSpellcheck: (show: boolean | ((prev: boolean) => boolean)) => void;
   openMathEquationModal: (target?: MathEquationEditTarget | null) => void;
   closeMathEquationModal: () => void;
   setShowCodeWindow: (show: boolean | ((prev: boolean) => boolean)) => void;
@@ -191,6 +193,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   showTikzStudio: false,
   showNewDocWizard: false,
   showMathSymbols: false,
+  showSpellcheck: false,
   showMathEquationModal: false,
   mathEquationEditTarget: null,
   showCodeWindow: false,
@@ -257,6 +260,11 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set((state) => ({
       showMathSymbols:
         typeof show === "function" ? show(state.showMathSymbols) : show,
+    })),
+  setShowSpellcheck: (show) =>
+    set((state) => ({
+      showSpellcheck:
+        typeof show === "function" ? show(state.showSpellcheck) : show,
     })),
   openMathEquationModal: (target) =>
     set({

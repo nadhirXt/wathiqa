@@ -65,6 +65,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
     showTikzStudio,
     showCodeWindow,
     showPdfViewer,
+    showSpellcheck,
     setUiMode,
     setSidebarCollapsed,
     setSidebarTab,
@@ -78,6 +79,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
     setUiLang,
     setShowCodeWindow,
     setShowPdfViewer,
+    setShowSpellcheck,
     setShowTexEnvModal,
   } = useUiStore(
     useShallow((s) => ({
@@ -89,6 +91,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
       showTikzStudio: s.showTikzStudio,
       showCodeWindow: s.showCodeWindow,
       showPdfViewer: s.showPdfViewer,
+      showSpellcheck: s.showSpellcheck,
       setUiMode: s.setUiMode,
       setSidebarCollapsed: s.setSidebarCollapsed,
       setSidebarTab: s.setSidebarTab,
@@ -102,6 +105,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
       setUiLang: s.setUiLang,
       setShowCodeWindow: s.setShowCodeWindow,
       setShowPdfViewer: s.setShowPdfViewer,
+      setShowSpellcheck: s.setShowSpellcheck,
       setShowTexEnvModal: s.setShowTexEnvModal,
     })),
   );
@@ -191,6 +195,15 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
             <span className="wq-btn-label">
               {isReadonlyCorpus || !docPath ? t.btnSaveAs : t.btnSave}
             </span>
+          </button>
+          <button
+            type="button"
+            className={`wq-btn wq-btn-subtle ${showSpellcheck ? "active" : ""}`}
+            aria-pressed={showSpellcheck}
+            onClick={() => setShowSpellcheck((v) => !v)}
+            title={t.spellPanelTitle}
+          >
+            <span aria-hidden="true">ABC✓</span>
           </button>
         </div>
 

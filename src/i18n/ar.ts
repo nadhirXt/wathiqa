@@ -328,6 +328,16 @@ export const AR_MESSAGES: UiMessages = {
   mathEqVisualModeBtn: "بصري",
   mathEqLatexModeBtn: "رمز LaTeX",
   mathEqOpenBuilderBtn: "ورشة ∞",
+  spellPanelTitle: "التدقيق الإملائي (FR/EN/AR)",
+  spellLangLabel: "لغة التدقيق",
+  spellRecheckBtn: "إعادة الفحص",
+  spellCheckingStatus: "جارٍ التدقيق الإملائي دون إنترنت…",
+  spellNoIssues: "لا توجد أخطاء إملائية (مع تجاهل أوامر LaTeX).",
+  spellIssuesCount: "كلمة للمراجعة",
+  spellIgnoreBtn: "تجاهل",
+  spellAddToDictBtn: "إضافة إلى القاموس الشخصي",
+  exportPdfABtn: "تصدير PDF/A",
+  exportPdfATitle: "تصدير PDF/A-2b مطابق للأرشفة الأكاديمية",
 };
 
 export const AR_EDITOR_PHRASES: Record<string, string> = {

@@ -7,6 +7,7 @@ import {
 } from "react";
 import {
   LATEX_ORIGINAL_MAIN_FONT,
+  preparePdfABundle,
   resolveAndInjectAutoPackages,
   transpileThemeToLatex,
 } from "../../packages/transpilers/index.ts";
@@ -15,6 +16,7 @@ import {
   type CompileMode,
   compileTexDocument,
   type EngineChoice,
+  exportPdfADocument,
   formatAccelerationLabel,
   LIVE_DEBOUNCE_MS,
   previewDetectedEngine,
@@ -85,6 +87,7 @@ export interface CompilerLifecycleApi {
   handleApplyDiagnosticFix: (fix: QuickFix, targetLine: number | null) => void;
   handleInstallMissingPackage: (rawName: string) => Promise<void>;
   handleExportPdfDownload: () => Promise<void>;
+  handleExportPdfA: () => Promise<void>;
   switchWorkspaceView: (nextView: WorkspaceViewMode) => void;
   resetCompileSnapshots: () => void;
 }
@@ -551,6 +554,64 @@ export function useCompilerLifecycle({
     }
   }, [runCompilation]);
 
+  const handleExportPdfA = useCallback(async () => {
+    const compiler = useCompilerStore.getState();
+    const doc = useDocumentStore.getState().doc;
+    const ui = useUiStore.getState();
+
+    if (!isTauriRuntime()) {
+      ui.setErrorMsg("Export PDF/A disponible dans l'application bureau Tauri.");
+      return;
+    }
+
+    ui.setErrorMsg(null);
+    ui.setStatusMsg("Génération PDF/A-2b en cours…");
+
+    try {
+      const bundle = preparePdfABundle(doc.content);
+      const detectedEngine =
+        compiler.engineChoice === "auto"
+          ? previewDetectedEngine(bundle.texSource)
+          : compiler.engineChoice;
+      const projectDir = doc.path
+        ? doc.path.replace(/[/\\][^/\\]+$/, "")
+        : null;
+
+      const res = await exportPdfADocument({
+        texSource: bundle.texSource,
+        xmpdataContent: bundle.xmpDataContent,
+        engine: detectedEngine,
+        projectDir,
+        fallbackPdfPath: compiler.lastCompile?.pdfPath ?? null,
+        customBinDir: compiler.customTexBinDir || null,
+      });
+
+      if (!res.success || !res.pdfPath) {
+        ui.setErrorMsg(res.errorSummary ?? "Échec de l'export PDF/A.");
+        return;
+      }
+
+      const bytes = await readCompiledPdfBytes(res.pdfPath);
+      const u8 = new Uint8Array(bytes);
+      const blob = new Blob([u8.buffer as ArrayBuffer], {
+        type: "application/pdf",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = doc.fileName.replace(/\.tex$/i, "") + "-PDFA.pdf";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      ui.setStatusMsg(
+        `PDF/A-2b exporté (${res.method}, ${res.durationMs} ms).`,
+      );
+    } catch (err) {
+      ui.setErrorMsg(`Export PDF/A impossible : ${String(err)}`);
+    }
+  }, []);
+
   const switchWorkspaceView = useCallback(
     (nextView: WorkspaceViewMode) => {
       useUiStore.getState().setWorkspaceView(nextView);
@@ -606,6 +667,7 @@ export function useCompilerLifecycle({
       handleApplyDiagnosticFix,
       handleInstallMissingPackage,
       handleExportPdfDownload,
+      handleExportPdfA,
       switchWorkspaceView,
       resetCompileSnapshots,
     }),
@@ -615,6 +677,7 @@ export function useCompilerLifecycle({
       handleBackwardSync,
       handleCancelCompile,
       handleExportPdfDownload,
+      handleExportPdfA,
       handleForwardSyncLine,
       handleInstallMissingPackage,
       jumpToSourceLine,

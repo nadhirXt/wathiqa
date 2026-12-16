@@ -329,6 +329,16 @@ export const EN_MESSAGES: UiMessages = {
   mathEqVisualModeBtn: "Visual",
   mathEqLatexModeBtn: "LaTeX",
   mathEqOpenBuilderBtn: "Builder ∞",
+  spellPanelTitle: "Spellcheck (FR/EN/AR)",
+  spellLangLabel: "Spellcheck language",
+  spellRecheckBtn: "Recheck",
+  spellCheckingStatus: "Checking spelling offline…",
+  spellNoIssues: "No spelling issues found (LaTeX macros skipped).",
+  spellIssuesCount: "word(s) to review",
+  spellIgnoreBtn: "Ignore",
+  spellAddToDictBtn: "Add to personal dictionary",
+  exportPdfABtn: "Export PDF/A",
+  exportPdfATitle: "Export archival PDF/A-2b for academic submission",
 };
 
 export const EN_EDITOR_PHRASES: Record<string, string> = {

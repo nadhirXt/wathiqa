@@ -42,6 +42,12 @@ const LazyMathSymbolsPanel = lazy(() =>
   })),
 );
 
+const LazySpellcheckPanel = lazy(() =>
+  import("./panels/SpellcheckPanel.tsx").then((m) => ({
+    default: m.SpellcheckPanel,
+  })),
+);
+
 export function App() {
   const editorRef = useRef<CodeMirrorHandle | null>(null);
   const visualEditorRef = useRef<WordVisualEditorHandle | null>(null);
@@ -86,6 +92,7 @@ export function App() {
     sidebarCollapsed,
     sidebarTab,
     showMathSymbols,
+    showSpellcheck,
     showCodeWindow,
     codeWindowMode,
     showPdfViewer,
@@ -94,6 +101,7 @@ export function App() {
     setSidebarTab,
     openDocumentStyleCard,
     setShowMathSymbols,
+    setShowSpellcheck,
     setShowCodeWindow,
     setCodeWindowMode,
     setShowPdfViewer,
@@ -110,6 +118,7 @@ export function App() {
       sidebarCollapsed: s.sidebarCollapsed,
       sidebarTab: s.sidebarTab,
       showMathSymbols: s.showMathSymbols,
+      showSpellcheck: s.showSpellcheck,
       showCodeWindow: s.showCodeWindow,
       codeWindowMode: s.codeWindowMode,
       showPdfViewer: s.showPdfViewer,
@@ -118,6 +127,7 @@ export function App() {
       setSidebarTab: s.setSidebarTab,
       openDocumentStyleCard: s.openDocumentStyleCard,
       setShowMathSymbols: s.setShowMathSymbols,
+      setShowSpellcheck: s.setShowSpellcheck,
       setShowCodeWindow: s.setShowCodeWindow,
       setCodeWindowMode: s.setCodeWindowMode,
       setShowPdfViewer: s.setShowPdfViewer,
@@ -497,6 +507,26 @@ export function App() {
           </Suspense>
         )}
 
+        {showSpellcheck && !showWelcomeScreen && (
+          <Suspense
+            fallback={
+              <div className="wq-lazy-fallback">
+                Chargement du correcteur…
+              </div>
+            }
+          >
+            <LazySpellcheckPanel
+              uiLang={uiLang}
+              docContent={doc.content}
+              onReplaceContent={(nextContent) =>
+                setDoc((prev) => ({ ...prev, content: nextContent }))
+              }
+              onJumpToLine={handlePdfJumpToLine}
+              onClose={() => setShowSpellcheck(false)}
+            />
+          </Suspense>
+        )}
+
         {showCodeWindow && (
           <Suspense
             fallback={
@@ -529,6 +559,7 @@ export function App() {
           pdfPreviewRef={pdfPreviewRef}
           onCompileFull={compileFull}
           onExportPdfDownload={compiler.handleExportPdfDownload}
+          onExportPdfA={compiler.handleExportPdfA}
           onBackwardSync={handlePdfBackwardSync}
           onJumpToLine={handlePdfJumpToLine}
           onApplyDiagnosticFix={compiler.handleApplyDiagnosticFix}

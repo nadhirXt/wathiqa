@@ -112,7 +112,7 @@
   - *Critère :* Ajouter 10 références par DOI/ISBN ou import `.bib`/Zotero et les citer dans le texte sans taper de code.
 - [x] **T3.11 — Éditeur d'équations visuel hors ligne (`MathLive`)**
   - *Critère :* Un débutant compose une intégrale avec fraction et matrice visuellement sans taper de syntaxe LaTeX, aller-retour `.tex` intact.
-- [ ] **T3.12 — Correcteur orthographique hors ligne (`Hunspell` FR/EN/AR) & Export `PDF/A`**
+- [x] **T3.12 — Correcteur orthographique hors ligne (`Hunspell` FR/EN/AR) & Export `PDF/A`**
   - *Critère :* Soulignement et suggestions hors ligne en FR/EN/AR sans toucher aux macros LaTeX, plus export `PDF/A` conforme au dépôt académique.
 - [ ] **T3.13 — Distribution TinyTeX embarquée dans l'installateur (~250 Mo)**
   - *Critère :* Sur une machine vierge hors ligne, premier PDF compilé en moins de 30 secondes après installation, sans terminal ni configuration.

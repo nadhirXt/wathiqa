@@ -330,6 +330,16 @@ export const FR_MESSAGES: UiMessages = {
   mathEqVisualModeBtn: "Visuel",
   mathEqLatexModeBtn: "LaTeX",
   mathEqOpenBuilderBtn: "Atelier ∞",
+  spellPanelTitle: "Orthographe (FR/EN/AR)",
+  spellLangLabel: "Langue du correcteur",
+  spellRecheckBtn: "Revérifier",
+  spellCheckingStatus: "Analyse orthographique hors ligne…",
+  spellNoIssues: "Aucune faute détectée (macros LaTeX ignorées).",
+  spellIssuesCount: "mot(s) à vérifier",
+  spellIgnoreBtn: "Ignorer",
+  spellAddToDictBtn: "Ajouter au dictionnaire personnel",
+  exportPdfABtn: "Exporter PDF/A",
+  exportPdfATitle: "Export PDF/A-2b conforme au dépôt académique",
 };
 
 export const FR_EDITOR_PHRASES: Record<string, string> = {

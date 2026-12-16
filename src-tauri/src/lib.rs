@@ -4,6 +4,7 @@ pub mod compiler;
 pub mod diagnostics;
 pub mod fs;
 pub mod pages;
+pub mod pdfa;
 pub mod synctex;
 pub mod texenv;
 pub mod theme;
@@ -26,6 +27,7 @@ use texenv::{
 use pages::{
     LoadedProjectVisualPages, SavedVisualPage, VisualPageError,
 };
+use pdfa::{PdfAExportRequest, PdfAExportResult};
 use theme::{
     LoadedProjectTheme, SavedProjectTheme, SavedUserThemeItem, SystemFontsCatalog, ThemeError,
 };
@@ -79,6 +81,15 @@ async fn compile_tikz_standalone(
     tauri::async_runtime::spawn_blocking(move || compiler::compile_tikz_standalone(&standalone_tex))
         .await
         .map_err(|e| CompilerError::SpawnFailed(e.to_string()))?
+}
+
+#[tauri::command]
+async fn export_pdfa_document(
+    request: PdfAExportRequest,
+) -> Result<PdfAExportResult, CompilerError> {
+    tauri::async_runtime::spawn_blocking(move || pdfa::export_pdfa(&request))
+        .await
+        .map_err(|e| CompilerError::SpawnFailed(e.to_string()))
 }
 
 #[tauri::command]
@@ -261,6 +272,7 @@ pub fn run() {
             compile_tex_document,
             cancel_tex_compilation,
             compile_tikz_standalone,
+            export_pdfa_document,
             read_compiled_pdf,
             read_project_image,
             synctex_forward,

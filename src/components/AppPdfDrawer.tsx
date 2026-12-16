@@ -24,6 +24,7 @@ export interface AppPdfDrawerProps {
   pdfPreviewRef: MutableRefObject<PdfPreviewHandle | null>;
   onCompileFull: () => Promise<void>;
   onExportPdfDownload: () => Promise<void>;
+  onExportPdfA: () => Promise<void>;
   onBackwardSync: (page: number, xPt: number, yPt: number) => Promise<void>;
   onJumpToLine: (lineNumber: number) => void;
   onApplyDiagnosticFix: (fix: QuickFix, targetLine: number | null) => void;
@@ -35,6 +36,7 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
   pdfPreviewRef,
   onCompileFull,
   onExportPdfDownload,
+  onExportPdfA,
   onBackwardSync,
   onJumpToLine,
   onApplyDiagnosticFix,
@@ -111,6 +113,15 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
           >
             <IconDownload size={13} />
             <span>Exporter .pdf</span>
+          </button>
+          <button
+            type="button"
+            className="wq-codewin-btn"
+            onClick={() => void onExportPdfA()}
+            title={t.exportPdfATitle}
+          >
+            <IconDownload size={13} />
+            <span>{t.exportPdfABtn}</span>
           </button>
           <button
             type="button"

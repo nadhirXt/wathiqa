@@ -11,3 +11,5 @@ export * from "./packages/autoPackageResolver.ts";
 export * from "./templates/publishTemplates.ts";
 export * from "./docx/transpileDocx.ts";
 export * from "./bib/transpileBib.ts";
+
+export * from "./pdfa/transpilePdfA.ts";
