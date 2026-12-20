@@ -1,5 +1,10 @@
 # Wathiqa
 
+[![CI](https://github.com/nadhirXt/wathiqa/actions/workflows/ci.yml/badge.svg)](https://github.com/nadhirXt/wathiqa/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/nadhirXt/wathiqa?include_prereleases&label=release)](https://github.com/nadhirXt/wathiqa/releases)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](./LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/nadhirXt/wathiqa/releases)
+
 Offline desktop LaTeX and TikZ editor (GPL-3.0) for Linux, Windows, and macOS.
 
 Write on an A4 or Letter page like a word processor, design cover pages, headings, tables of contents, and TikZ diagrams with your mouse, and get standard `.tex` files that compile on TeX Live, MiKTeX, or Overleaf.
@@ -29,7 +34,7 @@ Wathiqa keeps standard `.tex` files as the source of truth while moving everyday
 
 ## Downloads
 
-Prebuilt installers are published on the [GitHub Releases](../../releases) page:
+Prebuilt installers are published on the [GitHub Releases](https://github.com/nadhirXt/wathiqa/releases) page:
 
 | OS | Installers |
 |---|---|
@@ -97,6 +102,12 @@ cd src-tauri && cargo test
 - [PLAN_WATHIQA.md](./PLAN_WATHIQA.md): product principles and milestone plan.
 - [SCENARIOS.md](./SCENARIOS.md): 10 real usage scenarios guiding the design.
 - [TACHES.md](./TACHES.md): detailed task checklist by milestone.
+
+## Contributing & Security
+
+- [CONTRIBUTING.md](./CONTRIBUTING.md): local setup, commit conventions, and test checklist.
+- [SECURITY.md](./SECURITY.md): private vulnerability reporting and offline security model.
+- [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md): community standards.
 
 ## License
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/nadhirXt/wathiqa/security/advisories/new
+    about: Report security vulnerabilities privately via GitHub Security Advisories.
+  - name: Releases & Downloads
+    url: https://github.com/nadhirXt/wathiqa/releases
+    about: Check the latest published installers for Linux, Windows, and macOS.

@@ -1,0 +1,37 @@
+name: Feature request
+description: Suggest an improvement or new feature for Wathiqa
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to accomplish in LaTeX/TikZ that is hard or missing today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed UX or LaTeX output
+      description: How should the control work in Wathiqa, and what standard `.tex` should it produce?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Visual editor (TipTap)
+        - Code editor (CodeMirror)
+        - TikZ Studio
+        - Theme / Cover / TOC designer
+        - Tables / Equations / BibTeX
+        - Compilation / SyncTeX / PDF preview
+        - Multilingual / RTL (EN / FR / AR)
+        - Import / Export (.docx, PDF/A, ZIP)
+        - Other
+    validations:
+      required: true

@@ -1,0 +1,69 @@
+name: Bug report
+description: Report a reproducible bug in Wathiqa
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! For security issues, please use [GitHub Security Advisories](https://github.com/nadhirXt/wathiqa/security/advisories/new) instead.
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux (.deb / .AppImage)
+        - Windows (.exe / .msi)
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Built from source
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Wathiqa version
+      placeholder: "v0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: tex-env
+    attributes:
+      label: TeX distribution and engine
+      placeholder: "e.g., TeX Live 2024 / pdflatex, lualatex, xelatex"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. Compile with ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-actual
+    attributes:
+      label: Expected vs actual behavior
+      placeholder: Describe what you expected and what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: tex-snippet
+    attributes:
+      label: Minimal .tex snippet (optional)
+      render: tex
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or error output (optional)
+      render: text
