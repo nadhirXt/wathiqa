@@ -31,6 +31,7 @@ src-tauri/gen/schemas/
 Thumbs.db
 .tmp/
 .wathiqa/cache/
+graphify-out/
 
 # Livrables compiles (publies via GitHub Releases) et brouillons locaux
 releases/
