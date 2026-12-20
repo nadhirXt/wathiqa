@@ -9,9 +9,14 @@ import {
   ACADEMIC_PRESET_IDS,
   HEADING_DECORATION_STARTERS,
   THEME_PRESET_IDS,
+  TOC_HEADER_STARTERS,
+  TOC_LEVEL_STARTERS,
   checkThemeFileProtection,
+  copyHeadingDecorationsToToc,
   createThemePreset,
   defaultHeadingLevelStyle,
+  defaultTocHeaderDecoration,
+  defaultTocLevelDecoration,
   ensureThemeInputInDocument,
   headingDecorationToTikzFigure,
   injectInlineThemeInPreamble,
@@ -21,6 +26,8 @@ import {
   sanitizeHeaderFooterText,
   sanitizeIdentifierName,
   serializeThemeConfig,
+  tocHeaderDecorationToTikzFigure,
+  tocLevelDecorationToTikzFigure,
   transpileThemeToLatex,
   type ThemeExtensionHook,
   type WathiqaThemeConfig,
@@ -1112,5 +1119,183 @@ describe("Transpileur pur theme.json -> wathiqa-theme.tex + wathiqa-hash (T2.3 �
 
     const luaSize = compileTempLatexProject("lualatex", out.texWithHeader, mainTex);
     assert.ok(luaSize > 4096, "PDF lualatex trop petit");
+  });
+
+  it("personnalise granulairement la TDM (En-tête + part..subparagraph + TikZ libre + copie titres + LOF/LOT) et compile en 2 passes pdflatex/lualatex", () => {
+    // 1. Copie du style des titres vers la TDM (y compris protection contre texte blanc sur fond clair)
+    const withHeadings: WathiqaThemeConfig = {
+      ...createThemePreset("academic"),
+      documentKind: "report",
+      headingDecorations: {
+        chapter: {
+          enabled: true,
+          numShape: "hexagon",
+          boxStyle: "solid-banner",
+          lineStyle: "none",
+          accentColor: "#1E3A8A",
+          secondaryColor: "#0F766E",
+          textColor: "#FFFFFF",
+          numTextColor: "#FFFFFF",
+        },
+        section: {
+          enabled: true,
+          numShape: "ribbon",
+          boxStyle: "soft-band",
+          lineStyle: "accent-line",
+          accentColor: "#0F766E",
+          secondaryColor: "#D97706",
+          textColor: "#0F172A",
+          numTextColor: "#FFFFFF",
+        },
+      },
+    };
+    const copiedToc = copyHeadingDecorationsToToc(withHeadings);
+    assert.equal(copiedToc.enabled, true);
+    assert.equal(copiedToc.headerDecoration?.enabled, true);
+    assert.equal(copiedToc.headerDecoration?.boxStyle, "solid-banner");
+    assert.equal(copiedToc.levels?.chapter?.badgeShape, "hexagon");
+    // Le texte blanc de la bannière sombre doit basculer vers une couleur lisible dans la TDM
+    assert.equal(copiedToc.levels?.chapter?.textColor, "#1E3A8A");
+    assert.equal(copiedToc.levels?.section?.badgeShape, "ribbon");
+
+    // 2. Passerelles Atelier TikZ pour En-tête ({TITRE}) et Niveaux ({NUM}, {TITRE}, {PAGE})
+    for (const st of TOC_HEADER_STARTERS) {
+      const fig = tocHeaderDecorationToTikzFigure(
+        { ...st.spec, enabled: true },
+        withHeadings.palette,
+      );
+      assert.ok(fig.nodes.some((n) => n.label.includes("{TITRE}")));
+    }
+    for (const st of TOC_LEVEL_STARTERS) {
+      const fig = tocLevelDecorationToTikzFigure(
+        "section",
+        { ...defaultTocLevelDecoration("section", withHeadings.palette, "report"), ...st.spec, enabled: true },
+        withHeadings.palette,
+      );
+      assert.ok(fig.nodes.some((n) => n.label.includes("{NUM}")));
+      assert.ok(fig.nodes.some((n) => n.label.includes("{TITRE}")));
+      assert.ok(fig.nodes.some((n) => n.label.includes("{PAGE}")));
+    }
+
+    // 3. Configuration complète combinant niveaux granulaires + dessin TikZ libre + LOF/LOT
+    const customHdrFig = tocHeaderDecorationToTikzFigure(
+      { ...defaultTocHeaderDecoration(withHeadings.palette), enabled: true, boxStyle: "gradient" },
+      withHeadings.palette,
+    );
+    const customPartFig = tocLevelDecorationToTikzFigure(
+      "part",
+      {
+        ...defaultTocLevelDecoration("part", withHeadings.palette, "report"),
+        enabled: true,
+        badgeShape: "pill",
+        pageBadgeShape: "circle",
+        leaderStyle: "dashed",
+      },
+      withHeadings.palette,
+    );
+
+    const cfg: WathiqaThemeConfig = {
+      ...withHeadings,
+      secnumdepth: 5,
+      tocdepth: 5,
+      toc: {
+        ...copiedToc,
+        title: "Sommaire Détaillé",
+        customTikzHeader: customHdrFig,
+        customTikzLevels: {
+          part: customPartFig,
+        },
+        levels: {
+          ...(copiedToc.levels ?? {}),
+          subsection: {
+            ...defaultTocLevelDecoration("subsection", withHeadings.palette, "report"),
+            enabled: true,
+            badgeShape: "circle",
+            pageBadgeShape: "pill",
+            leaderStyle: "dashed",
+          },
+          paragraph: {
+            ...defaultTocLevelDecoration("paragraph", withHeadings.palette, "report"),
+            enabled: true,
+            badgeShape: "none",
+            pageBadgeShape: "none",
+            leaderStyle: "line",
+            italic: true,
+          },
+          subparagraph: {
+            ...defaultTocLevelDecoration("subparagraph", withHeadings.palette, "report"),
+            enabled: true,
+            badgeShape: "none",
+            pageBadgeShape: "none",
+            leaderStyle: "dots",
+            italic: true,
+          },
+        },
+        applyToListOfFigures: true,
+        applyToListOfTables: true,
+      },
+    };
+
+    const parsed = parseThemeConfig(serializeThemeConfig(cfg));
+    assert.equal(parsed.toc?.applyToListOfFigures, true);
+    assert.equal(parsed.toc?.applyToListOfTables, true);
+    assert.equal(parsed.toc?.levels?.subsection?.leaderStyle, "dashed");
+    assert.ok(parsed.toc?.customTikzHeader?.nodes.length);
+    assert.ok(parsed.toc?.customTikzLevels?.part?.nodes.length);
+
+    const out = transpileThemeToLatex(parsed);
+    assert.ok(out.texBody.includes("\\wathiqaRenderTocTitle"));
+    assert.ok(out.texBody.includes("\\wathiqaTikzTocPart"));
+    assert.ok(out.texBody.includes("\\wathiqaTocChapterBadge"));
+    assert.ok(out.texBody.includes("\\wathiqaTocSectionBadge"));
+    assert.ok(out.texBody.includes("\\titlecontents{figure}"));
+    assert.ok(out.texBody.includes("\\titlecontents{table}"));
+    assert.ok(out.texBody.includes("\\renewcommand{\\listoffigures}"));
+    assert.ok(out.texBody.includes("\\renewcommand{\\listoftables}"));
+    assert.ok(verifyGeneratedLatex(out.texWithHeader).isUntouched);
+
+    // 4. Compilation réelle 2 passes sur pdflatex et lualatex (TDM + LOF + LOT)
+    const engines: Array<"pdflatex" | "lualatex"> = ["pdflatex", "lualatex"];
+    for (const engine of engines) {
+      const mainTex = ensureThemeInputInDocument(
+        [
+          "\\documentclass[11pt,a4paper]{report}",
+          ...(engine === "pdflatex"
+            ? ["\\usepackage[utf8]{inputenc}", "\\usepackage[T1]{fontenc}"]
+            : []),
+          "\\begin{document}",
+          "\\tableofcontents",
+          "\\listoffigures",
+          "\\listoftables",
+          "\\part{Cadre Général}",
+          "\\chapter{Analyse}",
+          "\\section{Méthodologie}",
+          "\\subsection{Protocole}",
+          "\\subsubsection{Variables}",
+          "\\paragraph{Détail}Texte de paragraphe.",
+          "\\subparagraph{Note}Texte de sous-paragraphe.",
+          "\\begin{figure}[htbp]\\centering\\rule{3cm}{1cm}\\caption{Schéma de test}\\end{figure}",
+          "\\begin{table}[htbp]\\centering\\begin{tabular}{ll}A & B\\\\\\end{tabular}\\caption{Tableau de test}\\end{table}",
+          "\\end{document}",
+          "",
+        ].join("\n"),
+      );
+      const workDir = mkdtempSync(join(tmpdir(), `wathiqa-toc-adv-${engine}-`));
+      try {
+        writeFileSync(join(workDir, "wathiqa-theme.tex"), out.texWithHeader, "utf8");
+        writeFileSync(join(workDir, "main.tex"), mainTex, "utf8");
+        for (let pass = 0; pass < 2; pass++) {
+          execFileSync(
+            engine,
+            ["-interaction=nonstopmode", "-halt-on-error", "main.tex"],
+            { cwd: workDir, stdio: "pipe", timeout: 45_000 },
+          );
+        }
+        const st = statSync(join(workDir, "main.pdf"));
+        assert.ok(st.size > 4096, `PDF TDM avancée invalide (${engine})`);
+      } finally {
+        rmSync(workDir, { recursive: true, force: true });
+      }
+    }
   });
 });

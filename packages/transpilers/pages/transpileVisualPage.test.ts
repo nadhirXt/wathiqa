@@ -10,7 +10,9 @@ import {
   computeSmartSnap,
   createVisualPageTemplate,
   ensureVisualPageInputInDocument,
+  fitSizeToAspectRatio,
   getPaperDimensionsMm,
+  normalizeRotationDeg,
   parseVisualPageSpec,
   transpileVisualPageToLatex,
   type VisualImageElement,
@@ -219,6 +221,103 @@ describe("transpileVisualPage", () => {
       });
       const pdfStat = fs.statSync(path.join(tmpDir, "main.pdf"));
       assert.ok(pdfStat.size > 5000, "Compiled PDF should be non-empty");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("fits logos to natural aspect ratio and transpiles rotation, circle clip, rounded corners, and pending images cleanly", () => {
+    const wide = fitSizeToAspectRatio(800, 400, 36, 36);
+    assert.equal(wide.widthMm, 36);
+    assert.equal(wide.heightMm, 18);
+    assert.equal(wide.aspectRatio, 2);
+
+    const tall = fitSizeToAspectRatio(300, 600, 40, 30);
+    assert.equal(tall.widthMm, 15);
+    assert.equal(tall.heightMm, 30);
+
+    assert.equal(normalizeRotationDeg(375), 15);
+    assert.equal(normalizeRotationDeg(-190), 170);
+    assert.equal(normalizeRotationDeg(0.01), 0);
+
+    const spec = createVisualPageTemplate("blank", { id: "cover", role: "cover" });
+    spec.elements.push(
+      {
+        id: "img-circle",
+        type: "image",
+        xMm: 20,
+        yMm: 20,
+        widthMm: 30,
+        heightMm: 30,
+        src: "images/logo.png",
+        keepAspectRatio: true,
+        opacity: 0.9,
+        rotationDeg: 15,
+        shape: "circle",
+        borderColor: "#1E3A5F",
+        borderWidthPt: 1.5,
+      },
+      {
+        id: "img-rounded",
+        type: "image",
+        xMm: 70,
+        yMm: 20,
+        widthMm: 40,
+        heightMm: 20,
+        src: "images/banner.png",
+        keepAspectRatio: true,
+        opacity: 1,
+        cornerRadiusMm: 4,
+        borderColor: "#8B2635",
+        borderWidthPt: 1,
+      },
+      {
+        id: "img-pending",
+        type: "image",
+        xMm: 130,
+        yMm: 20,
+        widthMm: 30,
+        heightMm: 30,
+        src: "wathiqa-pending://tmp-1/logo.png",
+        keepAspectRatio: true,
+        opacity: 1,
+      }
+    );
+
+    const coverTex = transpileVisualPageToLatex(spec);
+    assert.match(coverTex, /rotate=-15/);
+    assert.match(coverTex, /\\clip \(0,0\) ellipse \(15mm and 15mm\);/);
+    assert.match(coverTex, /\\clip\[rounded corners=4mm\]/);
+    assert.match(coverTex, /Logo \(enregistrer le \.tex\)/);
+    assert.doesNotMatch(coverTex, /wathiqa-pending:/);
+
+    // Verify real pdflatex compilation with minimal 1x1 PNG fixtures
+    const png1x1 = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64"
+    );
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wathiqa-cover-logo-test-"));
+    try {
+      fs.mkdirSync(path.join(tmpDir, ".wathiqa"), { recursive: true });
+      fs.mkdirSync(path.join(tmpDir, "images"), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, "images", "logo.png"), png1x1);
+      fs.writeFileSync(path.join(tmpDir, "images", "banner.png"), png1x1);
+      fs.writeFileSync(path.join(tmpDir, ".wathiqa", "wathiqa-page-cover.tex"), coverTex, "utf8");
+      const baseDoc = [
+        "\\documentclass[12pt,a4paper]{article}",
+        "\\usepackage[utf8]{inputenc}",
+        "\\begin{document}",
+        "Body.",
+        "\\end{document}",
+      ].join("\n");
+      const { tex } = ensureVisualPageInputInDocument(baseDoc, "cover", "cover");
+      fs.writeFileSync(path.join(tmpDir, "main.tex"), tex, "utf8");
+      execFileSync("pdflatex", ["-interaction=nonstopmode", "-halt-on-error", "main.tex"], {
+        cwd: tmpDir,
+        stdio: "pipe",
+      });
+      const pdfStat = fs.statSync(path.join(tmpDir, "main.pdf"));
+      assert.ok(pdfStat.size > 2000, "Compiled cover PDF with rotated/clipped logos should be non-empty");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

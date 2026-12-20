@@ -25,11 +25,16 @@ export interface AppPdfDrawerProps {
   onCompileFull: () => Promise<void>;
   onExportPdfDownload: () => Promise<void>;
   onExportPdfA: () => Promise<void>;
+  onExportDocx?: () => void;
   onBackwardSync: (page: number, xPt: number, yPt: number) => Promise<void>;
   onJumpToLine: (lineNumber: number) => void;
   onApplyDiagnosticFix: (fix: QuickFix, targetLine: number | null) => void;
   onResizeFigureWidth: (includeLine: number, newFraction: number) => void;
   onInstallPackage: (pkgName: string) => Promise<void>;
+  embedded?: boolean;
+  onCloseEmbedded?: () => void;
+  onResizeHandlePointerDown?: (ev: React.PointerEvent<HTMLDivElement>) => void;
+  onResizeHandleDoubleClick?: () => void;
 }
 
 export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
@@ -37,11 +42,16 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
   onCompileFull,
   onExportPdfDownload,
   onExportPdfA,
+  onExportDocx,
   onBackwardSync,
   onJumpToLine,
   onApplyDiagnosticFix,
   onResizeFigureWidth,
   onInstallPackage,
+  embedded = false,
+  onCloseEmbedded,
+  onResizeHandlePointerDown,
+  onResizeHandleDoubleClick,
 }) => {
   const {
     showPdfViewer,
@@ -59,9 +69,8 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
     })),
   );
 
-  const docContent = useDocumentStore((s) =>
-    showPdfViewer ? s.doc.content : "",
-  );
+  const isVisible = embedded || showPdfViewer;
+  const docContent = useDocumentStore((s) => (isVisible ? s.doc.content : ""));
 
   const { isCompiling, lastCompile, installingPackage, installFeedback } =
     useCompilerStore(
@@ -74,11 +83,11 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
     );
 
   const detectedFigures = useMemo(
-    () => (showPdfViewer ? parseFiguresInSource(docContent) : []),
-    [docContent, showPdfViewer],
+    () => (isVisible ? parseFiguresInSource(docContent) : []),
+    [docContent, isVisible],
   );
 
-  if (!showPdfViewer) {
+  if (!isVisible) {
     return null;
   }
 
@@ -86,9 +95,19 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
 
   return (
     <section
-      className={`wq-pdf-drawer ${pdfViewerFullscreen ? "is-fullscreen" : ""}`}
+      className={`wq-pdf-drawer ${embedded ? "is-embedded" : ""} ${pdfViewerFullscreen ? "is-fullscreen" : ""}`}
       aria-label={t.previewHeading}
     >
+      {!embedded && !pdfViewerFullscreen && onResizeHandlePointerDown && (
+        <div
+          className="wq-pane-resize-handle is-pdf-drawer"
+          role="separator"
+          aria-orientation="vertical"
+          title={t.resizePaneTitle}
+          onPointerDown={onResizeHandlePointerDown}
+          onDoubleClick={onResizeHandleDoubleClick}
+        />
+      )}
       <div className="wq-pdf-drawer-bar">
         <strong className="wq-pdf-drawer-title">
           <IconPdf size={15} />
@@ -123,6 +142,17 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
             <IconDownload size={13} />
             <span>{t.exportPdfABtn}</span>
           </button>
+          {onExportDocx && (
+            <button
+              type="button"
+              className="wq-codewin-btn"
+              onClick={onExportDocx}
+              title={t.exportDocxTitle}
+            >
+              <IconDownload size={13} />
+              <span>{t.exportDocxBtn}</span>
+            </button>
+          )}
           <button
             type="button"
             aria-pressed={pdfViewerFullscreen}
@@ -138,7 +168,11 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
             title={t.close}
             onClick={() => {
               setPdfViewerFullscreen(false);
-              setShowPdfViewer(false);
+              if (embedded && onCloseEmbedded) {
+                onCloseEmbedded();
+              } else {
+                setShowPdfViewer(false);
+              }
             }}
           >
             <IconClose size={13} />

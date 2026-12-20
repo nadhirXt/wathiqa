@@ -24,6 +24,7 @@ import {
   type ThemeLineSpacing,
   type ThemePaperSize,
   type ThemeProfileId,
+  type TocTargetId,
   transpileThemeToLatex,
   type WathiqaFigureSpec,
   type WathiqaThemeConfig,
@@ -91,6 +92,10 @@ interface ThemeStudioPanelProps {
     level: HeadingLevelId,
     seedFigure: WathiqaFigureSpec,
   ) => void;
+  onOpenTikzForToc?: (
+    target: TocTargetId,
+    seedFigure: WathiqaFigureSpec,
+  ) => void;
   layout?: "docked" | "modal";
   initialConfig?: WathiqaThemeConfig | null;
   onPreviewConfigChange?: (config: WathiqaThemeConfig) => void;
@@ -148,6 +153,7 @@ export function ThemeStudioPanel({
   onOpenCoverPageStudio,
   onEnableChapters,
   onOpenTikzForLevel,
+  onOpenTikzForToc,
   layout = "docked",
   initialConfig = null,
   onPreviewConfigChange,
@@ -317,17 +323,32 @@ export function ThemeStudioPanel({
       const sameCustom =
         prev.customTikzHeadings === initialConfig.customTikzHeadings;
       const sameKind = prev.documentKind === initialConfig.documentKind;
-      if (sameCustom && sameKind) return prev;
+      const sameTocHeader =
+        prev.toc?.customTikzHeader === initialConfig.toc?.customTikzHeader;
+      const sameTocLevels =
+        prev.toc?.customTikzLevels === initialConfig.toc?.customTikzLevels;
+      if (sameCustom && sameKind && sameTocHeader && sameTocLevels) return prev;
       return {
         ...prev,
         documentKind: initialConfig.documentKind,
         customTikzHeadings: initialConfig.customTikzHeadings,
+        toc:
+          sameTocHeader && sameTocLevels
+            ? prev.toc
+            : {
+                ...(prev.toc ?? {}),
+                ...(initialConfig.toc ?? {}),
+                customTikzHeader: initialConfig.toc?.customTikzHeader,
+                customTikzLevels: initialConfig.toc?.customTikzLevels,
+              },
       };
     });
   }, [
     isLoading,
     initialConfig?.customTikzHeadings,
     initialConfig?.documentKind,
+    initialConfig?.toc?.customTikzHeader,
+    initialConfig?.toc?.customTikzLevels,
   ]);
 
   useEffect(() => {
@@ -799,14 +820,14 @@ export function ThemeStudioPanel({
   );
 
   const studioTabsBar = (
-    <div className="wq-theme-tabs" role="tablist" aria-label="Onglets Studio de Thèmes">
+    <div className="wq-theme-tabs" role="tablist" aria-label={t.themeModalTitle}>
       {(
         [
-          ["themes", "Thèmes"],
-          ["fonts", "Polices"],
-          ["colors", "Couleurs"],
-          ["structure", "Structure"],
-          ["components", "Composants"],
+          ["themes", t.themeTabThemes],
+          ["fonts", t.themeTabFonts],
+          ["colors", t.themeTabColors],
+          ["structure", t.themeTabStructure],
+          ["components", t.themeTabComponents],
         ] as const
       ).map(([tabId, lbl]) => (
         <button
@@ -816,6 +837,7 @@ export function ThemeStudioPanel({
           aria-selected={studioTab === tabId}
           className={`wq-theme-tab-btn ${studioTab === tabId ? "active" : ""}`}
           onClick={() => setStudioTab(tabId)}
+          title={lbl}
         >
           {lbl}
         </button>
@@ -2141,7 +2163,7 @@ export function ThemeStudioPanel({
             onChange={(e) => setInjectInput(e.target.checked)}
             disabled={controlsLocked}
           />
-          Appliquer au `.tex`
+          {t.themeApplyToTex}
         </label>
         <label className="wq-img-checkbox">
           <input
@@ -2154,7 +2176,7 @@ export function ThemeStudioPanel({
               }))
             }
           />
-          LaTeX minimal
+          {t.themeMinimalLatex}
         </label>
       </div>
       <div className="wq-theme-injection-pills">
@@ -2163,6 +2185,7 @@ export function ThemeStudioPanel({
           className={`wq-theme-subtab-btn ${
             injectionMode === "external_file" ? "active" : ""
           }`}
+          dir="ltr"
           onClick={() =>
             setConfig((prev) => ({ ...prev, injectionMode: "external_file" }))
           }
@@ -2178,7 +2201,7 @@ export function ThemeStudioPanel({
             setConfig((prev) => ({ ...prev, injectionMode: "inline_preamble" }))
           }
         >
-          Dans le préambule
+          {t.themeInlinePreamble}
         </button>
       </div>
     </div>
@@ -2189,12 +2212,12 @@ export function ThemeStudioPanel({
       <div className="wq-theme-dock" dir={dir} lang={uiLang}>
         <div className="wq-theme-dock-head">
           <div className="wq-theme-title-row">
-            <IconPalette size={15} />
+            <IconPalette size={16} />
             <strong>{t.themeModalTitle}</strong>
             <span className="wq-badge wq-badge-info">
               {fontsCatalog.source === "fc-list"
                 ? `${fontsCatalog.allFonts.length}`
-                : "Standard"}
+                : t.themeStandardFonts}
             </span>
             {config.printMonochrome && (
               <span className="wq-badge wq-badge-warn">{t.themePrintBwBadge}</span>
@@ -2246,6 +2269,7 @@ export function ThemeStudioPanel({
                   onEnableChapters?.();
                 }}
                 onOpenTikzForLevel={onOpenTikzForLevel}
+                onOpenTikzForToc={onOpenTikzForToc}
               />
             </fieldset>
           ) : (
@@ -2267,6 +2291,7 @@ export function ThemeStudioPanel({
                       onEnableChapters?.();
                     }}
                     onOpenTikzForLevel={onOpenTikzForLevel}
+                    onOpenTikzForToc={onOpenTikzForToc}
                     onSwitchToProTab={setStudioTab}
                   />
                 </fieldset>

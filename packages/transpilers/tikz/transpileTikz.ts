@@ -112,9 +112,90 @@ export interface WathiqaFigureSpec {
   title: string;
   scale: number;
   gridStepCm: number;
+  rtlMirror?: boolean;
   nodes: TikzNodeSpec[];
   edges: TikzEdgeSpec[];
   groups?: TikzGroupBoxSpec[];
+}
+
+function mirrorTikzAnchorHorizontal(anchor?: TikzAnchor): TikzAnchor | undefined {
+  if (!anchor) return undefined;
+  switch (anchor) {
+    case "east":
+      return "west";
+    case "west":
+      return "east";
+    case "north east":
+      return "north west";
+    case "north west":
+      return "north east";
+    case "south east":
+      return "south west";
+    case "south west":
+      return "south east";
+    default:
+      return anchor;
+  }
+}
+
+export function mirrorTikzFigureSpecRtl(spec: WathiqaFigureSpec): WathiqaFigureSpec {
+  if (spec.nodes.length === 0) {
+    return { ...spec };
+  }
+  let minX = Infinity;
+  let maxX = -Infinity;
+  for (const n of spec.nodes) {
+    if (n.xCm < minX) minX = n.xCm;
+    if (n.xCm > maxX) maxX = n.xCm;
+  }
+  const sumX = minX + maxX;
+
+  const nodes: TikzNodeSpec[] = spec.nodes.map((n) => {
+    const nextAlign: TikzNodeTextAlign | undefined =
+      n.textAlign === "left"
+        ? "right"
+        : n.textAlign === "right"
+          ? "left"
+          : n.textAlign;
+    return {
+      ...n,
+      xCm: round2(sumX - n.xCm),
+      ...(nextAlign !== undefined ? { textAlign: nextAlign } : {}),
+      ...(typeof n.rotateDeg === "number" && n.rotateDeg !== 0
+        ? { rotateDeg: -n.rotateDeg }
+        : {}),
+    };
+  });
+
+  const edges: TikzEdgeSpec[] = spec.edges.map((e) => {
+    const nextRouting: TikzEdgeRouting =
+      e.routing === "bend-left"
+        ? "bend-right"
+        : e.routing === "bend-right"
+          ? "bend-left"
+          : e.routing;
+    const nextLabelPos: TikzLabelPos | undefined =
+      e.labelPos === "left"
+        ? "right"
+        : e.labelPos === "right"
+          ? "left"
+          : e.labelPos;
+    const fromAnchor = mirrorTikzAnchorHorizontal(e.fromAnchor);
+    const toAnchor = mirrorTikzAnchorHorizontal(e.toAnchor);
+    return {
+      ...e,
+      routing: nextRouting,
+      ...(fromAnchor !== undefined ? { fromAnchor } : {}),
+      ...(toAnchor !== undefined ? { toAnchor } : {}),
+      ...(nextLabelPos !== undefined ? { labelPos: nextLabelPos } : {}),
+    };
+  });
+
+  return {
+    ...spec,
+    nodes,
+    edges,
+  };
 }
 
 export interface TikzDependencies {
@@ -751,6 +832,7 @@ export function parseWfigJson(jsonText: string): WathiqaFigureSpec {
     title,
     scale,
     gridStepCm,
+    ...(raw.rtlMirror === true ? { rtlMirror: true } : {}),
     nodes,
     edges,
     ...(groups ? { groups } : {}),

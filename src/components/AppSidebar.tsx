@@ -117,7 +117,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = memo(({
           className={`wq-sidebar-tab ${sidebarTab === "files" ? "active" : ""}`}
           onClick={() => setSidebarTab("files")}
         >
-          <IconFolder size={14} />
+          <IconFolder size={16} />
           <span className="wq-sidebar-tab-label">{t.sidebarTabFiles}</span>
         </button>
         <button
@@ -127,7 +127,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = memo(({
           className={`wq-sidebar-tab ${sidebarTab === "outline" ? "active" : ""}`}
           onClick={() => setSidebarTab("outline")}
         >
-          <IconOutline size={14} />
+          <IconOutline size={16} />
           <span className="wq-sidebar-tab-label">{t.sidebarTabOutline}</span>
           {outline.headings.length > 0 && (
             <span className="wq-tab-count">{outline.headings.length}</span>
@@ -140,9 +140,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = memo(({
           className={`wq-sidebar-tab ${sidebarTab === "theme" ? "active" : ""}`}
           onClick={() => setSidebarTab("theme")}
         >
-          <IconPalette size={14} />
+          <IconPalette size={16} />
           <span className="wq-sidebar-tab-label">
-            {uiMode === "simple" ? t.btnDocumentStyle : t.sidebarTabTheme}
+            {uiMode === "simple" ? t.sidebarTabStyleShort : t.sidebarTabTheme}
           </span>
           {activeThemeConfig && (
             <span className="wq-theme-dot" aria-hidden="true" />
@@ -189,11 +189,11 @@ export const AppSidebar: React.FC<AppSidebarProps> = memo(({
                     aria-hidden="true"
                   >
                     {item.isDir ? (
-                      <IconFolder size={14} />
+                      <IconFolder size={15} />
                     ) : item.isImage ? (
-                      <IconImage size={14} />
+                      <IconImage size={15} />
                     ) : (
-                      <IconFileText size={14} />
+                      <IconFileText size={15} />
                     )}
                   </span>
                   <span className="wq-item-name" dir="ltr">
@@ -230,6 +230,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = memo(({
             openTikzStudio({
               headingLevel: level,
               headingFigure: seedFigure,
+              editTarget: null,
+            })
+          }
+          onOpenTikzForToc={(target, seedFigure) =>
+            openTikzStudio({
+              tocTarget: target,
+              tocFigure: seedFigure,
               editTarget: null,
             })
           }

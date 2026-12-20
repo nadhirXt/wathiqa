@@ -105,4 +105,28 @@ describe("Moteur de Plan LaTeX auto-numéroté (T2.10)", () => {
     const out04 = extractLatexOutline(src04);
     assert.equal(out04.tables.length, 2);
   });
+
+  it("détecte \\part, \\subparagraph et inToc via \\addcontentsline", () => {
+    const tex = [
+      "\\documentclass{article}",
+      "\\begin{document}",
+      "\\part*{Avant-propos}",
+      "\\addcontentsline{toc}{part}{Avant-propos}",
+      "\\part{Fondations}",
+      "\\section*{Notes}",
+      "\\subparagraph*{Détail}",
+      "\\end{document}",
+    ].join("\n");
+
+    const out = extractLatexOutline(tex);
+    assert.deepEqual(
+      out.headings.map((h) => [h.command, h.starred, Boolean(h.inToc), h.numberLabel]),
+      [
+        ["part", true, true, ""],
+        ["part", false, true, "1."],
+        ["section", true, false, ""],
+        ["subparagraph", true, false, ""],
+      ],
+    );
+  });
 });

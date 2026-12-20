@@ -4,7 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 import { getUiDirection, UI_TRANSLATIONS } from "../i18n/index.ts";
 import type { QuickGlobalPresetId } from "../panels/DocumentStyleCards.tsx";
 import { useDocumentStore } from "../stores/useDocumentStore.ts";
-import { useUiStore } from "../stores/useUiStore.ts";
+import { useUiStore, type WorkspaceViewMode } from "../stores/useUiStore.ts";
 import { IconSearch } from "./UiIcons.tsx";
 
 import {
@@ -20,6 +20,10 @@ export interface CommandPaletteProps {
   onInsertDisplayEquation: () => void;
   onApplyQuickPreset: (preset: QuickGlobalPresetId) => void;
   onImportDocx?: () => void;
+  onExportDocx?: () => void;
+  onInjectEssentialPackages?: () => void;
+  onCleanAux?: () => Promise<void>;
+  onSwitchWorkspaceView?: (view: WorkspaceViewMode) => void;
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = memo(({
@@ -28,6 +32,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = memo(({
   onInsertDisplayEquation,
   onApplyQuickPreset,
   onImportDocx,
+  onExportDocx,
+  onInjectEssentialPackages,
+  onCleanAux,
+  onSwitchWorkspaceView,
 }) => {
   const {
     isOpen,
@@ -35,6 +43,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = memo(({
     uiMode,
     setShowCommandPalette,
     setShowWelcomeScreen,
+    setShowNewDocWizard,
     setShowTableEditor,
     setShowImageTool,
     openTikzStudio,
@@ -44,6 +53,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = memo(({
     setUiLang,
     setShowPdfViewer,
     setShowMathSymbols,
+    setShowProjectSearch,
+    setShowHistoryModal,
+    setShowCommentsPanel,
+    setShowExportBundleModal,
+    setShowGlossaryModal,
     setShowCodeWindow,
     setShowTexEnvModal,
     setShowBibManager,
@@ -54,6 +68,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = memo(({
       uiMode: s.uiMode,
       setShowCommandPalette: s.setShowCommandPalette,
       setShowWelcomeScreen: s.setShowWelcomeScreen,
+      setShowNewDocWizard: s.setShowNewDocWizard,
       setShowTableEditor: s.setShowTableEditor,
       setShowImageTool: s.setShowImageTool,
       openTikzStudio: s.openTikzStudio,
@@ -63,6 +78,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = memo(({
       setUiLang: s.setUiLang,
       setShowPdfViewer: s.setShowPdfViewer,
       setShowMathSymbols: s.setShowMathSymbols,
+      setShowProjectSearch: s.setShowProjectSearch,
+      setShowHistoryModal: s.setShowHistoryModal,
+      setShowCommentsPanel: s.setShowCommentsPanel,
+      setShowExportBundleModal: s.setShowExportBundleModal,
+      setShowGlossaryModal: s.setShowGlossaryModal,
       setShowCodeWindow: s.setShowCodeWindow,
       setShowTexEnvModal: s.setShowTexEnvModal,
       setShowBibManager: s.setShowBibManager,
@@ -222,14 +242,47 @@ export const CommandPalette: React.FC<CommandPaletteProps> = memo(({
       },
       {
         id: "compile-pdf",
-        label: t.btnPreviewPdf,
+        label: t.compileAndViewF5,
         category: catDoc,
-        shortcut: "F7",
-        keywords: ["pdf", "compile", "compiler", "preview", "aperçu", "f7", "معاينة", "ترجمة"],
+        shortcut: "F5 / F7",
+        keywords: ["pdf", "compile", "compiler", "preview", "aperçu", "f5", "f7", "معاينة", "ترجمة"],
         run: () => {
           setShowWelcomeScreen(false);
           setShowPdfViewer(true);
           void onCompileFull();
+        },
+      },
+      {
+        id: "view-word",
+        label: t.viewWordFull,
+        category: catInterface,
+        keywords: ["word", "visuel", "visual", "full", "بصري"],
+        run: () => {
+          setShowWelcomeScreen(false);
+          setUiMode("pro");
+          onSwitchWorkspaceView?.("visual-word");
+        },
+      },
+      {
+        id: "view-code-split",
+        label: `${t.viewCodePdf} (50/50)`,
+        category: catInterface,
+        keywords: ["split", "code", "pdf", "texstudio", "50/50", "تقسيم"],
+        run: () => {
+          setShowWelcomeScreen(false);
+          setUiMode("pro");
+          onSwitchWorkspaceView?.("code-split");
+        },
+      },
+      {
+        id: "view-pdf-full",
+        label: t.viewPdfFull,
+        category: catInterface,
+        keywords: ["pdf", "full", "plein", "كامل"],
+        run: () => {
+          setShowWelcomeScreen(false);
+          setUiMode("pro");
+          onSwitchWorkspaceView?.("pdf-full");
         },
       },
       {
@@ -263,11 +316,120 @@ export const CommandPalette: React.FC<CommandPaletteProps> = memo(({
         },
       },
       {
+        id: "export-docx",
+        label: t.exportDocxTitle,
+        category: catDoc,
+        keywords: ["docx", "word", "export", "exporter", "convert", "تصدير", "وورد"],
+        run: () => {
+          onExportDocx?.();
+        },
+      },
+      {
         id: "welcome-screen",
         label: t.btnNew,
         category: catDoc,
         keywords: ["new", "nouveau", "welcome", "accueil", "template", "جديد"],
         run: () => setShowWelcomeScreen(true),
+      },
+      {
+        id: "inject-essential-packages",
+        label: t.ribbonEssentialPackagesBtn,
+        category: catDoc,
+        keywords: [
+          "package",
+          "packages",
+          "usepackage",
+          "academique",
+          "academic",
+          "préambule",
+          "حزم",
+        ],
+        run: () => {
+          onInjectEssentialPackages?.();
+        },
+      },
+      {
+        id: "project-search",
+        label: t.projectSearchTitle,
+        category: catDoc,
+        shortcut: "Ctrl+Shift+F",
+        keywords: ["search", "find", "rechercher", "grep", "projet", "label", "بحث"],
+        run: () => {
+          setShowWelcomeScreen(false);
+          setShowProjectSearch((v) => !v);
+        },
+      },
+      {
+        id: "open-comments",
+        label: t.commentsPanelTitle,
+        category: catDoc,
+        shortcut: "Ctrl+Shift+C",
+        keywords: ["comments", "commentaires", "review", "relecture", "notes", "تعليقات"],
+        run: () => {
+          setShowWelcomeScreen(false);
+          setShowCommentsPanel((v) => !v);
+        },
+      },
+      {
+        id: "export-bundle-zip",
+        label: t.exportZipModalTitle,
+        category: catDoc,
+        keywords: ["zip", "export", "overleaf", "arxiv", "bundle", "archive", "تصدير"],
+        run: () => {
+          setShowWelcomeScreen(false);
+          setShowExportBundleModal(true);
+        },
+      },
+      {
+        id: "open-history",
+        label: t.historyModalTitle,
+        category: catDoc,
+        shortcut: "Ctrl+Shift+H",
+        keywords: ["history", "historique", "version", "diff", "snapshot", "autosave", "سجل"],
+        run: () => {
+          setShowWelcomeScreen(false);
+          setShowHistoryModal(true);
+        },
+      },
+      {
+        id: "open-glossary",
+        label: t.glossaryModalTitle,
+        category: catDoc,
+        shortcut: "Ctrl+Shift+G",
+        keywords: ["glossary", "glossaire", "acronym", "acronyme", "sigle", "acro", "مختصرات"],
+        run: () => {
+          setShowWelcomeScreen(false);
+          setShowGlossaryModal(true);
+        },
+      },
+      {
+        id: "open-academic-templates",
+        label: t.welcomeAllTemplatesBtn,
+        category: catDoc,
+        keywords: ["ieee", "springer", "lncs", "elsevier", "acm", "pfe", "template", "modèle", "قالب"],
+        run: () => {
+          setShowWelcomeScreen(false);
+          setShowNewDocWizard(true);
+        },
+      },
+      {
+        id: "clean-aux-files",
+        label: t.cleanAuxBtn,
+        category: catDoc,
+        keywords: [
+          "clean",
+          "aux",
+          "nettoyer",
+          "auxiliaires",
+          "purge",
+          "log",
+          "toc",
+          "bbl",
+          "تنظيف",
+        ],
+        run: () => {
+          void onCleanAux?.();
+        },
       },
       {
         id: "tex-env",
@@ -279,19 +441,29 @@ export const CommandPalette: React.FC<CommandPaletteProps> = memo(({
     ];
   }, [
     onApplyQuickPreset,
+    onCleanAux,
     onCompileFull,
+    onExportDocx,
     onImportDocx,
+    onInjectEssentialPackages,
     onInsertDisplayEquation,
     onSave,
+    onSwitchWorkspaceView,
     openDocumentStyleCard,
     openTikzStudio,
     setDroppedImages,
     setShowBibManager,
     setShowCodeWindow,
+    setShowCommentsPanel,
     setShowCoverPageStudio,
+    setShowExportBundleModal,
+    setShowGlossaryModal,
+    setShowHistoryModal,
     setShowImageTool,
     setShowMathSymbols,
+    setShowNewDocWizard,
     setShowPdfViewer,
+    setShowProjectSearch,
     setShowTableEditor,
     setShowTexEnvModal,
     setShowWelcomeScreen,

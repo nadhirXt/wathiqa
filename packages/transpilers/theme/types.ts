@@ -4,6 +4,7 @@ import type {
   CustomTikzHeadingsMap,
   TikzNumberingDecorationConfig,
 } from "../tikz/tikzDecorations.ts";
+import type { WathiqaFigureSpec } from "../tikz/transpileTikz.ts";
 
 export type LegacyThemeProfileId =
   | "academic"
@@ -265,8 +266,62 @@ export type TocPresetId =
   | "academic-bilingual";
 
 export type TocHeaderStyle = "classic" | "rule" | "banner";
-export type TocBadgeShape = "none" | "circle" | "square" | "rounded" | "pill";
-export type TocLeaderStyle = "dots" | "line" | "none";
+export type TocBadgeShape =
+  | "none"
+  | "circle"
+  | "square"
+  | "rounded"
+  | "pill"
+  | "hexagon"
+  | "ribbon";
+export type TocLeaderStyle = "dots" | "line" | "dashed" | "none";
+export type TocFontSizeToken =
+  | "large"
+  | "normalsize"
+  | "small"
+  | "footnotesize"
+  | "scriptsize";
+export type TocTargetId = "header" | HeadingLevelId;
+
+export interface TocHeaderDecorationSpec {
+  enabled: boolean;
+  boxStyle: HeadingBoxStyle;
+  lineStyle: HeadingLineStyle;
+  accentColor?: string;
+  secondaryColor?: string;
+  textColor?: string;
+  dropShadow?: boolean;
+  cornerRadiusMm?: number;
+  align?: HeadingAlign;
+  /** Police libre de l'en-tête TDM : vide / "latex-original" (Computer Modern par défaut), "serif", "sans", "mono". */
+  fontFamily?: string;
+}
+
+export interface TocLevelDecorationSpec {
+  enabled: boolean;
+  badgeShape: TocBadgeShape;
+  pageBadgeShape: TocBadgeShape;
+  leaderStyle: TocLeaderStyle;
+  accentColor?: string;
+  secondaryColor?: string;
+  textColor?: string;
+  numTextColor?: string;
+  bold?: boolean;
+  italic?: boolean;
+  fontSize?: TocFontSizeToken;
+  /** Police libre de la ligne TDM : vide / "latex-original" (Computer Modern par défaut), "serif", "sans", "mono". */
+  fontFamily?: string;
+  indentEm?: number;
+  spaceBeforeEm?: number;
+}
+
+export type TocLevelsDecorationMap = Partial<
+  Record<HeadingLevelId, TocLevelDecorationSpec>
+>;
+
+export type CustomTikzTocLevelsMap = Partial<
+  Record<HeadingLevelId, WathiqaFigureSpec>
+>;
 
 export interface ThemeTocConfig {
   enabled?: boolean;
@@ -279,6 +334,18 @@ export interface ThemeTocConfig {
   framed?: boolean;
   primaryColor?: string;
   accentColor?: string;
+  /** Décoration modulaire avancée de l'en-tête TDM */
+  headerDecoration?: TocHeaderDecorationSpec;
+  /** Décorations granulaires par niveau (part -> subparagraph) */
+  levels?: TocLevelsDecorationMap;
+  /** Dessin TikZ libre pour l'en-tête TDM ({TITRE}) */
+  customTikzHeader?: WathiqaFigureSpec;
+  /** Dessins TikZ libres par niveau TDM ({NUM}, {TITRE}, {PAGE}) */
+  customTikzLevels?: CustomTikzTocLevelsMap;
+  /** Appliquer le même style d'en-tête et de lignes à \listoffigures */
+  applyToListOfFigures?: boolean;
+  /** Appliquer le même style d'en-tête et de lignes à \listoftables */
+  applyToListOfTables?: boolean;
   [key: string]: unknown;
 }
 

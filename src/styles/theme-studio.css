@@ -374,23 +374,24 @@
 
 .wq-theme-tabs {
   display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  padding: 6px 10px;
+  gap: 2px;
+  padding: 6px 8px;
   background: var(--bg-app);
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .wq-theme-tab-btn {
+  flex: 1 1 auto;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
   border-radius: var(--radius-sm);
-  padding: 4px 9px;
-  font-size: 11.5px;
+  padding: 4px 5px;
+  font-size: 11px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background var(--transition-ui), color var(--transition-ui), border-color var(--transition-ui);
+  transition: background-color var(--transition-ui), color var(--transition-ui), border-color var(--transition-ui);
 }
 
 .wq-theme-tab-btn:hover { color: var(--text-light); background: rgba(255, 255, 255, 0.05); }
@@ -639,9 +640,8 @@
 }
 
 .wq-struct-pv-head {
-  font-size: 9.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 10px;
+  letter-spacing: 0;
   color: var(--text-editor-muted);
   margin-bottom: 8px;
   display: flex;
@@ -682,7 +682,7 @@
 .wq-hdeco-pv-giant { font-size: 22px; font-weight: 800; line-height: 1; padding-inline-end: 8px; flex-shrink: 0; }
 .wq-hdeco-pv-badge { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: 700; font-size: 11px; line-height: 1; }
 .wq-hdeco-pv-copy { flex: 1; min-width: 0; }
-.wq-hdeco-pv-prefix { font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 600; margin-bottom: 1px; }
+.wq-hdeco-pv-prefix { font-size: 10px; letter-spacing: 0; font-weight: 600; margin-bottom: 2px; }
 .wq-hdeco-pv-title { font-weight: 700; line-height: 1.25; }
 .wq-hdeco-pv-num { margin-inline-end: 5px; }
 .wq-hdeco-pv-accent-line { position: absolute; inset-inline-start: 0; bottom: -1px; width: 44px; height: 2.5px; border-radius: 2px; }
@@ -770,6 +770,50 @@
 .wq-toc-mini-pv-leader { flex: 1; height: 1px; min-width: 10px; }
 .wq-toc-mini-pv-leader.is-leader-dots { border-bottom: 1.5px dotted var(--border-light-strong); }
 .wq-toc-mini-pv-leader.is-leader-line { border-bottom: 1px solid var(--border-light-strong); }
+.wq-toc-mini-pv-leader.is-leader-dashed { border-bottom: 1px dashed var(--border-light-strong); }
+
+/* Constructeur granulaire Table des matières (En-tête + part -> subparagraph) */
+.wq-toc-builder {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.wq-toc-builder-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wq-toc-copy-headings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 5px 8px;
+  font-weight: 600;
+}
+
+.wq-toc-derived-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 11px;
+}
+
+.wq-toc-levels-tabs {
+  flex-wrap: wrap;
+}
+
+.wq-toc-builder-preview {
+  background: var(--bg-editor);
+  color: var(--text-editor);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xs);
+  padding: 8px 10px;
+  font-size: 11.5px;
+}
 
 /* Mini aperçu live Cadre de page, Filigrane & Boîtes TikZ (T3.7) */
 .wq-pframe-mini-pv {

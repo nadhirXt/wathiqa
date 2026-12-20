@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type {
   TikzEmbeddedPayload,
   TikzHeadingLevel,
+  TocTargetId,
   WathiqaFigureSpec,
 } from "../../packages/transpilers/index.ts";
 import type { MathEquationKind } from "../editor/math/mathEquationModel.ts";
@@ -24,6 +25,12 @@ export interface RecentDocumentEntry {
   openedAt: number;
 }
 
+export interface CoverPageDropPayload {
+  paths: string[];
+  position?: { x: number; y: number };
+  nonce: number;
+}
+
 export interface TikzEditTarget {
   payload: TikzEmbeddedPayload;
   commitLatex: (nextLatex: string) => void;
@@ -36,8 +43,149 @@ export interface MathEquationEditTarget {
 }
 
 const UI_MODE_STORAGE_KEY = "wathiqa.uiMode";
+const PRO_WORKSPACE_VIEW_STORAGE_KEY = "wathiqa.proWorkspaceView";
+const CODE_SPLIT_RATIO_STORAGE_KEY = "wathiqa.codeSplitRatio";
+const UI_SCALE_STORAGE_KEY = "wathiqa.uiScale";
+const PAGE_ZOOM_STORAGE_KEY = "wathiqa.pageZoom";
+const SIDEBAR_WIDTH_STORAGE_KEY = "wathiqa.sidebarWidth";
+const PDF_DRAWER_WIDTH_STORAGE_KEY = "wathiqa.pdfDrawerWidth";
+const AUTOSAVE_STORAGE_KEY = "wathiqa.autosaveEnabled";
+
+export function clampUiScale(scale: number): number {
+  if (!Number.isFinite(scale)) return 1;
+  return Math.round(Math.min(1.2, Math.max(0.85, scale)) * 100) / 100;
+}
+
+export function clampPageZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  return Math.round(Math.min(1.4, Math.max(0.75, zoom)) * 100) / 100;
+}
+
+export function clampSidebarWidth(width: number): number {
+  if (!Number.isFinite(width)) return 256;
+  return Math.round(Math.min(420, Math.max(210, width)));
+}
+
+export function clampPdfDrawerWidth(width: number): number {
+  if (!Number.isFinite(width)) return 480;
+  return Math.round(Math.min(760, Math.max(320, width)));
+}
+
+function loadSavedNumber(
+  key: string,
+  fallback: number,
+  clampFn: (v: number) => number,
+): number {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const raw = window.localStorage.getItem(key);
+      if (raw !== null) {
+        return clampFn(Number.parseFloat(raw));
+      }
+    }
+  } catch {
+    // Stockage local indisponible
+  }
+  return fallback;
+}
+
+function saveNumber(key: string, value: number): void {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(key, String(value));
+    }
+  } catch {
+    // Stockage local indisponible
+  }
+}
 const RECENT_DOCS_STORAGE_KEY = "wathiqa.recentDocs";
+
+export function loadSavedAutosaveEnabled(): boolean {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const raw = window.localStorage.getItem(AUTOSAVE_STORAGE_KEY);
+      if (raw === "false") return false;
+      if (raw === "true") return true;
+    }
+  } catch {
+    // Stockage local indisponible
+  }
+  return true;
+}
+
+export function saveAutosaveEnabled(enabled: boolean): void {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(AUTOSAVE_STORAGE_KEY, String(enabled));
+    }
+  } catch {
+    // Stockage local indisponible
+  }
+}
 const MAX_RECENT_DOCS = 5;
+
+export function clampCodeSplitRatio(ratio: number): number {
+  if (!Number.isFinite(ratio)) {
+    return 0.5;
+  }
+  return Math.min(0.75, Math.max(0.25, ratio));
+}
+
+export function loadSavedWorkspaceView(
+  mode: UiExperienceMode,
+): WorkspaceViewMode {
+  if (mode !== "pro") {
+    return "visual-word";
+  }
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const raw = window.localStorage.getItem(PRO_WORKSPACE_VIEW_STORAGE_KEY);
+      if (raw === "visual-word" || raw === "code-split" || raw === "pdf-full") {
+        return raw;
+      }
+    }
+  } catch {
+    // Stockage local indisponible
+  }
+  return "visual-word";
+}
+
+export function saveWorkspaceView(view: WorkspaceViewMode): void {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(PRO_WORKSPACE_VIEW_STORAGE_KEY, view);
+    }
+  } catch {
+    // Stockage local indisponible
+  }
+}
+
+export function loadSavedCodeSplitRatio(): number {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const raw = window.localStorage.getItem(CODE_SPLIT_RATIO_STORAGE_KEY);
+      if (raw !== null) {
+        return clampCodeSplitRatio(Number.parseFloat(raw));
+      }
+    }
+  } catch {
+    // Stockage local indisponible
+  }
+  return 0.5;
+}
+
+export function saveCodeSplitRatio(ratio: number): void {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(
+        CODE_SPLIT_RATIO_STORAGE_KEY,
+        String(clampCodeSplitRatio(ratio)),
+      );
+    }
+  } catch {
+    // Stockage local indisponible
+  }
+}
 
 export function loadSavedUiMode(): UiExperienceMode {
   try {
@@ -100,8 +248,20 @@ export function saveRecentDocuments(list: RecentDocumentEntry[]): void {
   }
 }
 
+export type AutoSaveStatus =
+  | "idle"
+  | "saving"
+  | "saved"
+  | "draft"
+  | "paused-conflict";
+
 export interface UiStoreState {
   workspaceView: WorkspaceViewMode;
+  codeSplitRatio: number;
+  uiScale: number;
+  pageZoom: number;
+  sidebarWidth: number;
+  pdfDrawerWidth: number;
   uiLang: UiLang;
   uiMode: UiExperienceMode;
   sidebarTab: SidebarTabId;
@@ -121,6 +281,14 @@ export interface UiStoreState {
   showNewDocWizard: boolean;
   showMathSymbols: boolean;
   showSpellcheck: boolean;
+  showProjectSearch: boolean;
+  showHistoryModal: boolean;
+  showCommentsPanel: boolean;
+  showExportBundleModal: boolean;
+  showGlossaryModal: boolean;
+  showAlgorithmModal: boolean;
+  autosaveEnabled: boolean;
+  autoSaveState: AutoSaveStatus;
   showMathEquationModal: boolean;
   mathEquationEditTarget: MathEquationEditTarget | null;
   showCodeWindow: boolean;
@@ -129,12 +297,24 @@ export interface UiStoreState {
   pdfViewerFullscreen: boolean;
   tikzInitialHeadingLevel: TikzHeadingLevel | null;
   tikzInitialHeadingFigure: WathiqaFigureSpec | null;
+  tikzInitialTocTarget: TocTargetId | null;
+  tikzInitialTocFigure: WathiqaFigureSpec | null;
   tikzEditTarget: TikzEditTarget | null;
   isDraggingFiles: boolean;
+  coverPageDropPayload: CoverPageDropPayload | null;
   statusMsg: string;
   errorMsg: string | null;
 
   setWorkspaceView: (view: WorkspaceViewMode) => void;
+  setCodeSplitRatio: (ratio: number) => void;
+  setUiScale: (scale: number) => void;
+  stepUiScale: (delta: number) => void;
+  resetUiScale: () => void;
+  setPageZoom: (zoom: number) => void;
+  stepPageZoom: (delta: number) => void;
+  resetPageZoom: () => void;
+  setSidebarWidth: (width: number) => void;
+  setPdfDrawerWidth: (width: number) => void;
   setUiLang: (lang: UiLang) => void;
   setUiMode: (mode: UiExperienceMode) => void;
   setSidebarTab: (tab: SidebarTabId) => void;
@@ -154,6 +334,14 @@ export interface UiStoreState {
   setShowNewDocWizard: (show: boolean) => void;
   setShowMathSymbols: (show: boolean | ((prev: boolean) => boolean)) => void;
   setShowSpellcheck: (show: boolean | ((prev: boolean) => boolean)) => void;
+  setShowProjectSearch: (show: boolean | ((prev: boolean) => boolean)) => void;
+  setShowHistoryModal: (show: boolean | ((prev: boolean) => boolean)) => void;
+  setShowCommentsPanel: (show: boolean | ((prev: boolean) => boolean)) => void;
+  setShowExportBundleModal: (show: boolean | ((prev: boolean) => boolean)) => void;
+  setShowGlossaryModal: (show: boolean | ((prev: boolean) => boolean)) => void;
+  setShowAlgorithmModal: (show: boolean | ((prev: boolean) => boolean)) => void;
+  setAutosaveEnabled: (enabled: boolean) => void;
+  setAutoSaveState: (state: AutoSaveStatus) => void;
   openMathEquationModal: (target?: MathEquationEditTarget | null) => void;
   closeMathEquationModal: () => void;
   setShowCodeWindow: (show: boolean | ((prev: boolean) => boolean)) => void;
@@ -163,20 +351,29 @@ export interface UiStoreState {
   openTikzStudio: (opts?: {
     headingLevel?: TikzHeadingLevel | null;
     headingFigure?: WathiqaFigureSpec | null;
+    tocTarget?: TocTargetId | null;
+    tocFigure?: WathiqaFigureSpec | null;
     editTarget?: TikzEditTarget | null;
   }) => void;
   closeTikzStudio: () => void;
   setIsDraggingFiles: (dragging: boolean) => void;
+  setCoverPageDropPayload: (payload: CoverPageDropPayload | null) => void;
   setStatusMsg: (msg: string) => void;
   setErrorMsg: (msg: string | null) => void;
 }
 
 const INITIAL_LANG = loadSavedUiLang();
+const INITIAL_UI_MODE = loadSavedUiMode();
 
 export const useUiStore = create<UiStoreState>((set) => ({
-  workspaceView: "visual-word",
+  workspaceView: loadSavedWorkspaceView(INITIAL_UI_MODE),
+  codeSplitRatio: loadSavedCodeSplitRatio(),
+  uiScale: loadSavedNumber(UI_SCALE_STORAGE_KEY, 1, clampUiScale),
+  pageZoom: loadSavedNumber(PAGE_ZOOM_STORAGE_KEY, 1, clampPageZoom),
+  sidebarWidth: loadSavedNumber(SIDEBAR_WIDTH_STORAGE_KEY, 256, clampSidebarWidth),
+  pdfDrawerWidth: loadSavedNumber(PDF_DRAWER_WIDTH_STORAGE_KEY, 480, clampPdfDrawerWidth),
   uiLang: INITIAL_LANG,
-  uiMode: loadSavedUiMode(),
+  uiMode: INITIAL_UI_MODE,
   sidebarTab: "files",
   sidebarCollapsed: false,
   themeCardFocus: null,
@@ -194,6 +391,14 @@ export const useUiStore = create<UiStoreState>((set) => ({
   showNewDocWizard: false,
   showMathSymbols: false,
   showSpellcheck: false,
+  showProjectSearch: false,
+  showHistoryModal: false,
+  showCommentsPanel: false,
+  showExportBundleModal: false,
+  showGlossaryModal: false,
+  showAlgorithmModal: false,
+  autosaveEnabled: loadSavedAutosaveEnabled(),
+  autoSaveState: "idle",
   showMathEquationModal: false,
   mathEquationEditTarget: null,
   showCodeWindow: false,
@@ -202,19 +407,77 @@ export const useUiStore = create<UiStoreState>((set) => ({
   pdfViewerFullscreen: false,
   tikzInitialHeadingLevel: null,
   tikzInitialHeadingFigure: null,
+  tikzInitialTocTarget: null,
+  tikzInitialTocFigure: null,
   tikzEditTarget: null,
   isDraggingFiles: false,
+  coverPageDropPayload: null,
   statusMsg: UI_TRANSLATIONS[INITIAL_LANG].readyStatus,
   errorMsg: null,
 
-  setWorkspaceView: (workspaceView) => set({ workspaceView }),
+  setWorkspaceView: (workspaceView) =>
+    set((state) => {
+      if (state.uiMode === "pro") {
+        saveWorkspaceView(workspaceView);
+      }
+      return { workspaceView };
+    }),
+  setCodeSplitRatio: (ratio) => {
+    const clamped = clampCodeSplitRatio(ratio);
+    saveCodeSplitRatio(clamped);
+    set({ codeSplitRatio: clamped });
+  },
+  setUiScale: (scale) => {
+    const clamped = clampUiScale(scale);
+    saveNumber(UI_SCALE_STORAGE_KEY, clamped);
+    set({ uiScale: clamped });
+  },
+  stepUiScale: (delta) =>
+    set((state) => {
+      const clamped = clampUiScale(state.uiScale + delta);
+      saveNumber(UI_SCALE_STORAGE_KEY, clamped);
+      return { uiScale: clamped };
+    }),
+  resetUiScale: () => {
+    saveNumber(UI_SCALE_STORAGE_KEY, 1);
+    set({ uiScale: 1 });
+  },
+  setPageZoom: (zoom) => {
+    const clamped = clampPageZoom(zoom);
+    saveNumber(PAGE_ZOOM_STORAGE_KEY, clamped);
+    set({ pageZoom: clamped });
+  },
+  stepPageZoom: (delta) =>
+    set((state) => {
+      const clamped = clampPageZoom(state.pageZoom + delta);
+      saveNumber(PAGE_ZOOM_STORAGE_KEY, clamped);
+      return { pageZoom: clamped };
+    }),
+  resetPageZoom: () => {
+    saveNumber(PAGE_ZOOM_STORAGE_KEY, 1);
+    set({ pageZoom: 1 });
+  },
+  setSidebarWidth: (width) => {
+    const clamped = clampSidebarWidth(width);
+    saveNumber(SIDEBAR_WIDTH_STORAGE_KEY, clamped);
+    set({ sidebarWidth: clamped });
+  },
+  setPdfDrawerWidth: (width) => {
+    const clamped = clampPdfDrawerWidth(width);
+    saveNumber(PDF_DRAWER_WIDTH_STORAGE_KEY, clamped);
+    set({ pdfDrawerWidth: clamped });
+  },
   setUiLang: (uiLang) => {
     saveUiLang(uiLang);
     set({ uiLang });
   },
   setUiMode: (uiMode) => {
     saveUiMode(uiMode);
-    set({ uiMode });
+    set({
+      uiMode,
+      workspaceView:
+        uiMode === "pro" ? loadSavedWorkspaceView("pro") : "visual-word",
+    });
   },
   setSidebarTab: (sidebarTab) => set({ sidebarTab }),
   setSidebarCollapsed: (collapsed) =>
@@ -266,6 +529,41 @@ export const useUiStore = create<UiStoreState>((set) => ({
       showSpellcheck:
         typeof show === "function" ? show(state.showSpellcheck) : show,
     })),
+  setShowProjectSearch: (show) =>
+    set((state) => ({
+      showProjectSearch:
+        typeof show === "function" ? show(state.showProjectSearch) : show,
+    })),
+  setShowHistoryModal: (show) =>
+    set((state) => ({
+      showHistoryModal:
+        typeof show === "function" ? show(state.showHistoryModal) : show,
+    })),
+  setShowCommentsPanel: (show) =>
+    set((state) => ({
+      showCommentsPanel:
+        typeof show === "function" ? show(state.showCommentsPanel) : show,
+    })),
+  setShowExportBundleModal: (show) =>
+    set((state) => ({
+      showExportBundleModal:
+        typeof show === "function" ? show(state.showExportBundleModal) : show,
+    })),
+  setShowGlossaryModal: (show) =>
+    set((state) => ({
+      showGlossaryModal:
+        typeof show === "function" ? show(state.showGlossaryModal) : show,
+    })),
+  setShowAlgorithmModal: (show) =>
+    set((state) => ({
+      showAlgorithmModal:
+        typeof show === "function" ? show(state.showAlgorithmModal) : show,
+    })),
+  setAutosaveEnabled: (autosaveEnabled) => {
+    saveAutosaveEnabled(autosaveEnabled);
+    set({ autosaveEnabled, ...(autosaveEnabled ? {} : { autoSaveState: "idle" }) });
+  },
+  setAutoSaveState: (autoSaveState) => set({ autoSaveState }),
   openMathEquationModal: (target) =>
     set({
       mathEquationEditTarget: target ?? null,
@@ -296,6 +594,8 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({
       tikzInitialHeadingLevel: opts?.headingLevel ?? null,
       tikzInitialHeadingFigure: opts?.headingFigure ?? null,
+      tikzInitialTocTarget: opts?.tocTarget ?? null,
+      tikzInitialTocFigure: opts?.tocFigure ?? null,
       tikzEditTarget: opts?.editTarget ?? null,
       showTikzStudio: true,
     }),
@@ -304,9 +604,12 @@ export const useUiStore = create<UiStoreState>((set) => ({
       showTikzStudio: false,
       tikzInitialHeadingLevel: null,
       tikzInitialHeadingFigure: null,
+      tikzInitialTocTarget: null,
+      tikzInitialTocFigure: null,
       tikzEditTarget: null,
     }),
   setIsDraggingFiles: (isDraggingFiles) => set({ isDraggingFiles }),
+  setCoverPageDropPayload: (coverPageDropPayload) => set({ coverPageDropPayload }),
   setStatusMsg: (statusMsg) => set({ statusMsg }),
   setErrorMsg: (errorMsg) => set({ errorMsg }),
 }));

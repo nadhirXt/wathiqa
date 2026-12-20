@@ -10,12 +10,14 @@ import {
   type TocHeaderStyle,
   type TocLeaderStyle,
   type TocPresetId,
+  type TocTargetId,
   type WathiqaFigureSpec,
   type WathiqaThemeConfig,
 } from "../../packages/transpilers/index.ts";
 import { UI_TRANSLATIONS, type UiLang } from "../i18n/index.ts";
 import type { ThemeStyleCardId } from "../stores/useUiStore.ts";
 import { HeadingDecorationBuilder } from "./HeadingDecorationBuilder.tsx";
+import { TocDecorationBuilder } from "./TocDecorationBuilder.tsx";
 
 export type QuickGlobalPresetId =
   | "academic"
@@ -33,6 +35,10 @@ export interface DocumentStyleCardsProps {
   onEnableChapters?: () => void;
   onOpenTikzForLevel?: (
     level: HeadingLevelId,
+    seedFigure: WathiqaFigureSpec,
+  ) => void;
+  onOpenTikzForToc?: (
+    target: TocTargetId,
     seedFigure: WathiqaFigureSpec,
   ) => void;
   onSwitchToProTab?: (tab: "themes" | "fonts" | "colors" | "structure" | "components") => void;
@@ -87,6 +93,7 @@ export const DocumentStyleCards: React.FC<DocumentStyleCardsProps> = ({
   onOpenCoverPageStudio,
   onEnableChapters,
   onOpenTikzForLevel,
+  onOpenTikzForToc,
   onSwitchToProTab,
 }) => {
   const t = UI_TRANSLATIONS[uiLang];
@@ -407,10 +414,12 @@ export const DocumentStyleCards: React.FC<DocumentStyleCardsProps> = ({
                   }
                 >
                   <option value="none">—</option>
-                  <option value="circle">● Cercle</option>
-                  <option value="square">■ Carré</option>
-                  <option value="rounded">▢ Arrondi</option>
-                  <option value="pill">▭ Pilule</option>
+                  <option value="circle">Cercle</option>
+                  <option value="square">Carré</option>
+                  <option value="rounded">Arrondi</option>
+                  <option value="pill">Pilule</option>
+                  <option value="hexagon">Hexagone</option>
+                  <option value="ribbon">Ruban</option>
                 </select>
               </label>
               <label className="wq-style-field">
@@ -431,10 +440,12 @@ export const DocumentStyleCards: React.FC<DocumentStyleCardsProps> = ({
                   }
                 >
                   <option value="none">—</option>
-                  <option value="circle">● Cercle</option>
-                  <option value="square">■ Carré</option>
-                  <option value="rounded">▢ Arrondi</option>
-                  <option value="pill">▭ Pilule</option>
+                  <option value="circle">Cercle</option>
+                  <option value="square">Carré</option>
+                  <option value="rounded">Arrondi</option>
+                  <option value="pill">Pilule</option>
+                  <option value="hexagon">Hexagone</option>
+                  <option value="ribbon">Ruban</option>
                 </select>
               </label>
               <label className="wq-style-field">
@@ -456,6 +467,7 @@ export const DocumentStyleCards: React.FC<DocumentStyleCardsProps> = ({
                 >
                   <option value="dots">······</option>
                   <option value="line">──────</option>
+                  <option value="dashed">- - - - -</option>
                   <option value="none">—</option>
                 </select>
               </label>
@@ -520,6 +532,15 @@ export const DocumentStyleCards: React.FC<DocumentStyleCardsProps> = ({
                 <span>{t.tocFramedLabel}</span>
               </label>
             </div>
+
+            <TocDecorationBuilder
+              config={config}
+              uiLang={uiLang}
+              supportsChapters={supportsChapters}
+              onUpdateConfig={onUpdateConfig}
+              onEnableChapters={onEnableChapters}
+              onOpenTikzForToc={onOpenTikzForToc}
+            />
           </>
         )}
 

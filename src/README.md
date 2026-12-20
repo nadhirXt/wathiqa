@@ -1,6 +1,7 @@
-# Modules Frontend (`src/`)
+# Modules frontend (`src/`)
 
-- `editor/` : CodeMirror 6 + Lezer LaTeX, direction par ligne (LTR/RTL), bascule Code <-> Visuel, blocs bruts intouchables.
-- `preview/` : PDF.js, surlignage SyncTeX, poignées de redimensionnement d'images sur le PDF.
-- `panels/` : débogueur humain, panneau Images (Jalon 1), Studio de Thèmes et Tableaux (Jalon 2).
-- `canvas/` : Studio TikZ vectoriel SVG (Jalon 3), Miroir RTL et Timeline Beamer (Jalon 4).
+- `editor/` : éditeur visuel TipTap/ProseMirror, éditeur code CodeMirror 6 + Lezer LaTeX, direction par ligne (LTR/RTL), autocomplétion, MathLive et correcteur orthographique Hunspell.
+- `preview/` : aperçu PDF.js, surlignage SyncTeX et conservation de l'ancre de lecture.
+- `panels/` : débogueur humain, panneaux Images, Studio de Thèmes, Tableaux, Page de garde, Bibliographie, Glossaire, Historique et Recherche projet.
+- `canvas/` : Studio TikZ vectoriel SVG avec poignées de redimensionnement et de rotation.
+- `stores/` et `hooks/` : état Zustand et cycle de vie de compilation/sauvegarde.

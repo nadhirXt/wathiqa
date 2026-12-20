@@ -1,12 +1,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ensureLatexPackages } from "../../../packages/transpilers/index.ts";
 import {
   escapeLatexPlainText,
   latexToTiptapDoc,
+  serializeVisualPlainText,
   tiptapDocToLatex,
   type TiptapJsonNode,
 } from "./latexTiptapCodec.ts";
@@ -451,5 +455,239 @@ describe("Codec bidirectionnel sans perte LaTeX ↔ TipTap (T2.10)", () => {
     });
     assert.ok(out.includes("\\textcolor{WathiqaPrimary}{Nouveau texte sémantique}"));
     assert.equal(out.includes("\\textcolor[HTML]"), false);
+  });
+
+  it("n'échappe jamais \\ en \\textbackslash\\{\\}, conserve \\LaTeX en mode hybride, gère \\part.. \\subparagraph* + \\addcontentsline et compile avec pdflatex", () => {
+    assert.equal(escapeLatexPlainText("\\"), "\\textbackslash{}");
+    assert.equal(escapeLatexPlainText("a\\b"), "a\\textbackslash{}b");
+
+    assert.equal(
+      serializeVisualPlainText("Document écrit en \\LaTeX avec 50% de succès"),
+      "Document écrit en \\LaTeX{} avec 50\\% de succès",
+    );
+    assert.equal(
+      serializeVisualPlainText("Texte \\textbf{gras} et \\today."),
+      "Texte \\textbf{gras} et \\today.",
+    );
+
+    const starter = [
+      "\\documentclass[12pt,a4paper]{article}",
+      "\\usepackage[utf8]{inputenc}",
+      "\\usepackage[T1]{fontenc}",
+      "\\begin{document}",
+      "\\tableofcontents",
+      "\\part*{Préface}",
+      "\\addcontentsline{toc}{part}{Préface}",
+      "\\section*{Remerciements}",
+      "\\addcontentsline{toc}{section}{Remerciements}",
+      "\\subparagraph*{Note finale}",
+      "\\end{document}",
+      "",
+    ].join("\n");
+
+    const parsed = latexToTiptapDoc(starter);
+    assert.equal(tiptapDocToLatex(parsed.doc, parsed.envelope), starter);
+
+    const headings = (parsed.doc.content ?? []).filter((n) => n.type === "heading");
+    assert.equal(headings.length, 3);
+    assert.equal(headings[0]!.attrs?.command, "part");
+    assert.equal(headings[0]!.attrs?.starred, true);
+    assert.equal(headings[0]!.attrs?.addToToc, true);
+    assert.equal(headings[1]!.attrs?.command, "section");
+    assert.equal(headings[1]!.attrs?.addToToc, true);
+    assert.equal(headings[2]!.attrs?.command, "subparagraph");
+    assert.equal(headings[2]!.attrs?.starred, true);
+    assert.equal(headings[2]!.attrs?.addToToc, undefined);
+
+    // Édition visuelle avec \LaTeX tapé directement, code inline, et bloc TikZ libre
+    const editedDoc: TiptapJsonNode = {
+      type: "doc",
+      content: [
+        ...parsed.doc.content!,
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Rédigé avec \\LaTeX et " },
+            { type: "text", text: "\\LaTeX", marks: [{ type: "code" }] },
+            { type: "text", text: " en code." },
+          ],
+        },
+        {
+          type: "rawLatexBlock",
+          attrs: {
+            envName: "tikzpicture",
+            rawLatex: [
+              "% wathiqa:free-raw-tikz-begin x=12 y=6 layer=front",
+              "\\AddToShipoutPictureFG*{%",
+              "  \\AtPageUpperLeft{%",
+              "    \\put(\\LenToUnit{12cm},\\LenToUnit{-6cm}){%",
+              "      \\raisebox{-\\height}{%",
+              "\\begin{tikzpicture}",
+              "  \\draw[thick, blue] (0,0) rectangle (2,1);",
+              "\\end{tikzpicture}",
+              "      }%",
+              "    }%",
+              "  }%",
+              "}",
+              "% wathiqa:free-raw-tikz-end",
+            ].join("\n"),
+          },
+        },
+      ],
+    };
+
+    const compiledTex = ensureLatexPackages(
+      tiptapDocToLatex(editedDoc, parsed.envelope),
+      ["tikz", "eso-pic"],
+    );
+    assert.ok(compiledTex.includes("Rédigé avec \\LaTeX{} et \\texttt{\\textbackslash{}LaTeX} en code."));
+    assert.equal(compiledTex.includes("\\{}LaTeX"), false);
+
+    // Aller-retour du bloc free-raw-tikz
+    const reparsed = latexToTiptapDoc(compiledTex);
+    const rawTikzNode = (reparsed.doc.content ?? []).find(
+      (n) => n.type === "rawLatexBlock" && n.attrs?.envName === "tikzpicture",
+    );
+    assert.ok(rawTikzNode);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wathiqa-codec-pdflatex-"));
+    try {
+      fs.writeFileSync(path.join(tmpDir, "main.tex"), compiledTex, "utf8");
+      execFileSync("pdflatex", ["-interaction=nonstopmode", "-halt-on-error", "main.tex"], {
+        cwd: tmpDir,
+        stdio: "pipe",
+      });
+      assert.ok(fs.statSync(path.join(tmpDir, "main.pdf")).size > 5_000);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("préserve en round-trip sans diff \\vspace, \\vfill, \\hspace/\\quad/\\hfill et les directives bibliographiques groupées", () => {
+    const sample = [
+      "\\documentclass{article}",
+      "\\begin{document}",
+      "\\vspace{1cm}",
+      "",
+      "Un\\hspace{1cm}texte\\quad avec\\hfill espacement.",
+      "",
+      "\\vfill",
+      "",
+      "\\nocite{*}",
+      "\\bibliographystyle{apalike}",
+      "\\bibliography{references}",
+      "\\end{document}",
+      "",
+    ].join("\n");
+
+    const parsed = latexToTiptapDoc(sample);
+    const blocks = parsed.doc.content ?? [];
+    assert.ok(blocks.some((b) => b.type === "smartBlock" && b.attrs?.kind === "vspace" && b.attrs?.rawLatex === "\\vspace{1cm}"));
+    assert.ok(blocks.some((b) => b.type === "smartBlock" && b.attrs?.kind === "vspace" && b.attrs?.rawLatex === "\\vfill"));
+    const bibNode = blocks.find((b) => b.type === "smartBlock" && b.attrs?.kind === "bibliography");
+    assert.ok(bibNode);
+    assert.equal(
+      bibNode.attrs?.rawLatex,
+      "\\nocite{*}\n\\bibliographystyle{apalike}\n\\bibliography{references}",
+    );
+
+    const rebuilt = tiptapDocToLatex(parsed.doc, parsed.envelope);
+    assert.equal(rebuilt, sample);
+  });
+
+  it("préserve en round-trip \\pagenumbering groupé avec \\setcounter{page} sans toucher secnumdepth", () => {
+    const sample = [
+      "\\documentclass{report}",
+      "\\begin{document}",
+      "\\pagenumbering{roman}",
+      "\\setcounter{page}{2}",
+      "",
+      "\\setcounter{secnumdepth}{3}",
+      "",
+      "\\pagenumbering{arabic}",
+      "\\end{document}",
+      "",
+    ].join("\n");
+
+    const parsed = latexToTiptapDoc(sample);
+    const blocks = parsed.doc.content ?? [];
+    assert.ok(
+      blocks.some(
+        (b) =>
+          b.type === "smartBlock" &&
+          b.attrs?.kind === "pagenumbering" &&
+          b.attrs?.rawLatex === "\\pagenumbering{roman}\n\\setcounter{page}{2}",
+      ),
+    );
+    assert.ok(
+      blocks.some(
+        (b) =>
+          b.type === "rawLatexBlock" &&
+          b.attrs?.rawLatex === "\\setcounter{secnumdepth}{3}",
+      ),
+    );
+    assert.equal(tiptapDocToLatex(parsed.doc, parsed.envelope), sample);
+  });
+
+  it("émet \\phantomsection avant \\addcontentsline uniquement lorsque hyperref est chargé", () => {
+    const withHyperref = [
+      "\\documentclass[12pt,a4paper]{report}",
+      "\\usepackage[utf8]{inputenc}",
+      "\\usepackage[T1]{fontenc}",
+      "\\usepackage{hyperref}",
+      "\\begin{document}",
+      "\\tableofcontents",
+      "\\part*{Avant-propos}",
+      "\\chapter*{Introduction générale}",
+      "\\section*{Remerciements}",
+      "\\subparagraph*{Note finale}",
+      "\\end{document}",
+      "",
+    ].join("\n");
+
+    const parsedWith = latexToTiptapDoc(withHyperref);
+    const editedWith: TiptapJsonNode = {
+      type: "doc",
+      content: (parsedWith.doc.content ?? []).map((b) =>
+        b.type === "heading"
+          ? { ...b, attrs: { ...b.attrs, addToToc: true } }
+          : b,
+      ),
+    };
+    const outWith = tiptapDocToLatex(editedWith, parsedWith.envelope);
+    assert.ok(outWith.includes("\\part*{Avant-propos}\n\\phantomsection\n\\addcontentsline{toc}{part}{Avant-propos}"));
+    assert.ok(outWith.includes("\\chapter*{Introduction générale}\n\\phantomsection\n\\addcontentsline{toc}{chapter}{Introduction générale}"));
+    assert.ok(outWith.includes("\\section*{Remerciements}\n\\phantomsection\n\\addcontentsline{toc}{section}{Remerciements}"));
+    assert.ok(outWith.includes("\\subparagraph*{Note finale}\n\\phantomsection\n\\addcontentsline{toc}{subparagraph}{Note finale}"));
+
+    const withoutHyperref = withHyperref.replace("\\usepackage{hyperref}\n", "% \\usepackage{hyperref}\n");
+    const parsedWithout = latexToTiptapDoc(withoutHyperref);
+    const editedWithout: TiptapJsonNode = {
+      type: "doc",
+      content: (parsedWithout.doc.content ?? []).map((b) =>
+        b.type === "heading"
+          ? { ...b, attrs: { ...b.attrs, addToToc: true } }
+          : b,
+      ),
+    };
+    const outWithout = tiptapDocToLatex(editedWithout, parsedWithout.envelope);
+    assert.equal(outWithout.includes("\\phantomsection"), false);
+    assert.ok(outWithout.includes("\\section*{Remerciements}\n\\addcontentsline{toc}{section}{Remerciements}"));
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wathiqa-phantom-pdflatex-"));
+    try {
+      fs.writeFileSync(path.join(tmpDir, "main.tex"), outWith, "utf8");
+      execFileSync("pdflatex", ["-interaction=nonstopmode", "-halt-on-error", "main.tex"], {
+        cwd: tmpDir,
+        stdio: "pipe",
+      });
+      execFileSync("pdflatex", ["-interaction=nonstopmode", "-halt-on-error", "main.tex"], {
+        cwd: tmpDir,
+        stdio: "pipe",
+      });
+      assert.ok(fs.statSync(path.join(tmpDir, "main.pdf")).size > 5_000);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

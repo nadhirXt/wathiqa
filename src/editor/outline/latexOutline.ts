@@ -9,6 +9,7 @@ export interface OutlineHeadingItem {
   line: number;
   starred: boolean;
   isAppendix: boolean;
+  inToc?: boolean;
 }
 
 export interface OutlineFloatItem {
@@ -210,7 +211,7 @@ export function extractLatexOutline(source: string): LatexOutline {
   let inAppendix = false;
 
   const headings: OutlineHeadingItem[] = [];
-  const tokenRe = /\\appendix\b|\\(part|chapter|section|subsection|subsubsection|paragraph)(\*)?(?=\s*(?:\[|\{))/g;
+  const tokenRe = /\\appendix\b|\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)(\*)?(?=\s*(?:\[|\{))/g;
   tokenRe.lastIndex = docBodyStart;
 
   let m: RegExpExecArray | null;
@@ -307,6 +308,13 @@ export function extractLatexOutline(source: string): LatexOutline {
       numberLabel = "";
     }
 
+    const tailSlice = fullCode.slice(group.endIndex + 1, group.endIndex + 240);
+    const hasAddToToc =
+      starred &&
+      /^(?:\s|\\label\s*\{[^}]+\}|\\phantomsection\b)*\\addcontentsline\s*\{toc\}\s*\{[^}]+\}\s*\{/.test(
+        tailSlice,
+      );
+
     headings.push({
       id: `h-${line}-${headings.length}`,
       level,
@@ -316,6 +324,7 @@ export function extractLatexOutline(source: string): LatexOutline {
       line,
       starred,
       isAppendix: inAppendix,
+      inToc: !starred || hasAddToToc,
     });
   }
 

@@ -19,7 +19,7 @@ const baseProps = (size: number, className?: string): React.SVGProps<SVGSVGEleme
 });
 
 export const IconSidebar: React.FC<UiIconProps> = ({ size = 16, className }) => (
-  <svg {...baseProps(size, className)}>
+  <svg {...baseProps(size, className ? `wq-icon-directional ${className}` : "wq-icon-directional")}>
     <rect x="3" y="4" width="18" height="16" rx="2" />
     <line x1="9" y1="4" x2="9" y2="20" />
   </svg>
@@ -116,13 +116,13 @@ export const IconSettings: React.FC<UiIconProps> = ({ size = 16, className }) =>
   </svg>
 );
 
-export const IconFolder: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconFolder: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
   </svg>
 );
 
-export const IconFileText: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconFileText: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
     <polyline points="14 3 14 8 19 8" />
@@ -131,7 +131,7 @@ export const IconFileText: React.FC<UiIconProps> = ({ size = 15, className }) =>
   </svg>
 );
 
-export const IconOutline: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconOutline: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <line x1="4" y1="6" x2="20" y2="6" />
     <line x1="8" y1="12" x2="20" y2="12" />
@@ -141,21 +141,21 @@ export const IconOutline: React.FC<UiIconProps> = ({ size = 15, className }) => 
   </svg>
 );
 
-export const IconUndo: React.FC<UiIconProps> = ({ size = 15, className }) => (
-  <svg {...baseProps(size, className)}>
+export const IconUndo: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className ? `wq-icon-directional ${className}` : "wq-icon-directional")}>
     <polyline points="9 14 4 9 9 4" />
     <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
   </svg>
 );
 
-export const IconRedo: React.FC<UiIconProps> = ({ size = 15, className }) => (
-  <svg {...baseProps(size, className)}>
+export const IconRedo: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className ? `wq-icon-directional ${className}` : "wq-icon-directional")}>
     <polyline points="15 14 20 9 15 4" />
     <path d="M4 20v-7a4 4 0 0 1 4-4h12" />
   </svg>
 );
 
-export const IconAlignLeft: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconAlignLeft: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <line x1="4" y1="6" x2="20" y2="6" />
     <line x1="4" y1="11" x2="15" y2="11" />
@@ -164,7 +164,7 @@ export const IconAlignLeft: React.FC<UiIconProps> = ({ size = 15, className }) =
   </svg>
 );
 
-export const IconAlignCenter: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconAlignCenter: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <line x1="4" y1="6" x2="20" y2="6" />
     <line x1="6.5" y1="11" x2="17.5" y2="11" />
@@ -173,7 +173,7 @@ export const IconAlignCenter: React.FC<UiIconProps> = ({ size = 15, className })
   </svg>
 );
 
-export const IconAlignRight: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconAlignRight: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <line x1="4" y1="6" x2="20" y2="6" />
     <line x1="9" y1="11" x2="20" y2="11" />
@@ -182,7 +182,7 @@ export const IconAlignRight: React.FC<UiIconProps> = ({ size = 15, className }) 
   </svg>
 );
 
-export const IconAlignJustify: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconAlignJustify: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <line x1="4" y1="6" x2="20" y2="6" />
     <line x1="4" y1="11" x2="20" y2="11" />
@@ -191,8 +191,8 @@ export const IconAlignJustify: React.FC<UiIconProps> = ({ size = 15, className }
   </svg>
 );
 
-export const IconListBullet: React.FC<UiIconProps> = ({ size = 15, className }) => (
-  <svg {...baseProps(size, className)}>
+export const IconListBullet: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className ? `wq-icon-directional ${className}` : "wq-icon-directional")}>
     <line x1="9" y1="6" x2="20" y2="6" />
     <line x1="9" y1="12" x2="20" y2="12" />
     <line x1="9" y1="18" x2="20" y2="18" />
@@ -202,8 +202,8 @@ export const IconListBullet: React.FC<UiIconProps> = ({ size = 15, className }) 
   </svg>
 );
 
-export const IconListOrdered: React.FC<UiIconProps> = ({ size = 15, className }) => (
-  <svg {...baseProps(size, className)}>
+export const IconListOrdered: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className ? `wq-icon-directional ${className}` : "wq-icon-directional")}>
     <line x1="10" y1="6" x2="20" y2="6" />
     <line x1="10" y1="12" x2="20" y2="12" />
     <line x1="10" y1="18" x2="20" y2="18" />
@@ -213,14 +213,14 @@ export const IconListOrdered: React.FC<UiIconProps> = ({ size = 15, className })
   </svg>
 );
 
-export const IconQuote: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconQuote: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <path d="M10 8H6a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2" />
     <path d="M20 8h-4a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2" />
   </svg>
 );
 
-export const IconGrid: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconGrid: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <rect x="3" y="3" width="18" height="18" rx="2" />
     <line x1="9" y1="3" x2="9" y2="21" />
@@ -230,8 +230,8 @@ export const IconGrid: React.FC<UiIconProps> = ({ size = 15, className }) => (
   </svg>
 );
 
-export const IconArrowRight: React.FC<UiIconProps> = ({ size = 15, className }) => (
-  <svg {...baseProps(size, className)}>
+export const IconArrowRight: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className ? `wq-icon-directional ${className}` : "wq-icon-directional")}>
     <line x1="5" y1="12" x2="19" y2="12" />
     <polyline points="13 6 19 12 13 18" />
   </svg>
@@ -244,7 +244,7 @@ export const IconClose: React.FC<UiIconProps> = ({ size = 16, className }) => (
   </svg>
 );
 
-export const IconTrash: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconTrash: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <polyline points="3 6 5 6 21 6" />
     <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -253,20 +253,20 @@ export const IconTrash: React.FC<UiIconProps> = ({ size = 15, className }) => (
   </svg>
 );
 
-export const IconCopy: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconCopy: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <rect x="9" y="9" width="12" height="12" rx="2" />
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </svg>
 );
 
-export const IconCheck: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconCheck: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <polyline points="20 6 9 17 4 12" />
   </svg>
 );
 
-export const IconMagnet: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconMagnet: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <path d="M6 4v7a6 6 0 0 0 12 0V4" />
     <line x1="4" y1="4" x2="8" y2="4" />
@@ -276,35 +276,35 @@ export const IconMagnet: React.FC<UiIconProps> = ({ size = 15, className }) => (
   </svg>
 );
 
-export const IconBringFront: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconBringFront: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <rect x="8" y="8" width="12" height="12" rx="2" />
     <path d="M4 16V6a2 2 0 0 1 2-2h10" />
   </svg>
 );
 
-export const IconSendBack: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconSendBack: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <rect x="4" y="4" width="12" height="12" rx="2" />
     <path d="M20 8v10a2 2 0 0 1-2 2H8" />
   </svg>
 );
 
-export const IconArrowUp: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconArrowUp: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <line x1="12" y1="19" x2="12" y2="5" />
     <polyline points="6 11 12 5 18 11" />
   </svg>
 );
 
-export const IconArrowDown: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconArrowDown: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <line x1="12" y1="5" x2="12" y2="19" />
     <polyline points="6 13 12 19 18 13" />
   </svg>
 );
 
-export const IconAlignCenterV: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconAlignCenterV: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <line x1="3" y1="12" x2="21" y2="12" />
     <polyline points="8 7 12 11 16 7" />
@@ -312,7 +312,7 @@ export const IconAlignCenterV: React.FC<UiIconProps> = ({ size = 15, className }
   </svg>
 );
 
-export const IconDistributeH: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconDistributeH: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <line x1="4" y1="4" x2="4" y2="20" />
     <line x1="20" y1="4" x2="20" y2="20" />
@@ -320,7 +320,7 @@ export const IconDistributeH: React.FC<UiIconProps> = ({ size = 15, className })
   </svg>
 );
 
-export const IconLayers: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconLayers: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <polygon points="12 3 2 8 12 13 22 8 12 3" />
     <polyline points="2 13 12 18 22 13" />
@@ -328,24 +328,95 @@ export const IconLayers: React.FC<UiIconProps> = ({ size = 15, className }) => (
   </svg>
 );
 
-export const IconPlay: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconPlay: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <polygon points="6 4 20 12 6 20 6 4" />
   </svg>
 );
 
-export const IconRefresh: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconRefresh: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <path d="M21 12a9 9 0 1 1-2.64-6.36" />
     <polyline points="21 3 21 9 15 9" />
   </svg>
 );
 
-export const IconDownload: React.FC<UiIconProps> = ({ size = 15, className }) => (
+export const IconDownload: React.FC<UiIconProps> = ({ size = 16, className }) => (
   <svg {...baseProps(size, className)}>
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
     <polyline points="7 10 12 15 17 10" />
     <line x1="12" y1="15" x2="12" y2="3" />
   </svg>
 );
+
+export const IconSpellcheck: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="m6 16 6-12 6 12" />
+    <path d="M8 12h8" />
+    <path d="m14 19 2 2 4-4" />
+  </svg>
+);
+
+export const IconMoreHorizontal: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className)}>
+    <circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+export const IconChevronDown: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className)}>
+    <polyline points="6 9 12 15 18 9" />
+  </svg>
+);
+
+export const IconPin: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M12 17v5" />
+    <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+  </svg>
+);
+
+export const IconMove: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className)}>
+    <polyline points="5 9 2 12 5 15" />
+    <polyline points="9 5 12 2 15 5" />
+    <polyline points="15 19 12 22 9 19" />
+    <polyline points="19 9 22 12 19 15" />
+    <line x1="2" y1="12" x2="22" y2="12" />
+    <line x1="12" y1="2" x2="12" y2="22" />
+  </svg>
+);
+
+export const IconDefinitionList: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className ? `wq-icon-directional ${className}` : "wq-icon-directional")}>
+    <line x1="4" y1="6" x2="10" y2="6" />
+    <line x1="8" y1="10" x2="20" y2="10" />
+    <line x1="4" y1="15" x2="10" y2="15" />
+    <line x1="8" y1="19" x2="20" y2="19" />
+  </svg>
+);
+
+export const IconLock: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className)}>
+    <rect x="4" y="11" width="16" height="10" rx="2" />
+    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </svg>
+);
+
+export const IconUnlock: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className)}>
+    <rect x="4" y="11" width="16" height="10" rx="2" />
+    <path d="M8 11V7a4 4 0 0 1 7.6-1.7" />
+  </svg>
+);
+
+export const IconRotateCw: React.FC<UiIconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+    <polyline points="21 3 21 9 15 9" />
+  </svg>
+);
+
 

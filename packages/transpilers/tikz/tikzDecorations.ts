@@ -138,11 +138,11 @@ export function transpileTikzDecorationBlock(
   const layer: TikzLayerOrder = payload.layer === "behind" ? "behind" : "front";
   const freeXCm = Math.max(
     0,
-    Math.min(21, Math.round((Number(payload.freeXCm ?? 2) || 0) * 100) / 100),
+    Math.min(21.6, Math.round((Number(payload.freeXCm ?? 2) || 0) * 100) / 100),
   );
   const freeYCm = Math.max(
     0,
-    Math.min(29, Math.round((Number(payload.freeYCm ?? 2) || 0) * 100) / 100),
+    Math.min(29.7, Math.round((Number(payload.freeYCm ?? 2) || 0) * 100) / 100),
   );
 
   const estimatedWidth = estimateTikzWidthCm(payload.figure);
@@ -231,11 +231,11 @@ export function parseTikzEmbeddedMarker(line: string): TikzEmbeddedPayload | nul
     const layer: TikzLayerOrder = raw.layer === "behind" ? "behind" : "front";
     const freeXCm =
       typeof raw.freeXCm === "number" && Number.isFinite(raw.freeXCm)
-        ? Math.max(0, Math.min(21, Math.round(raw.freeXCm * 100) / 100))
+        ? Math.max(0, Math.min(21.6, Math.round(raw.freeXCm * 100) / 100))
         : 2;
     const freeYCm =
       typeof raw.freeYCm === "number" && Number.isFinite(raw.freeYCm)
-        ? Math.max(0, Math.min(29, Math.round(raw.freeYCm * 100) / 100))
+        ? Math.max(0, Math.min(29.7, Math.round(raw.freeYCm * 100) / 100))
         : 2;
     return {
       v: 1,

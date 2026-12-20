@@ -7,10 +7,15 @@ import { describe, it } from "node:test";
 import {
   buildMatrixLatex,
   detectRequiredMathPackages,
+  extractEquationLabel,
   formatLatexEquation,
+  isNumberedEquationKind,
   MATH_VISUAL_STRUCTURES,
   normalizeMathLiveLatex,
   parseLatexEquation,
+  stripEquationLabelForPreview,
+  toggleNumberedEquationKind,
+  upsertEquationLabel,
 } from "./mathEquationModel.ts";
 
 describe("Modèle d'équations visuel hors ligne MathLive (T3.11)", () => {
@@ -112,5 +117,23 @@ describe("Modèle d'équations visuel hors ligne MathLive (T3.11)", () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it("gère la numérotation d'équations, les \\label et le nettoyage pour KaTeX/MathLive", () => {
+    assert.equal(isNumberedEquationKind("equation"), true);
+    assert.equal(isNumberedEquationKind("equation*"), false);
+    assert.equal(toggleNumberedEquationKind("equation", false), "equation*");
+    assert.equal(toggleNumberedEquationKind("equation*", true), "equation");
+    assert.equal(toggleNumberedEquationKind("$$", true), "equation");
+    assert.equal(extractEquationLabel("E = mc^2\n  \\label{eq:einstein}"), "eq:einstein");
+    assert.equal(
+      stripEquationLabelForPreview("\\begin{equation}\nE=mc^2 \\label{eq:einstein}\n\\end{equation}"),
+      "\\begin{equation}\nE=mc^2\n\\end{equation}",
+    );
+    assert.equal(
+      upsertEquationLabel("E = mc^2 \\label{old}", "eq:new"),
+      "E = mc^2\n  \\label{eq:new}",
+    );
+    assert.equal(upsertEquationLabel("E = mc^2 \\label{old}", ""), "E = mc^2");
   });
 });

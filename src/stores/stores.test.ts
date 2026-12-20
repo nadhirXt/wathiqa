@@ -7,7 +7,14 @@ import {
   useDocumentStore,
 } from "./useDocumentStore.ts";
 import { useThemeStore } from "./useThemeStore.ts";
-import { useUiStore } from "./useUiStore.ts";
+import {
+  clampCodeSplitRatio,
+  clampPageZoom,
+  clampPdfDrawerWidth,
+  clampSidebarWidth,
+  clampUiScale,
+  useUiStore,
+} from "./useUiStore.ts";
 
 describe("Stores Zustand Wathiqa (R2)", () => {
   it("useDocumentStore met à jour dirty, fin de ligne et outline automatiquement", () => {
@@ -112,5 +119,57 @@ describe("Stores Zustand Wathiqa (R2)", () => {
     store.setShowCommandPalette(true);
     assert.equal(useUiStore.getState().showCommandPalette, true);
     store.setShowCommandPalette(false);
+  });
+
+  it("useUiStore borne codeSplitRatio et gère workspaceView Pro/Simple (Lot P4)", () => {
+    assert.equal(clampCodeSplitRatio(0.1), 0.25);
+    assert.equal(clampCodeSplitRatio(0.9), 0.75);
+    assert.equal(clampCodeSplitRatio(0.5), 0.5);
+    assert.equal(clampCodeSplitRatio(Number.NaN), 0.5);
+
+    const store = useUiStore.getState();
+    store.setUiMode("pro");
+    store.setWorkspaceView("code-split");
+    assert.equal(useUiStore.getState().workspaceView, "code-split");
+
+    store.setCodeSplitRatio(0.6);
+    assert.equal(useUiStore.getState().codeSplitRatio, 0.6);
+
+    store.setUiMode("simple");
+    assert.equal(useUiStore.getState().workspaceView, "visual-word");
+
+    // Reset clean defaults
+    store.setCodeSplitRatio(0.5);
+  });
+
+  it("useUiStore borne uiScale, pageZoom, sidebarWidth, pdfDrawerWidth et useDocumentStore stocke ephemeralBibTex", () => {
+    assert.equal(clampUiScale(0.5), 0.85);
+    assert.equal(clampUiScale(2), 1.2);
+    assert.equal(clampUiScale(1.05), 1.05);
+    assert.equal(clampPageZoom(0.2), 0.75);
+    assert.equal(clampPageZoom(3), 1.4);
+    assert.equal(clampSidebarWidth(100), 210);
+    assert.equal(clampSidebarWidth(600), 420);
+    assert.equal(clampPdfDrawerWidth(150), 320);
+    assert.equal(clampPdfDrawerWidth(1000), 760);
+
+    const ui = useUiStore.getState();
+    ui.resetPageZoom();
+    ui.stepPageZoom(0.1);
+    assert.equal(useUiStore.getState().pageZoom, 1.1);
+    ui.resetPageZoom();
+    assert.equal(useUiStore.getState().pageZoom, 1);
+
+    ui.resetUiScale();
+    ui.stepUiScale(-0.05);
+    assert.equal(useUiStore.getState().uiScale, 0.95);
+    ui.resetUiScale();
+    assert.equal(useUiStore.getState().uiScale, 1);
+
+    const docStore = useDocumentStore.getState();
+    docStore.setEphemeralBibTex("@article{a,title={Test}}");
+    assert.equal(useDocumentStore.getState().ephemeralBibTex, "@article{a,title={Test}}");
+    docStore.setEphemeralBibTex(null);
+    assert.equal(useDocumentStore.getState().ephemeralBibTex, null);
   });
 });

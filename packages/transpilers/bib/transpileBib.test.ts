@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  buildBibliographyBlock,
   buildCiteCommand,
   cslJsonToBibEntry,
   detectBibIdentifier,
   ensureBibliographyInSource,
   generateBibKey,
   openLibraryToBibEntry,
+  parseBibliographyBlock,
   parseBibtexEntries,
   serializeBibtexEntries,
   type BibEntry,
@@ -84,5 +86,49 @@ describe("Gestionnaire de bibliographie BibTeX (T3.10 — .bib, DOI/ISBN, Zotero
     const withIeee = ensureBibliographyInSource(withApa, "ieee", "references");
     assert.ok(withIeee.includes("\\bibliographystyle{ieeetr}"));
     assert.equal(withIeee.match(/\\bibliography\{/g)?.length, 1);
+  });
+
+  it("gère \\nocite{*}, parse/buildBibliographyBlock et remplace un \\printbibliography orphelin", () => {
+    const built = buildBibliographyBlock({
+      style: "iso690",
+      bibBaseName: "references.bib",
+      includeUncited: true,
+    });
+    assert.equal(
+      built,
+      "\\nocite{*}\n\\bibliographystyle{alpha}\n\\bibliography{references}",
+    );
+    assert.deepEqual(parseBibliographyBlock(built), {
+      style: "iso690",
+      bibBaseName: "references",
+      includeUncited: true,
+    });
+
+    const withNocite = ensureBibliographyInSource(
+      "\\documentclass{article}\n\\begin{document}\nTexte.\n\\end{document}\n",
+      "apa",
+      "references",
+      { includeUncited: true },
+    );
+    assert.ok(withNocite.includes("\\nocite{*}"));
+    assert.ok(withNocite.includes("\\bibliographystyle{apalike}"));
+
+    const withoutNocite = ensureBibliographyInSource(
+      withNocite,
+      "ieee",
+      "references",
+      { includeUncited: false },
+    );
+    assert.ok(!withoutNocite.includes("\\nocite{*}"));
+    assert.ok(withoutNocite.includes("\\bibliographystyle{ieeetr}"));
+
+    const legacy = "\\documentclass{article}\n\\begin{document}\n\\printbibliography\n\\end{document}\n";
+    const migrated = ensureBibliographyInSource(legacy, "plain", "references", {
+      includeUncited: true,
+    });
+    assert.ok(!migrated.includes("\\printbibliography"));
+    assert.ok(migrated.includes("\\nocite{*}"));
+    assert.ok(migrated.includes("\\bibliographystyle{plain}"));
+    assert.ok(migrated.includes("\\bibliography{references}"));
   });
 });

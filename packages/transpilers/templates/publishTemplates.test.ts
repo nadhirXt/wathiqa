@@ -9,8 +9,8 @@ import {
   PUBLISH_TEMPLATES_CATALOG,
 } from "./publishTemplates.ts";
 
-test("all 5 publish-ready templates compile cleanly on pdflatex with zero errors and zero Overfull \\hbox", () => {
-  assert.equal(PUBLISH_TEMPLATES_CATALOG.length, 5);
+test("all 11 publish-ready templates compile cleanly with zero errors and zero Overfull \\hbox", () => {
+  assert.equal(PUBLISH_TEMPLATES_CATALOG.length, 11);
 
   const workDir = mkdtempSync(join(tmpdir(), "wathiqa-t34-templates-"));
   try {
@@ -19,14 +19,17 @@ test("all 5 publish-ready templates compile cleanly on pdflatex with zero errors
       const texPath = join(workDir, `${meta.id}.tex`);
       writeFileSync(texPath, built.texContent, "utf8");
 
+      const engine = meta.recommendedEngine ?? "pdflatex";
+      const texmfVar = process.env.TEXMFVAR || "/tmp/wathiqa-texmfvar";
+
       // 2 passes so TOC and cross-references converge cleanly
       for (let pass = 0; pass < 2; pass++) {
         execFileSync(
-          "pdflatex",
+          engine,
           ["-interaction=nonstopmode", "-halt-on-error", texPath],
           {
             cwd: workDir,
-            env: { ...process.env, TEXMFVAR: "/tmp/wathiqa-texmf-var" },
+            env: { ...process.env, TEXMFVAR: texmfVar },
             stdio: "pipe",
           },
         );
@@ -50,4 +53,29 @@ test("all 5 publish-ready templates compile cleanly on pdflatex with zero errors
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }
+});
+
+test("template overrides are injected and bilingual AR/FR template declares LuaLaTeX", () => {
+  for (const meta of PUBLISH_TEMPLATES_CATALOG) {
+    const built = generatePublishTemplate(meta.id, {
+      title: "Mon Titre Test",
+      author: "Dr Testeur",
+      institution: "Labo Wathiqa",
+    });
+    assert.ok(
+      built.texContent.includes("Mon Titre Test"),
+      `Title override missing in ${meta.id}`,
+    );
+    assert.ok(
+      built.texContent.includes("Dr Testeur"),
+      `Author override missing in ${meta.id}`,
+    );
+    assert.ok(
+      built.texContent.includes("Labo Wathiqa"),
+      `Institution override missing in ${meta.id}`,
+    );
+  }
+
+  const bilingual = generatePublishTemplate("thesis-bilingual-ar-fr");
+  assert.ok(bilingual.texContent.startsWith("% !TEX program = lualatex"));
 });

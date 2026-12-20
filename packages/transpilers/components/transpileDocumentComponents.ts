@@ -1,3 +1,4 @@
+import { buildEssentialAcademicPackagesBlock } from "../packages/autoPackageResolver.ts";
 import { escapeLatexText } from "../pages/transpileVisualPage.ts";
 import type { WathiqaThemeConfig } from "../theme/transpileTheme.ts";
 
@@ -687,18 +688,13 @@ export function generateProLatexStarterDocument(spec: ProStarterDocumentSpec): s
     `\\documentclass[${opts.join(",")}]{${spec.docClass}}`,
     "\\usepackage[utf8]{inputenc}",
     "\\usepackage[T1]{fontenc}",
-    "\\usepackage{graphicx}",
-    "\\usepackage{xcolor}",
-    "\\usepackage{amsmath}",
-    "\\usepackage{booktabs}",
+    ...buildEssentialAcademicPackagesBlock({ includeHyperref: false }),
+    "\\input{wathiqa-theme.tex}",
+    "\\makeatletter",
+    "\\@ifpackageloaded{hyperref}{}{\\usepackage{hyperref}}",
+    "\\makeatother",
+    "",
   ];
-
-  if (spec.includeVisualCover) {
-    lines.push("\\usepackage{tikz}");
-  }
-
-  lines.push("\\input{wathiqa-theme.tex}");
-  lines.push("");
 
   const safeTitle = escapeLatexText(spec.title.trim() || "Titre du Document Académique");
   const safeSub = escapeLatexText(spec.subtitle.trim());

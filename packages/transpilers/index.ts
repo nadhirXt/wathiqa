@@ -10,6 +10,10 @@ export * from "./tikz/tikzCalibration.ts";
 export * from "./packages/autoPackageResolver.ts";
 export * from "./templates/publishTemplates.ts";
 export * from "./docx/transpileDocx.ts";
+export * from "./docx/exportDocx.ts";
+export * from "./docx/zipWriter.ts";
 export * from "./bib/transpileBib.ts";
+export * from "./glossary/transpileGlossary.ts";
+export * from "./algorithms/transpileAlgorithm.ts";
 
 export * from "./pdfa/transpilePdfA.ts";

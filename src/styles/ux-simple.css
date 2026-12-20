@@ -123,7 +123,7 @@
   color: var(--accent-text);
   font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
   flex-shrink: 0;
 }
 
@@ -305,7 +305,7 @@
   border-radius: 5px;
   background: rgba(59, 111, 217, 0.22);
   color: #93c5fd;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 13px;
 }
 
@@ -346,12 +346,11 @@
 }
 
 .wq-math-section-label {
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--text-secondary, #a1a7b3);
-  margin-bottom: 5px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+  letter-spacing: 0;
 }
 
 .wq-math-recent-strip {
@@ -421,35 +420,34 @@
   align-items: center;
   justify-content: center;
   min-height: 40px;
-  padding: 4px 5px;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
-  background: var(--bg-surface, #1d2027);
-  color: var(--text-light, #f3f4f6);
+  padding: 4px 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-light);
   cursor: pointer;
-  transition: background 110ms ease, border-color 110ms ease, transform 90ms ease;
+  transition: background-color var(--transition-ui), border-color var(--transition-ui);
   overflow: hidden;
 }
 
 .wq-math-tile.is-wide {
   grid-column: span 2;
-  min-height: 46px;
+  min-height: 48px;
 }
 
 .wq-math-tile.is-compact {
-  min-width: 34px;
-  min-height: 30px;
+  min-width: 32px;
+  min-height: 32px;
   padding: 2px 6px;
 }
 
 .wq-math-tile:hover {
-  background: rgba(59, 111, 217, 0.2);
-  border-color: rgba(59, 111, 217, 0.65);
-  transform: translateY(-1px);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
 }
 
 .wq-math-tile:active {
-  transform: translateY(0);
+  transform: scale(0.98);
 }
 
 .wq-math-glyph {
@@ -557,20 +555,20 @@
 
 .wq-cmd-count {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-muted);
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
   background: rgba(255, 255, 255, 0.05);
 }
 
 .wq-cmd-list {
-  padding: 6px 8px;
-  max-height: 370px;
+  padding: 8px;
+  max-height: 376px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .wq-cmd-group {
@@ -580,11 +578,10 @@
 }
 
 .wq-cmd-group-heading {
-  padding: 6px 10px 3px;
-  font-size: 10.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  padding: 4px 12px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
 }
 
@@ -674,8 +671,8 @@
   width: min(880px, 100%);
   background: var(--bg-editor);
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-lg);
-  padding: 32px 34px;
+  border-radius: var(--radius-xl);
+  padding: 32px;
   box-shadow: var(--shadow-paper);
   display: flex;
   flex-direction: column;
@@ -683,10 +680,10 @@
 }
 
 .wq-welcome-header h1 {
-  margin: 10px 0 6px;
-  font-size: 25px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  margin: 12px 0 8px;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   font-family: var(--font-serif);
   color: var(--text-editor);
 }
@@ -705,10 +702,9 @@
 }
 
 .wq-welcome-brand-name {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
   color: var(--text-editor-secondary);
 }
 
@@ -731,8 +727,8 @@
 .wq-welcome-template-card {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
+  gap: 16px;
+  padding: 16px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-light);
   background: var(--bg-paper-subtle);
@@ -741,16 +737,12 @@
   text-align: start;
   transition:
     border-color var(--transition-ui),
-    background var(--transition-ui),
-    box-shadow var(--transition-ui),
-    transform var(--transition-ui);
+    background-color var(--transition-ui);
 }
 
 .wq-welcome-template-card:hover {
-  border-color: var(--accent-primary);
-  background: #f4f7fe;
-  box-shadow: 0 6px 18px rgba(59, 111, 217, 0.1);
-  transform: translateY(-1px);
+  border-color: var(--border-light-strong);
+  background: var(--bg-ribbon-subtle);
 }
 
 .wq-welcome-thumb-wrap {
@@ -820,33 +812,34 @@
 }
 
 .wq-welcome-badge {
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
   font-family: var(--font-mono);
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-ribbon-subtle);
+  border: 1px solid var(--border-light);
+  color: var(--text-editor-muted);
 }
 
 .wq-welcome-actions-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .wq-welcome-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   height: 36px;
-  padding: 0 14px;
+  padding: 0 16px;
   border-radius: var(--radius-sm);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: background var(--transition-ui), border-color var(--transition-ui), color var(--transition-ui);
+  transition: background-color var(--transition-ui), border-color var(--transition-ui), color var(--transition-ui);
 }
 
 .wq-welcome-btn-primary {
@@ -867,23 +860,24 @@
 
 .wq-welcome-btn-secondary:hover {
   background: var(--bg-ribbon-subtle);
-  border-color: var(--accent-primary);
+  border-color: var(--border-light-strong);
 }
 
-.wq-welcome-shortcuts {
-  margin-inline-start: auto;
-  display: inline-flex;
+.wq-welcome-footer-shortcuts {
+  display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   flex-wrap: wrap;
-  font-size: 11.5px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-light);
+  font-size: 12px;
   color: var(--text-editor-muted);
 }
 
-.wq-welcome-shortcuts span {
+.wq-welcome-footer-shortcuts span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 .wq-kbd-light {
@@ -892,8 +886,8 @@
   padding: 2px 6px;
   border-radius: var(--radius-xs);
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
   background: var(--bg-ribbon-subtle);
   border: 1px solid var(--border-light-strong);
   color: var(--text-editor);
@@ -905,11 +899,10 @@
 }
 
 .wq-welcome-recent-block h2 {
-  margin: 0 0 10px;
-  font-size: 12.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-editor-muted);
 }
 
@@ -1190,7 +1183,7 @@
   background: rgba(59, 111, 217, 0.24);
   border-color: var(--accent-primary, #3b6fd9);
   color: #ffffff;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .wq-hdeco-options-panel {
@@ -1248,7 +1241,7 @@
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-secondary, #a1a7b3);
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 

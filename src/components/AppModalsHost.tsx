@@ -5,6 +5,7 @@ import type {
   BibStyleId,
   TikzHeadingLevel,
   TikzNumberingDecorationConfig,
+  TocTargetId,
   VisualPageSpec,
   WathiqaFigureSpec,
 } from "../../packages/transpilers/index.ts";
@@ -57,6 +58,12 @@ const LazyMathEquationModal = lazy(() =>
   })),
 );
 
+const LazyAlgorithmBuilderModal = lazy(() =>
+  import("../panels/AlgorithmBuilderModal.tsx").then((m) => ({
+    default: m.AlgorithmBuilderModal,
+  })),
+);
+
 const LazyTikzStudioModal = lazy(() =>
   import("../canvas/TikzStudioModal.tsx").then((m) => ({
     default: m.TikzStudioModal,
@@ -93,6 +100,10 @@ export interface AppModalsHostProps {
     level: TikzHeadingLevel,
     figure: WathiqaFigureSpec | null,
   ) => void;
+  onAssignTikzToc: (
+    target: TocTargetId,
+    figure: WathiqaFigureSpec | null,
+  ) => void;
   onUpdateTikzNumbering: (next: TikzNumberingDecorationConfig) => void;
   onInsertTikzDiagram: (payload: {
     latexBlock: string;
@@ -119,6 +130,7 @@ export interface AppModalsHostProps {
     serializedBib: string,
     style: BibStyleId,
     applyStyleToDoc: boolean,
+    includeUncited?: boolean,
   ) => Promise<void>;
   onInsertCitation: (citeLatex: string) => void;
   onInsertEquation: (payload: {
@@ -127,6 +139,11 @@ export interface AppModalsHostProps {
     kind: MathEquationKind;
     requiredPackages: ("amsmath" | "amssymb")[];
   }) => void;
+  onInsertAlgorithm: (payload: {
+    latexBlock: string;
+    requiredPackages: string[];
+  }) => void;
+  onOpenCoverTexInTab?: (absPath: string) => void;
 }
 
 export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
@@ -138,6 +155,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
   onCreateProDocument,
   onNewDocument,
   onAssignTikzHeading,
+  onAssignTikzToc,
   onUpdateTikzNumbering,
   onInsertTikzDiagram,
   onApplyCoverPageTex,
@@ -146,6 +164,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
   onSaveBibEntries,
   onInsertCitation,
   onInsertEquation,
+  onInsertAlgorithm,
+  onOpenCoverTexInTab,
 }) => {
   const {
     uiLang,
@@ -159,10 +179,13 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
     showCoverPageStudio,
     showTexEnvModal,
     showBibManager,
+    showAlgorithmModal,
     showMathEquationModal,
     mathEquationEditTarget,
     tikzInitialHeadingLevel,
     tikzInitialHeadingFigure,
+    tikzInitialTocTarget,
+    tikzInitialTocFigure,
     tikzEditTarget,
     setErrorMsg,
     setShowSaveAs,
@@ -173,6 +196,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
     setShowCoverPageStudio,
     setShowTexEnvModal,
     setShowBibManager,
+    setShowAlgorithmModal,
     closeMathEquationModal,
   } = useUiStore(
     useShallow((s) => ({
@@ -187,10 +211,13 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
       showCoverPageStudio: s.showCoverPageStudio,
       showTexEnvModal: s.showTexEnvModal,
       showBibManager: s.showBibManager,
+      showAlgorithmModal: s.showAlgorithmModal,
       showMathEquationModal: s.showMathEquationModal,
       mathEquationEditTarget: s.mathEquationEditTarget,
       tikzInitialHeadingLevel: s.tikzInitialHeadingLevel,
       tikzInitialHeadingFigure: s.tikzInitialHeadingFigure,
+      tikzInitialTocTarget: s.tikzInitialTocTarget,
+      tikzInitialTocFigure: s.tikzInitialTocFigure,
       tikzEditTarget: s.tikzEditTarget,
       setErrorMsg: s.setErrorMsg,
       setShowSaveAs: s.setShowSaveAs,
@@ -201,6 +228,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
       setShowCoverPageStudio: s.setShowCoverPageStudio,
       setShowTexEnvModal: s.setShowTexEnvModal,
       setShowBibManager: s.setShowBibManager,
+      setShowAlgorithmModal: s.setShowAlgorithmModal,
       closeMathEquationModal: s.closeMathEquationModal,
     })),
   );
@@ -209,8 +237,12 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
     docPath,
     isReadonlyCorpus,
     docContentForCover,
+    docContentForBib,
     entries,
     bibEntries,
+    ephemeralBibTex,
+    ephemeralVisualPages,
+    ephemeralVisualSpecs,
     droppedImages,
     saveAsPath,
     setSaveAsPath,
@@ -219,8 +251,12 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
       docPath: s.doc.path,
       isReadonlyCorpus: s.doc.isReadonlyCorpus,
       docContentForCover: showCoverPageStudio ? s.doc.content : "",
+      docContentForBib: showBibManager ? s.doc.content : "",
       entries: s.entries,
       bibEntries: s.projectAssets.bibEntries,
+      ephemeralBibTex: s.ephemeralBibTex,
+      ephemeralVisualPages: s.ephemeralVisualPages,
+      ephemeralVisualSpecs: s.ephemeralVisualSpecs,
       droppedImages: s.droppedImages,
       saveAsPath: s.saveAsPath,
       setSaveAsPath: s.setSaveAsPath,
@@ -386,8 +422,13 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
             initialPayload={tikzEditTarget?.payload ?? null}
             initialHeadingLevel={tikzInitialHeadingLevel}
             initialHeadingFigure={tikzInitialHeadingFigure}
+            initialTocTarget={tikzInitialTocTarget}
+            initialTocFigure={tikzInitialTocFigure}
             customTikzHeadings={activeThemeConfig?.customTikzHeadings}
+            customTikzTocHeader={activeThemeConfig?.toc?.customTikzHeader}
+            customTikzTocLevels={activeThemeConfig?.toc?.customTikzLevels}
             onAssignTikzHeading={onAssignTikzHeading}
+            onAssignTikzToc={onAssignTikzToc}
             tikzNumbering={activeThemeConfig?.tikzNumbering}
             onUpdateTikzNumbering={onUpdateTikzNumbering}
             onInsertTikzDiagram={onInsertTikzDiagram}
@@ -411,6 +452,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
             installedFonts={availableFonts}
             arabicFonts={fontsCatalog?.arabicFonts ?? []}
             uiLang={uiLang}
+            initialEphemeralPages={ephemeralVisualPages}
+            initialEphemeralSpecs={ephemeralVisualSpecs}
+            onOpenCoverTexInTab={onOpenCoverTexInTab}
             onApplyDocumentTex={onApplyCoverPageTex}
             onClose={() => setShowCoverPageStudio(false)}
           />
@@ -456,9 +500,23 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
           <LazyBibManagerPanel
             uiLang={uiLang}
             initialBibEntries={bibEntries}
+            initialRawBib={ephemeralBibTex ?? undefined}
+            hasCitationsInDoc={/\\cite[a-z*]*\s*(?:\[[^\]]*\])?\s*\{/.test(
+              docContentForBib,
+            )}
             onSaveBibEntries={onSaveBibEntries}
             onInsertCitation={onInsertCitation}
             onClose={() => setShowBibManager(false)}
+          />
+        </Suspense>
+      )}
+
+      {showAlgorithmModal && (
+        <Suspense fallback={<ModalLoadingFallback label={t.algoModalTitle} />}>
+          <LazyAlgorithmBuilderModal
+            uiLang={uiLang}
+            onInsert={onInsertAlgorithm}
+            onClose={() => setShowAlgorithmModal(false)}
           />
         </Suspense>
       )}

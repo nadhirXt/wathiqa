@@ -177,6 +177,11 @@ export const WathiqaBlockPreserveExtension = Extension.create({
             keepOnSplit: false,
             renderHTML: (attrs) => (attrs.starred ? { "data-starred": "true" } : {}),
           },
+          addToToc: {
+            default: false,
+            keepOnSplit: false,
+            renderHTML: (attrs) => (attrs.addToToc ? { "data-add-to-toc": "true" } : {}),
+          },
           shortTitle: {
             default: "",
             keepOnSplit: false,
@@ -243,6 +248,16 @@ export const WathiqaTableExtension = Table.extend({
   },
 });
 
+function stopInteractiveNodeViewEvent({ event }: { event: Event }): boolean {
+  const target = event.target as HTMLElement | null;
+  if (!target || typeof target.closest !== "function") return false;
+  return Boolean(
+    target.closest(
+      "input, textarea, select, button, label, math-field, [data-interactive-node='1']",
+    ),
+  );
+}
+
 export const InlineMathNode = Node.create({
   name: "inlineMath",
   group: "inline",
@@ -266,7 +281,9 @@ export const InlineMathNode = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(InlineMathView);
+    return ReactNodeViewRenderer(InlineMathView, {
+      stopEvent: stopInteractiveNodeViewEvent,
+    });
   },
 });
 
@@ -293,7 +310,9 @@ export const InlineLatexRawNode = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(InlineLatexRawView);
+    return ReactNodeViewRenderer(InlineLatexRawView, {
+      stopEvent: stopInteractiveNodeViewEvent,
+    });
   },
 });
 
@@ -323,7 +342,9 @@ export const MathBlockNode = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(MathBlockView);
+    return ReactNodeViewRenderer(MathBlockView, {
+      stopEvent: stopInteractiveNodeViewEvent,
+    });
   },
 });
 
@@ -359,7 +380,9 @@ export const FigureBlockNode = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(FigureBlockView);
+    return ReactNodeViewRenderer(FigureBlockView, {
+      stopEvent: stopInteractiveNodeViewEvent,
+    });
   },
 });
 
@@ -385,7 +408,9 @@ export const RawLatexBlockNode = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(RawLatexBlockView);
+    return ReactNodeViewRenderer(RawLatexBlockView, {
+      stopEvent: stopInteractiveNodeViewEvent,
+    });
   },
 });
 
@@ -411,7 +436,9 @@ export const SmartBlockNode = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(SmartBlockView);
+    return ReactNodeViewRenderer(SmartBlockView, {
+      stopEvent: stopInteractiveNodeViewEvent,
+    });
   },
 });
 

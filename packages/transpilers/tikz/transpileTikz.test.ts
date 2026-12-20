@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import { verifyGeneratedLatex } from "../hash/guard.ts";
 import {
   checkTikzFileProtection,
+  mirrorTikzFigureSpecRtl,
   parseWfigJson,
   resolveTikzDependencies,
   serializeWfigJson,
@@ -369,6 +370,66 @@ describe("T3.1 — Schéma .wfig.json & Transpileur TikZ pur + Dependency Resolv
         stdio: "pipe",
       });
       assert.ok(fs.statSync(path.join(tmpDir, "pro.pdf")).size > 3000);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("aplique un miroir RTL exact (involution), préserve rtlMirror et compile sur pdflatex", () => {
+    const baseSpec: WathiqaFigureSpec = {
+      schemaVersion: 1,
+      id: "rtl-mirror-test",
+      title: "Flux RTL",
+      scale: 1,
+      gridStepCm: 0.5,
+      rtlMirror: true,
+      nodes: [
+        { id: "a", shape: "rectangle", xCm: 0, yCm: 0, label: "Input", textAlign: "left", rotateDeg: 10 },
+        { id: "b", shape: "rounded", xCm: 5, yCm: 0, label: "Output", textAlign: "right", rotateDeg: -5 },
+      ],
+      edges: [
+        {
+          id: "e1",
+          from: "a",
+          to: "b",
+          fromAnchor: "north east",
+          toAnchor: "south west",
+          arrow: "stealth",
+          routing: "bend-left",
+          label: "flow",
+          labelPos: "left",
+        },
+      ],
+    };
+
+    const roundTripped = parseWfigJson(serializeWfigJson(baseSpec));
+    assert.equal(roundTripped.rtlMirror, true);
+
+    const mirrored = mirrorTikzFigureSpecRtl(baseSpec);
+    assert.equal(mirrored.nodes[0]?.xCm, 5);
+    assert.equal(mirrored.nodes[0]?.textAlign, "right");
+    assert.equal(mirrored.nodes[0]?.rotateDeg, -10);
+    assert.equal(mirrored.nodes[1]?.xCm, 0);
+    assert.equal(mirrored.nodes[1]?.textAlign, "left");
+    assert.equal(mirrored.nodes[1]?.rotateDeg, 5);
+    assert.equal(mirrored.edges[0]?.fromAnchor, "north west");
+    assert.equal(mirrored.edges[0]?.toAnchor, "south east");
+    assert.equal(mirrored.edges[0]?.routing, "bend-right");
+    assert.equal(mirrored.edges[0]?.labelPos, "right");
+
+    const back = mirrorTikzFigureSpecRtl(mirrored);
+    assert.deepEqual(back, baseSpec);
+
+    const standaloneTex = transpileTikzStandaloneDocument(mirrored);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wathiqa-tikz-rtl-"));
+    try {
+      fs.writeFileSync(path.join(tmpDir, "rtl.tex"), standaloneTex, "utf8");
+      execFileSync("pdflatex", ["-interaction=nonstopmode", "-halt-on-error", "rtl.tex"], {
+        cwd: tmpDir,
+        env: { ...process.env, TEXMFVAR: process.env.TEXMFVAR || "/tmp/wathiqa-texmfvar" },
+        stdio: "pipe",
+      });
+      assert.ok(fs.statSync(path.join(tmpDir, "rtl.pdf")).size > 3000);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

@@ -13,10 +13,10 @@
     "windows": [
       {
         "title": "Wathiqa — Visual LaTeX & TikZ Studio",
-        "width": 1360,
-        "height": 860,
-        "minWidth": 900,
-        "minHeight": 600,
+        "width": 1200,
+        "height": 760,
+        "minWidth": 760,
+        "minHeight": 540,
         "resizable": true
       }
     ],
@@ -27,12 +27,24 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "category": "Education",
+    "shortDescription": "Visual LaTeX & TikZ Studio (offline, multilingual FR/EN/AR)",
+    "longDescription": "Wathiqa is an offline desktop studio for writing LaTeX documents visually, designing TikZ diagrams, managing bibliographies, and compiling PDFs locally.",
     "resources": [
       "resources/tinytex/**/*"
     ],
     "icon": [
       "icons/32x32.png",
-      "icons/128x128.png"
-    ]
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "languages": ["French", "English", "Arabic"],
+        "displayLanguageSelector": true
+      }
+    }
   }
 }

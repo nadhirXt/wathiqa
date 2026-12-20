@@ -347,7 +347,7 @@ pub fn list_tex_directory(dir: &Path) -> Result<Vec<DirEntryItem>, FsError> {
         let is_image = !is_dir
             && matches!(
                 ext_lower.as_deref(),
-                Some("png" | "jpg" | "jpeg" | "eps")
+                Some("png" | "jpg" | "jpeg" | "webp" | "svg" | "eps")
             );
         if is_dir || is_tex || is_image {
             items.push(DirEntryItem {
@@ -404,6 +404,67 @@ fn sanitize_graphic_filename(raw_name: &str) -> String {
     format!("{final_stem}.{}", ext.to_ascii_lowercase())
 }
 
+fn write_image_bytes_to_images_dir(
+    proj_dir: &Path,
+    raw_name: &str,
+    src_bytes: &[u8],
+) -> Result<ImportedImage, FsError> {
+    let images_dir = proj_dir.join("images");
+    fs::create_dir_all(&images_dir).map_err(|source| FsError::Io {
+        path: images_dir.display().to_string(),
+        source,
+    })?;
+
+    let clean_name = sanitize_graphic_filename(raw_name);
+    let src_hash = sha256_bytes(src_bytes);
+
+    let stem = Path::new(&clean_name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("image");
+    let ext = Path::new(&clean_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("png");
+
+    let mut chosen_name = clean_name.clone();
+    let mut counter = 2usize;
+    loop {
+        let candidate = images_dir.join(&chosen_name);
+        if !candidate.exists() {
+            let tmp = images_dir.join(format!(
+                ".{chosen_name}.wathiqa-img-{}.tmp",
+                TMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::write(&tmp, src_bytes).map_err(|source| FsError::Io {
+                path: tmp.display().to_string(),
+                source,
+            })?;
+            fs::rename(&tmp, &candidate).map_err(|source| FsError::Io {
+                path: candidate.display().to_string(),
+                source,
+            })?;
+            return Ok(ImportedImage {
+                latex_path: format!("images/{chosen_name}"),
+                full_path: candidate.display().to_string(),
+                copied_to_images_dir: true,
+            });
+        }
+        // Si un fichier identique existe déjà au même SHA-256, on le réutilise directement
+        if let Ok(existing_bytes) = fs::read(&candidate) {
+            if sha256_bytes(&existing_bytes) == src_hash {
+                return Ok(ImportedImage {
+                    latex_path: format!("images/{chosen_name}"),
+                    full_path: candidate.display().to_string(),
+                    copied_to_images_dir: false,
+                });
+            }
+        }
+        chosen_name = format!("{stem}-{counter}.{ext}");
+        counter += 1;
+    }
+}
+
 /// Importe une image dans `<dossier_projet>/images/` (écriture atomique sans écrasement silencieux)
 /// ou calcule son chemin relatif/absolu propre pour `\includegraphics{...}`.
 pub fn import_image_to_project(
@@ -422,68 +483,15 @@ pub fn import_image_to_project(
         let tex_path = fs::canonicalize(tex_str).unwrap_or_else(|_| PathBuf::from(tex_str));
         if let Some(proj_dir) = tex_path.parent() {
             if copy_to_images_dir && !is_protected_corpus_path(&tex_path) {
-                let images_dir = proj_dir.join("images");
-                fs::create_dir_all(&images_dir).map_err(|source| FsError::Io {
-                    path: images_dir.display().to_string(),
-                    source,
-                })?;
-
                 let raw_name = src_canonical
                     .file_name()
                     .and_then(|n| n.to_str())
                     .unwrap_or("image.png");
-                let clean_name = sanitize_graphic_filename(raw_name);
                 let src_bytes = fs::read(&src_canonical).map_err(|source| FsError::Io {
                     path: src_canonical.display().to_string(),
                     source,
                 })?;
-                let src_hash = sha256_bytes(&src_bytes);
-
-                let stem = Path::new(&clean_name)
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("image");
-                let ext = Path::new(&clean_name)
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .unwrap_or("png");
-
-                let mut chosen_name = clean_name.clone();
-                let mut counter = 2usize;
-                loop {
-                    let candidate = images_dir.join(&chosen_name);
-                    if !candidate.exists() {
-                        let tmp = images_dir.join(format!(
-                            ".{chosen_name}.wathiqa-img-{}.tmp",
-                            TMP_COUNTER.fetch_add(1, Ordering::Relaxed)
-                        ));
-                        fs::write(&tmp, &src_bytes).map_err(|source| FsError::Io {
-                            path: tmp.display().to_string(),
-                            source,
-                        })?;
-                        fs::rename(&tmp, &candidate).map_err(|source| FsError::Io {
-                            path: candidate.display().to_string(),
-                            source,
-                        })?;
-                        return Ok(ImportedImage {
-                            latex_path: format!("images/{chosen_name}"),
-                            full_path: candidate.display().to_string(),
-                            copied_to_images_dir: true,
-                        });
-                    }
-                    // Si un fichier identique existe déjà au même SHA-256, on le réutilise directement
-                    if let Ok(existing_bytes) = fs::read(&candidate) {
-                        if sha256_bytes(&existing_bytes) == src_hash {
-                            return Ok(ImportedImage {
-                                latex_path: format!("images/{chosen_name}"),
-                                full_path: candidate.display().to_string(),
-                                copied_to_images_dir: false,
-                            });
-                        }
-                    }
-                    chosen_name = format!("{stem}-{counter}.{ext}");
-                    counter += 1;
-                }
+                return write_image_bytes_to_images_dir(proj_dir, raw_name, &src_bytes);
             }
 
             // Si l'image est déjà dans un sous-dossier du projet, retourner un chemin relatif
@@ -504,12 +512,61 @@ pub fn import_image_to_project(
     })
 }
 
-const MAX_PROJECT_IMAGE_BYTES: u64 = 15 * 1024 * 1024;
-const PREVIEWABLE_RASTER_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
+const IMPORTABLE_GRAPHIC_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "svg", "pdf", "eps"];
 
-/// Lit de manière sécurisée les octets d'une image raster du projet pour l'aperçu en Mode Visuel Word.
+/// Importe directement les octets d'une image/logo (ex. sélectionnée via `<input type="file">`)
+/// dans `<dossier_projet>/images/` avec écriture atomique et déduplication SHA-256.
+pub fn import_image_bytes_to_project(
+    project_tex_path: Option<&str>,
+    file_name: &str,
+    bytes: &[u8],
+) -> Result<ImportedImage, FsError> {
+    if bytes.is_empty() {
+        return Err(FsError::InvalidPath("Fichier image vide".to_string()));
+    }
+    if bytes.len() as u64 > MAX_PROJECT_IMAGE_BYTES {
+        return Err(FsError::InvalidPath(format!(
+            "Image trop volumineuse (> 15 Mio) : {file_name}"
+        )));
+    }
+    let clean_raw_name = Path::new(file_name)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("logo.png");
+    let ext = Path::new(clean_raw_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !IMPORTABLE_GRAPHIC_EXTS.contains(&ext.as_str()) {
+        return Err(FsError::InvalidPath(format!(
+            "Extension graphique non supportée : .{ext}"
+        )));
+    }
+
+    let tex_str = project_tex_path
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| FsError::InvalidPath("Enregistrez le document .tex avant d'importer sur disque".to_string()))?;
+
+    let tex_path = fs::canonicalize(tex_str).unwrap_or_else(|_| PathBuf::from(tex_str));
+    if is_protected_corpus_path(&tex_path) {
+        return Err(FsError::ReadOnlyCorpus(tex_path.display().to_string()));
+    }
+    let proj_dir = tex_path
+        .parent()
+        .ok_or_else(|| FsError::InvalidPath(tex_str.to_string()))?;
+
+    write_image_bytes_to_images_dir(proj_dir, clean_raw_name, bytes)
+}
+
+const MAX_PROJECT_IMAGE_BYTES: u64 = 15 * 1024 * 1024;
+const PREVIEWABLE_GRAPHIC_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "svg", "pdf"];
+
+/// Lit de manière sécurisée les octets d'une image ou d'un logo (raster, SVG ou PDF) du projet
+/// pour l'aperçu dans l'éditeur visuel et l'atelier page de garde.
 /// Bloque toute évasion hors du répertoire du projet (`../` ou liens symboliques), toute extension
-/// hors liste blanche (`png`, `jpg`, `jpeg`, `webp`, `gif`) et tout fichier dépassant 15 Mio.
+/// hors liste blanche (`png`, `jpg`, `jpeg`, `webp`, `gif`, `svg`, `pdf`) et tout fichier > 15 Mio.
 pub fn read_project_image_bytes(
     project_tex_path: Option<&str>,
     relative_image_path: &str,
@@ -545,7 +602,7 @@ pub fn read_project_image_bytes(
     candidates.push(base_candidate.clone());
 
     if rel_path.extension().is_none() {
-        for ext in PREVIEWABLE_RASTER_EXTS {
+        for ext in PREVIEWABLE_GRAPHIC_EXTS {
             candidates.push(canonical_project_dir.join(format!("{normalized_rel}.{ext}")));
         }
     }
@@ -572,7 +629,7 @@ pub fn read_project_image_bytes(
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase())
         .unwrap_or_default();
-    if !PREVIEWABLE_RASTER_EXTS.contains(&ext.as_str()) {
+    if !PREVIEWABLE_GRAPHIC_EXTS.contains(&ext.as_str()) {
         return Err(FsError::InvalidPath(format!(
             "Extension image non autorisée pour l'aperçu : .{ext}"
         )));
@@ -592,6 +649,228 @@ pub fn read_project_image_bytes(
         path: canonical.display().to_string(),
         source,
     })
+}
+
+const SEARCH_ALLOWED_EXTS: &[&str] = &["tex", "sty", "cls", "bib"];
+const SEARCH_IGNORED_DIRS: &[&str] = &[
+    ".git",
+    "node_modules",
+    "target",
+    ".wathiqa",
+    "dist",
+    "build",
+];
+const MAX_SEARCH_RESULTS: usize = 500;
+const MAX_SEARCH_FILE_BYTES: u64 = 5 * 1024 * 1024;
+const MAX_SEARCH_DEPTH: usize = 10;
+const MAX_MATCH_LINE_CHARS: usize = 220;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSearchMatch {
+    pub file_path: String,
+    pub relative_path: String,
+    pub line: usize,
+    pub column: usize,
+    pub line_text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSearchResult {
+    pub matches: Vec<ProjectSearchMatch>,
+    pub truncated: bool,
+    pub files_scanned: usize,
+}
+
+fn truncate_line_around_char(line: &str, match_col_zero: usize) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    if chars.len() <= MAX_MATCH_LINE_CHARS {
+        return line.to_string();
+    }
+    let half = MAX_MATCH_LINE_CHARS / 2;
+    let start = match_col_zero.saturating_sub(half);
+    let end = (start + MAX_MATCH_LINE_CHARS).min(chars.len());
+    let actual_start = end.saturating_sub(MAX_MATCH_LINE_CHARS);
+    let mut out = String::with_capacity(MAX_MATCH_LINE_CHARS + 2);
+    if actual_start > 0 {
+        out.push('…');
+    }
+    for ch in &chars[actual_start..end] {
+        out.push(*ch);
+    }
+    if end < chars.len() {
+        out.push('…');
+    }
+    out
+}
+
+fn search_file_contents(
+    root: &Path,
+    file_path: &Path,
+    needle: &str,
+    case_sensitive: bool,
+    matches: &mut Vec<ProjectSearchMatch>,
+) -> bool {
+    let Ok(bytes) = fs::read(file_path) else {
+        return false;
+    };
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        return false;
+    };
+    let rel = file_path
+        .strip_prefix(root)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| file_path.display().to_string());
+    let file_path_str = file_path.display().to_string();
+
+    for (idx, line) in text.lines().enumerate() {
+        let byte_pos = if case_sensitive {
+            line.find(needle)
+        } else {
+            line.to_lowercase().find(needle)
+        };
+        let Some(pos) = byte_pos else {
+            continue;
+        };
+        let col_zero = if case_sensitive {
+            line[..pos].chars().count()
+        } else {
+            let lower = line.to_lowercase();
+            lower[..pos].chars().count()
+        };
+        if matches.len() >= MAX_SEARCH_RESULTS {
+            return true;
+        }
+        matches.push(ProjectSearchMatch {
+            file_path: file_path_str.clone(),
+            relative_path: rel.clone(),
+            line: idx + 1,
+            column: col_zero + 1,
+            line_text: truncate_line_around_char(line, col_zero),
+        });
+        if matches.len() >= MAX_SEARCH_RESULTS {
+            return true;
+        }
+    }
+    false
+}
+
+fn walk_search_dir(
+    root: &Path,
+    current: &Path,
+    depth: usize,
+    needle: &str,
+    case_sensitive: bool,
+    matches: &mut Vec<ProjectSearchMatch>,
+    files_scanned: &mut usize,
+) -> bool {
+    if depth > MAX_SEARCH_DEPTH {
+        return false;
+    }
+    let Ok(read_dir) = fs::read_dir(current) else {
+        return false;
+    };
+    let mut entries: Vec<PathBuf> = read_dir.flatten().map(|e| e.path()).collect();
+    entries.sort();
+
+    for path in entries {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        let ftype = meta.file_type();
+        if ftype.is_symlink() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if ftype.is_dir() {
+            if name.starts_with('.') || SEARCH_IGNORED_DIRS.contains(&name) {
+                continue;
+            }
+            if walk_search_dir(
+                root,
+                &path,
+                depth + 1,
+                needle,
+                case_sensitive,
+                matches,
+                files_scanned,
+            ) {
+                return true;
+            }
+        } else if ftype.is_file() {
+            if meta.len() > MAX_SEARCH_FILE_BYTES {
+                continue;
+            }
+            let ext_ok = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| SEARCH_ALLOWED_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+                .unwrap_or(false);
+            if !ext_ok {
+                continue;
+            }
+            *files_scanned += 1;
+            if search_file_contents(root, &path, needle, case_sensitive, matches) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Recherche textuelle bornée dans les fichiers source LaTeX du projet (`.tex`, `.sty`, `.cls`, `.bib`).
+pub fn search_project_files(
+    dir: &Path,
+    query: &str,
+    case_sensitive: bool,
+) -> Result<ProjectSearchResult, FsError> {
+    if !dir.is_dir() {
+        return Err(FsError::NotFound(dir.display().to_string()));
+    }
+    if query.is_empty() {
+        return Ok(ProjectSearchResult {
+            matches: Vec::new(),
+            truncated: false,
+            files_scanned: 0,
+        });
+    }
+    let root = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let needle = if case_sensitive {
+        query.to_string()
+    } else {
+        query.to_lowercase()
+    };
+    let mut matches = Vec::new();
+    let mut files_scanned = 0usize;
+    let truncated = walk_search_dir(
+        &root,
+        &root,
+        0,
+        &needle,
+        case_sensitive,
+        &mut matches,
+        &mut files_scanned,
+    );
+    Ok(ProjectSearchResult {
+        matches,
+        truncated,
+        files_scanned,
+    })
+}
+
+/// Retourne le SHA-256 courant d'un fichier sur disque (`Ok(None)` s'il n'existe plus).
+pub fn get_file_sha256(path: &Path) -> Result<Option<String>, FsError> {
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let bytes = fs::read(path).map_err(|source| FsError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    Ok(Some(sha256_bytes(&bytes)))
 }
 
 #[cfg(test)]
@@ -793,6 +1072,125 @@ mod tests {
         let non_image =
             read_project_image_bytes(Some(&tex.display().to_string()), "main.tex").unwrap_err();
         assert!(matches!(non_image, FsError::InvalidPath(_)));
+
+        // Autorise SVG et PDF pour les logos de page de garde
+        let svg_img = images.join("logo.svg");
+        fs::write(&svg_img, b"<svg xmlns='http://www.w3.org/2000/svg'></svg>").unwrap();
+        let svg_bytes =
+            read_project_image_bytes(Some(&tex.display().to_string()), "images/logo.svg").unwrap();
+        assert!(svg_bytes.starts_with(b"<svg"));
+
+        let pdf_img = images.join("logo.pdf");
+        fs::write(&pdf_img, b"%PDF-1.4\n").unwrap();
+        let pdf_bytes =
+            read_project_image_bytes(Some(&tex.display().to_string()), "images/logo.pdf").unwrap();
+        assert!(pdf_bytes.starts_with(b"%PDF-"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn imports_image_bytes_atomically_and_deduplicates_by_sha256() {
+        let dir = make_temp_dir("proj-img-bytes");
+        let tex = dir.join("main.tex");
+        fs::write(&tex, "\\documentclass{article}\n").unwrap();
+        let tex_str = tex.display().to_string();
+
+        let bytes_v1 = b"\x89PNG\r\n\x1a\nLOGO_V1";
+        let first = import_image_bytes_to_project(Some(&tex_str), "Mon Logo ESB.png", bytes_v1)
+            .unwrap();
+        assert_eq!(first.latex_path, "images/Mon_Logo_ESB.png");
+        assert!(first.copied_to_images_dir);
+
+        // Même contenu -> réutilisation sans duplication
+        let dup = import_image_bytes_to_project(Some(&tex_str), "Mon Logo ESB.png", bytes_v1)
+            .unwrap();
+        assert_eq!(dup.latex_path, "images/Mon_Logo_ESB.png");
+        assert!(!dup.copied_to_images_dir);
+
+        // Contenu différent -> suffixe -2
+        let bytes_v2 = b"\x89PNG\r\n\x1a\nLOGO_V2";
+        let second = import_image_bytes_to_project(Some(&tex_str), "Mon Logo ESB.png", bytes_v2)
+            .unwrap();
+        assert_eq!(second.latex_path, "images/Mon_Logo_ESB-2.png");
+        assert!(second.copied_to_images_dir);
+
+        // Extension non supportée refusée
+        let bad = import_image_bytes_to_project(Some(&tex_str), "script.sh", b"echo hi").unwrap_err();
+        assert!(matches!(bad, FsError::InvalidPath(_)));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn search_project_files_filters_extensions_ignores_git_node_modules_and_caps_500() {
+        let dir = make_temp_dir("proj-search");
+        fs::create_dir_all(dir.join("chapters")).unwrap();
+        fs::create_dir_all(dir.join(".git")).unwrap();
+        fs::create_dir_all(dir.join("node_modules")).unwrap();
+        fs::create_dir_all(dir.join("target")).unwrap();
+
+        fs::write(
+            dir.join("main.tex"),
+            "\\label{sec:root}\n\\input{chapters/ch1}\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("chapters").join("ch1.tex"),
+            "\\chapter{Un}\n\\label{sec:ch1}\n",
+        )
+        .unwrap();
+        fs::write(dir.join("refs.bib"), "@article{k, title={\\label{in_bib}}}\n").unwrap();
+        fs::write(dir.join("notes.txt"), "\\label{should_ignore}\n").unwrap();
+        fs::write(dir.join(".git").join("HEAD.tex"), "\\label{git_ignore}\n").unwrap();
+        fs::write(
+            dir.join("node_modules").join("pkg.tex"),
+            "\\label{nm_ignore}\n",
+        )
+        .unwrap();
+        fs::write(dir.join("target").join("t.tex"), "\\label{target_ignore}\n").unwrap();
+
+        let res = search_project_files(&dir, "\\LABEL{", false).unwrap();
+        assert_eq!(res.files_scanned, 3);
+        assert_eq!(res.matches.len(), 3);
+        assert!(!res.truncated);
+        assert!(res
+            .matches
+            .iter()
+            .any(|m| m.relative_path == "chapters/ch1.tex" && m.line == 2));
+
+        let sensitive = search_project_files(&dir, "\\LABEL{", true).unwrap();
+        assert!(sensitive.matches.is_empty());
+
+        // Test cap at 500
+        let many_lines = "\\label{x}\n".repeat(600);
+        fs::write(dir.join("many.tex"), many_lines).unwrap();
+        let capped = search_project_files(&dir, "\\label{x}", true).unwrap();
+        assert_eq!(capped.matches.len(), 500);
+        assert!(capped.truncated);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn get_file_sha256_matches_read_tex_file_and_detects_external_edit() {
+        let dir = make_temp_dir("sha256-watch");
+        let missing = dir.join("nope.tex");
+        assert_eq!(get_file_sha256(&missing).unwrap(), None);
+
+        let file = dir.join("doc.tex");
+        fs::write(&file, "v1\n").unwrap();
+        let loaded = read_tex_file(&file).unwrap();
+        assert_eq!(
+            get_file_sha256(&file).unwrap().as_deref(),
+            Some(loaded.sha256.as_str())
+        );
+
+        fs::write(&file, "v2 external\n").unwrap();
+        assert_ne!(
+            get_file_sha256(&file).unwrap().as_deref(),
+            Some(loaded.sha256.as_str())
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }

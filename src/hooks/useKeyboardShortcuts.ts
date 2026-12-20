@@ -14,7 +14,17 @@ export function useKeyboardShortcuts({
     const onKeyDown = (e: KeyboardEvent) => {
       const ui = useUiStore.getState();
       const keyLower = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && keyLower === "k") {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "=" || e.key === "+")) {
+        e.preventDefault();
+        ui.stepPageZoom(0.1);
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "-") {
+        e.preventDefault();
+        ui.stepPageZoom(-0.1);
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "0") {
+        e.preventDefault();
+        ui.resetPageZoom();
+        ui.resetUiScale();
+      } else if ((e.ctrlKey || e.metaKey) && keyLower === "k") {
         e.preventDefault();
         ui.setShowCommandPalette((prev) => !prev);
       } else if (e.key === "Escape" && ui.showCommandPalette) {
@@ -28,6 +38,22 @@ export function useKeyboardShortcuts({
         e.preventDefault();
         ui.setShowWelcomeScreen(false);
         ui.setShowMathSymbols((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && keyLower === "f") {
+        e.preventDefault();
+        ui.setShowWelcomeScreen(false);
+        ui.setShowProjectSearch((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && keyLower === "h") {
+        e.preventDefault();
+        ui.setShowWelcomeScreen(false);
+        ui.setShowHistoryModal((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && keyLower === "c") {
+        e.preventDefault();
+        ui.setShowWelcomeScreen(false);
+        ui.setShowCommentsPanel((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && keyLower === "g") {
+        e.preventDefault();
+        ui.setShowWelcomeScreen(false);
+        ui.setShowGlossaryModal((prev) => !prev);
       } else if ((e.ctrlKey || e.metaKey) && keyLower === "s") {
         e.preventDefault();
         void onSave();
@@ -36,13 +62,28 @@ export function useKeyboardShortcuts({
         ui.setShowWelcomeScreen(false);
         ui.setShowPdfViewer(true);
         void onCompileFull();
+      } else if (e.key === "F5") {
+        e.preventDefault();
+        ui.setShowWelcomeScreen(false);
+        if (ui.uiMode !== "pro" || ui.workspaceView === "visual-word") {
+          ui.setShowPdfViewer(true);
+        }
+        void onCompileFull();
       } else if (e.key === "F7") {
         e.preventDefault();
         ui.setShowWelcomeScreen(false);
-        const next = !ui.showPdfViewer;
-        ui.setShowPdfViewer(next);
-        if (next) {
+        if (
+          ui.uiMode === "pro" &&
+          (ui.workspaceView === "code-split" ||
+            ui.workspaceView === "pdf-full")
+        ) {
           void onCompileFull();
+        } else {
+          const next = !ui.showPdfViewer;
+          ui.setShowPdfViewer(next);
+          if (next) {
+            void onCompileFull();
+          }
         }
       } else if (
         e.key === "Escape" &&

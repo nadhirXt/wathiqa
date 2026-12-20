@@ -250,6 +250,34 @@ export const CodeMirrorPane = forwardRef<CodeMirrorHandle, CodeMirrorPaneProps>(
           ),
           keymap.of([
             {
+              key: "Mod-/",
+              run: (view) => {
+                const { doc, selection } = view.state;
+                const startLine = doc.lineAt(selection.main.from).number;
+                const endLine = doc.lineAt(selection.main.to).number;
+                const lines = [];
+                for (let n = startLine; n <= endLine; n++) {
+                  lines.push(doc.line(n));
+                }
+                const allCommented = lines.every((l) => /^\s*%/.test(l.text));
+                const changes = lines.map((l) => {
+                  if (allCommented) {
+                    const m = /^(\s*)%\s?/.exec(l.text);
+                    const len = m ? m[0].length : 0;
+                    const keepIndent = m ? m[1]!.length : 0;
+                    return {
+                      from: l.from + keepIndent,
+                      to: l.from + len,
+                      insert: "",
+                    };
+                  }
+                  return { from: l.from, to: l.from, insert: "% " };
+                });
+                view.dispatch({ changes });
+                return true;
+              },
+            },
+            {
               key: "F7",
               run: () => {
                 onForwardSyncRef.current?.();

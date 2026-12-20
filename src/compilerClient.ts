@@ -181,3 +181,32 @@ export async function exportPdfADocument(
 ): Promise<PdfAExportResult> {
   return invoke<PdfAExportResult>("export_pdfa_document", { request });
 }
+
+export interface CleanAuxItem {
+  path: string;
+  displayName: string;
+  sizeBytes: number;
+}
+
+export interface CleanAuxResult {
+  dryRun: boolean;
+  files: CleanAuxItem[];
+  totalBytes: number;
+  deletedCount: number;
+}
+
+export async function cleanAuxFiles(params: {
+  projectDir: string;
+  masterStem?: string | null;
+  dryRun?: boolean;
+}): Promise<CleanAuxResult> {
+  return invoke<CleanAuxResult>("clean_aux_files", {
+    projectDir: params.projectDir,
+    masterStem: params.masterStem ?? null,
+    dryRun: params.dryRun ?? false,
+  });
+}
+
+export async function readCompileLog(logPath: string): Promise<string> {
+  return invoke<string>("read_compile_log", { logPath });
+}

@@ -1,8 +1,11 @@
 //! Commandes et modules backend Rust de Wathiqa (Tauri 2).
 
+pub mod bundle;
+pub mod comments;
 pub mod compiler;
 pub mod diagnostics;
 pub mod fs;
+pub mod history;
 pub mod pages;
 pub mod pdfa;
 pub mod synctex;
@@ -10,17 +13,23 @@ pub mod texenv;
 pub mod theme;
 pub mod tinytex;
 
+use bundle::{BundleError, BundlePreset, BundlePreview};
+use comments::{CommentsError, ReviewComment};
 use compiler::{
-    CompileRequest, CompileResult, CompilerError, CompilerManager, TikzStandaloneResult,
+    CleanAuxResult, CompileRequest, CompileResult, CompilerError, CompilerManager,
+    TikzStandaloneResult,
 };
 use diagnostics::QuickFix;
-use fs::{DirEntryItem, FsError, ImportedImage, LineEnding, SaveResult, TexDocument};
+use fs::{
+    DirEntryItem, FsError, ImportedImage, LineEnding, ProjectSearchResult, SaveResult, TexDocument,
+};
+use history::{HistoryError, HistorySnapshotMeta, SnapshotKind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use synctex::{
     BackwardSyncRequest, ForwardSyncRequest, PdfSyncRect, SourceSyncLocation, SyncTexError,
 };
-use tauri::State;
+use tauri::{LogicalSize, Manager, Size, State};
 use texenv::{
     LocalPackageIndex, PackageInstallResult, ProjectCompletionAssets, TexEnvManager,
     TexEnvironmentInfo,
@@ -60,6 +69,25 @@ fn list_directory(path: Option<String>) -> Result<(String, Vec<DirEntryItem>), F
 }
 
 #[tauri::command]
+async fn search_project_files(
+    dir: String,
+    query: String,
+    case_sensitive: Option<bool>,
+) -> Result<ProjectSearchResult, FsError> {
+    let sensitive = case_sensitive.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        fs::search_project_files(Path::new(&dir), &query, sensitive)
+    })
+    .await
+    .map_err(|e| FsError::InvalidPath(e.to_string()))?
+}
+
+#[tauri::command]
+fn get_file_sha256(path: String) -> Result<Option<String>, FsError> {
+    fs::get_file_sha256(Path::new(&path))
+}
+
+#[tauri::command]
 async fn compile_tex_document(
     compiler: State<'_, Arc<CompilerManager>>,
     request: CompileRequest,
@@ -73,6 +101,24 @@ async fn compile_tex_document(
 #[tauri::command]
 fn cancel_tex_compilation(compiler: State<'_, Arc<CompilerManager>>) -> Result<bool, CompilerError> {
     compiler.cancel_active()
+}
+
+#[tauri::command]
+fn clean_aux_files(
+    project_dir: String,
+    master_stem: Option<String>,
+    dry_run: Option<bool>,
+) -> Result<CleanAuxResult, CompilerError> {
+    compiler::clean_aux_files(
+        Path::new(&project_dir),
+        master_stem.as_deref(),
+        dry_run.unwrap_or(false),
+    )
+}
+
+#[tauri::command]
+fn read_compile_log(log_path: String) -> Result<String, CompilerError> {
+    compiler::read_compile_log_file(Path::new(&log_path))
 }
 
 #[tauri::command]
@@ -134,6 +180,15 @@ fn import_project_image(
         Path::new(&source_image_path),
         copy_to_images_dir,
     )
+}
+
+#[tauri::command]
+fn import_project_image_bytes(
+    project_tex_path: Option<String>,
+    file_name: String,
+    bytes: Vec<u8>,
+) -> Result<ImportedImage, FsError> {
+    fs::import_image_bytes_to_project(project_tex_path.as_deref(), &file_name, &bytes)
 }
 
 #[tauri::command]
@@ -261,17 +316,104 @@ fn delete_project_visual_page(
     pages::delete_project_visual_page(&project_tex_path, &page_id)
 }
 
+#[tauri::command]
+fn save_history_snapshot(
+    file_path: String,
+    content: String,
+    kind: String,
+    label: Option<String>,
+) -> Result<HistorySnapshotMeta, HistoryError> {
+    history::save_snapshot(
+        Path::new(&file_path),
+        &content,
+        SnapshotKind::from_str_lossy(&kind),
+        label,
+    )
+}
+
+#[tauri::command]
+fn list_history_snapshots(file_path: String) -> Result<Vec<HistorySnapshotMeta>, HistoryError> {
+    history::list_snapshots(Path::new(&file_path))
+}
+
+#[tauri::command]
+fn read_history_snapshot(file_path: String, snapshot_id: String) -> Result<String, HistoryError> {
+    history::read_snapshot_content(Path::new(&file_path), &snapshot_id)
+}
+
+#[tauri::command]
+fn delete_history_snapshot(file_path: String, snapshot_id: String) -> Result<bool, HistoryError> {
+    history::delete_snapshot(Path::new(&file_path), &snapshot_id)
+}
+
+#[tauri::command]
+fn load_project_comments(project_tex_path: String) -> Result<Vec<ReviewComment>, CommentsError> {
+    comments::load_project_comments(Path::new(&project_tex_path))
+}
+
+#[tauri::command]
+fn save_project_comments(
+    project_tex_path: String,
+    comments: Vec<ReviewComment>,
+) -> Result<usize, CommentsError> {
+    comments::save_project_comments(Path::new(&project_tex_path), &comments)
+}
+
+#[tauri::command]
+fn preview_project_bundle(
+    master_tex_path: String,
+    preset: Option<String>,
+) -> Result<BundlePreview, BundleError> {
+    bundle::preview_project_bundle(
+        Path::new(&master_tex_path),
+        BundlePreset::from_str_lossy(preset.as_deref()),
+    )
+}
+
+#[tauri::command]
+fn export_project_zip(
+    master_tex_path: String,
+    preset: Option<String>,
+) -> Result<tauri::ipc::Response, BundleError> {
+    let bytes = bundle::export_project_zip_bytes(
+        Path::new(&master_tex_path),
+        BundlePreset::from_str_lossy(preset.as_deref()),
+    )?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            if let Some(win) = app.get_webview_window("main") {
+                if let Ok(Some(monitor)) = win.current_monitor() {
+                    let scale = monitor.scale_factor();
+                    if scale.is_finite() && scale > 0.0 {
+                        let size = monitor.size();
+                        let mon_w = size.width as f64 / scale;
+                        let mon_h = size.height as f64 / scale;
+                        let target_w = (mon_w * 0.92).clamp(760.0, 1380.0);
+                        let target_h = (mon_h * 0.90).clamp(540.0, 880.0);
+                        let _ = win.set_size(Size::Logical(LogicalSize::new(target_w, target_h)));
+                        let _ = win.center();
+                    }
+                }
+            }
+            Ok(())
+        })
         .manage(Arc::new(CompilerManager::new()))
         .manage(Arc::new(TexEnvManager::new()))
         .invoke_handler(tauri::generate_handler![
             open_tex_document,
             save_tex_document,
             list_directory,
+            search_project_files,
+            get_file_sha256,
             compile_tex_document,
             cancel_tex_compilation,
+            clean_aux_files,
+            read_compile_log,
             compile_tikz_standalone,
             export_pdfa_document,
             read_compiled_pdf,
@@ -280,6 +422,7 @@ pub fn run() {
             synctex_backward,
             apply_diagnostic_quick_fix,
             import_project_image,
+            import_project_image_bytes,
             list_system_fonts,
             load_project_theme,
             save_project_theme,
@@ -289,6 +432,14 @@ pub fn run() {
             list_project_visual_pages,
             save_project_visual_page,
             delete_project_visual_page,
+            save_history_snapshot,
+            list_history_snapshots,
+            read_history_snapshot,
+            delete_history_snapshot,
+            load_project_comments,
+            save_project_comments,
+            preview_project_bundle,
+            export_project_zip,
             detect_tex_environment,
             index_local_packages,
             install_missing_package,

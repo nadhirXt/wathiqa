@@ -14,12 +14,12 @@
   padding: 6px 12px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
-  gap: 10px;
+  gap: 12px;
   flex-wrap: nowrap;
 }
 
 .wq-topbar.is-pro {
-  border-bottom-color: rgba(59, 111, 217, 0.24);
+  border-bottom-color: var(--border-subtle);
 }
 
 .wq-brand {
@@ -27,7 +27,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex-shrink: 1;
+  flex-shrink: 0;
 }
 
 .wq-brand-home {
@@ -140,8 +140,57 @@
   flex-wrap: nowrap;
 }
 
+.wq-topbar-popover-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.wq-topbar-popover-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  inset-inline-end: 0;
+  z-index: var(--z-popover);
+  min-width: 220px;
+  padding: 4px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wq-topbar-popover-item {
+  width: 100%;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-light);
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--transition-ui), color var(--transition-ui);
+}
+
+.wq-topbar-popover-item:hover {
+  background: var(--bg-surface-hover);
+}
+
+.wq-topbar-popover-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-subtle);
+}
+
 .wq-btn-icon {
-  width: 30px;
+  width: 32px;
   padding: 0;
 }
 
@@ -155,6 +204,15 @@
   }
   .wq-studio-capsule .wq-btn {
     padding: 0 7px;
+  }
+  .wq-topbar.is-pro .wq-topbar-center .wq-btn-label {
+    display: none;
+  }
+  .wq-topbar.is-pro .wq-cmd-trigger .wq-kbd {
+    display: none;
+  }
+  .wq-topbar.is-pro .wq-file-pill {
+    max-width: 140px;
   }
 }
 
@@ -287,8 +345,8 @@
 /* Badges unifiés */
 .wq-badge {
   font-weight: 500;
-  border-radius: var(--radius-pill);
-  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  padding: 2px 6px;
 }
 
 .wq-badge-warn {
@@ -416,16 +474,10 @@
   flex-shrink: 0;
 }
 
-.wq-item-icon.is-dir {
-  color: var(--warn-text);
-}
-
-.wq-item-icon.is-img {
-  color: var(--success-text);
-}
-
+.wq-item-icon.is-dir,
+.wq-item-icon.is-img,
 .wq-item-icon.is-tex {
-  color: var(--accent-text);
+  color: var(--text-muted);
 }
 
 .wq-file-item .wq-item-kind {
@@ -543,7 +595,7 @@
   color: var(--text-editor-muted);
   background: var(--bg-ribbon-subtle);
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs);
   padding: 2px 8px;
 }
 
@@ -668,15 +720,30 @@
   font-family: var(--wq-doc-font-main, var(--font-serif));
 }
 
-/* 5. Quiet Editorial Status Bar (28px) */
+/* 5. Quiet Editorial Status Bar (32px) */
 .wq-statusbar {
-  height: 28px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0 16px;
   background: var(--bg-app);
   border-top: 1px solid var(--border-subtle);
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.wq-status-autosave,
+.wq-status-pdf-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wq-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success-text);
+  flex-shrink: 0;
 }
 
 /* 6. Code LaTeX Drawer & PDF Drawer — matching graphite ramp */
@@ -711,16 +778,20 @@
 }
 
 .wq-vis-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   height: 26px;
-  padding: 0 9px;
+  padding: 0 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-solid);
   background: var(--bg-surface);
   color: var(--text-light);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: background var(--transition-ui), border-color var(--transition-ui);
+  transition: background-color var(--transition-ui), border-color var(--transition-ui), color var(--transition-ui);
 }
 
 .wq-vis-mini-btn:hover {
@@ -735,6 +806,29 @@
 
 .wq-vis-mini-btn.is-primary:hover {
   background: var(--accent-primary-hover);
+}
+
+/* Light neutral paper chrome inside the ivory A4 sheet */
+.wq-word-page .wq-vis-mini-btn {
+  background: var(--bg-editor);
+  border-color: var(--border-light-strong);
+  color: var(--text-editor-secondary);
+}
+
+.wq-word-page .wq-vis-mini-btn:hover {
+  background: var(--bg-ribbon-subtle);
+  color: var(--text-editor);
+}
+
+.wq-word-page .wq-vis-mini-btn.is-primary {
+  background: var(--text-editor);
+  border-color: var(--text-editor);
+  color: #ffffff;
+}
+
+.wq-word-page .wq-vis-mini-btn.is-primary:hover {
+  background: #2b303a;
+  color: #ffffff;
 }
 
 /* 7. Modals & Backdrops — unified surface & elevation */
@@ -768,7 +862,7 @@
 
 .wq-diag-icon-btn { display: inline-flex; align-items: center; gap: 5px; }
 .wq-diag-title-wrap { display: inline-flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap; }
-.wq-diag-sev-pill { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: var(--radius-xs); flex-shrink: 0; }
+.wq-diag-sev-pill { font-size: 10px; font-weight: 600; letter-spacing: 0.01em; padding: 1px 6px; border-radius: var(--radius-xs); flex-shrink: 0; }
 .wq-diag-sev-pill.is-error { background: var(--danger-bg-soft); border: 1px solid var(--danger-border); color: var(--danger-soft); }
 .wq-diag-sev-pill.is-warn { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); }
 .wq-btn-fix { display: inline-flex; align-items: center; gap: 5px; }
@@ -800,6 +894,92 @@
 .wq-word-grid-tick.is-y { left: 3px; }
 .wq-word-doc-header { margin-bottom: 22px; }
 .wq-word-content-layer { position: relative; z-index: 2; }
+.wq-word-page-break-guide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed rgba(37, 99, 235, 0.35);
+  pointer-events: none;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  padding-inline-end: 10px;
+}
+.wq-word-page-break-guide span {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: rgba(37, 99, 235, 0.72);
+  background: var(--bg-paper, #ffffff);
+  padding: 0 6px;
+  margin-top: -8px;
+}
+
+/* Séparation visuelle de feuilles A4 automatiques façon Word */
+.wq-word-sheet-gap {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  height: 24px;
+  background: var(--bg-preview, #eceae5);
+  border-top: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+  box-shadow: inset 0 6px 8px -6px rgba(0, 0, 0, 0.14), inset 0 -6px 8px -6px rgba(0, 0, 0, 0.14);
+  pointer-events: none;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-inline-end: 12px;
+}
+
+.wq-word-sheet-footer-num {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--wq-doc-font-main, Georgia, serif);
+  font-size: 11px;
+  color: #475569;
+  letter-spacing: 0.03em;
+}
+
+.wq-word-sheet-page-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #475569;
+  background: rgba(255, 255, 255, 0.72);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+.wq-word-sheet-last-footer {
+  position: absolute;
+  bottom: 14px;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-family: var(--wq-doc-font-main, Georgia, serif);
+  font-size: 11px;
+  color: #475569;
+  z-index: 2;
+}
+
+.wq-word-sheet-total-badge {
+  position: absolute;
+  inset-inline-end: 16px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #64748b;
+}
+.wq-vis-anchor-probe { display: block; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+.wq-vis-free-drag-handle { cursor: grab; }
+.wq-vis-free-drag-handle:active { cursor: grabbing; }
+.wq-vis-raw-free-portal { min-width: 240px; }
+.wq-vis-raw-card.is-free-box { margin: 0; background: rgba(255, 255, 255, 0.96); }
 
 /* Visual Node Floating Contextual Bars & Handles (Graphite "Encre & Papier") */
 .wq-vis-ctx-bar {

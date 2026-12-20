@@ -69,6 +69,7 @@ export const MathLiveField = forwardRef<MathLiveFieldHandle, MathLiveFieldProps>
   ) {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const mfRef = useRef<MathfieldElement | null>(null);
+    const lastEmittedRef = useRef<string>(value);
     const [ready, setReady] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -99,11 +100,29 @@ export const MathLiveField = forwardRef<MathLiveFieldHandle, MathLiveFieldProps>
           mf.mathVirtualKeyboardPolicy = "manual";
           mf.smartFence = true;
           mf.smartSuperscript = true;
+          mf.inlineShortcuts = {
+            ...(mf.inlineShortcuts ?? {}),
+            RR: "\\mathbb{R}",
+            NN: "\\mathbb{N}",
+            ZZ: "\\mathbb{Z}",
+            QQ: "\\mathbb{Q}",
+            CC: "\\mathbb{C}",
+            inf: "\\infty",
+            "=>": "\\Rightarrow",
+            "<=>": "\\Leftrightarrow",
+            "!=": "\\neq",
+            "<=": "\\leq",
+            ">=": "\\geq",
+            "+-": "\\pm",
+          };
           mf.value = value;
+          lastEmittedRef.current = value;
 
           const handleInput = () => {
             const raw = mf.getValue("latex-without-placeholders") || mf.value || "";
-            onChangeRef.current(normalizeMathLiveLatex(raw));
+            const norm = normalizeMathLiveLatex(raw);
+            lastEmittedRef.current = norm;
+            onChangeRef.current(norm);
           };
 
           const handleKeyDown = (e: KeyboardEvent) => {
@@ -158,14 +177,17 @@ export const MathLiveField = forwardRef<MathLiveFieldHandle, MathLiveFieldProps>
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [inline]);
 
-    // Synchronisation externe -> MathLive (ex: modification du champ LaTeX brut)
+    // Synchronisation externe -> MathLive (évite les sauts de curseur pendant la frappe)
     useEffect(() => {
       const mf = mfRef.current;
       if (!mf || !ready) return;
+      if (value === lastEmittedRef.current) return;
+      if (typeof document !== "undefined" && document.activeElement === mf) return;
       const current = normalizeMathLiveLatex(
         mf.getValue("latex-without-placeholders") || mf.value || "",
       );
       if (current !== value) {
+        lastEmittedRef.current = value;
         mf.setValue(value, { silenceNotifications: true });
       }
     }, [value, ready]);

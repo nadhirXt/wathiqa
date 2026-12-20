@@ -1,0 +1,80 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: "--target aarch64-apple-darwin --bundles dmg --ignore-version-mismatches"
+            target: aarch64-apple-darwin
+          - platform: macos-latest
+            args: "--target x86_64-apple-darwin --bundles dmg --ignore-version-mismatches"
+            target: x86_64-apple-darwin
+          - platform: ubuntu-22.04
+            args: "--bundles deb,appimage --ignore-version-mismatches"
+            target: ""
+          - platform: windows-latest
+            args: "--bundles nsis,msi --ignore-version-mismatches"
+            target: ""
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build and upload installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "Wathiqa v__VERSION__"
+          releaseBody: |
+            Desktop installers for Wathiqa (Linux `.deb`/`.AppImage`, Windows `.exe`/`.msi`, macOS `.dmg` for Apple Silicon and Intel).
+
+            ### Requirements
+            Install a local TeX distribution (TeX Live or MiKTeX) to compile PDFs locally.
+
+            ### First launch note (unsigned builds)
+            - **Windows**: if SmartScreen appears, click *More info* then *Run anyway*.
+            - **macOS**: if Gatekeeper blocks the app, run `xattr -cr /Applications/Wathiqa.app` in Terminal or right-click the app and choose *Open*.
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}

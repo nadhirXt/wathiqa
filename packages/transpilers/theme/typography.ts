@@ -415,7 +415,13 @@ export function emitFineTypographySection(
     else if (cap.labelFormat === "smallcaps") capOpts.push("labelfont=sc");
     capOpts.push(`labelsep=${cap.separator}`);
     if (cap.align === "centering") capOpts.push("justification=centering");
-    typoLines.push(`\\usepackage[${capOpts.join(", ")}]{caption}`);
+    typoLines.push("\\makeatletter");
+    typoLines.push("\\@ifpackageloaded{caption}{%");
+    typoLines.push(`  \\captionsetup{${capOpts.join(", ")}}%`);
+    typoLines.push("}{%");
+    typoLines.push(`  \\usepackage[${capOpts.join(", ")}]{caption}%`);
+    typoLines.push("}");
+    typoLines.push("\\makeatother");
   }
 
   if (config.typography.lists?.enabled) {

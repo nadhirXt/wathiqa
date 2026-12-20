@@ -30,6 +30,10 @@ pub enum CompilerError {
     SpawnFailed(String),
     #[error("Erreur interne de synchronisation du compilateur")]
     LockPoisoned,
+    #[error("Nettoyage refusé sur ce dossier protégé ou invalide : {0}")]
+    ForbiddenCleanTarget(String),
+    #[error("Fichier journal introuvable ou invalide : {0}")]
+    InvalidLogPath(String),
 }
 
 impl Serialize for CompilerError {
@@ -688,12 +692,15 @@ impl CompilerManager {
             );
         }
 
+        let tools_needed = detect_aux_tools_needed(&req.content);
         let mut ran_aux = false;
         let bcf_path = prep.out_dir.join(format!("{}.bcf", prep.stem));
         let aux_path = prep.out_dir.join(format!("{}.aux", prep.stem));
         let idx_path = prep.out_dir.join(format!("{}.idx", prep.stem));
 
-        if bcf_path.is_file() && fs::metadata(&bcf_path).map(|m| m.len() > 0).unwrap_or(false) {
+        let bcf_non_empty = bcf_path.is_file()
+            && fs::metadata(&bcf_path).map(|m| m.len() > 0).unwrap_or(false);
+        if bcf_non_empty || (tools_needed.uses_biber && bcf_path.is_file()) {
             if let Some(biber_cmd) = build_biber_command(&prep) {
                 let Some(_) = self.run_tracked_command(job_id, cancelled, biber_cmd)? else {
                     return Ok(cancelled_result(
@@ -709,7 +716,7 @@ impl CompilerManager {
             }
         } else if aux_path.is_file() {
             let aux_txt = fs::read_to_string(&aux_path).unwrap_or_default();
-            if aux_txt.contains("\\bibdata{") {
+            if aux_txt.contains("\\bibdata{") || tools_needed.uses_bibtex {
                 if let Some(bibtex_cmd) = build_bibtex_command(&prep) {
                     let Some(_) = self.run_tracked_command(job_id, cancelled, bibtex_cmd)? else {
                         return Ok(cancelled_result(
@@ -726,7 +733,9 @@ impl CompilerManager {
             }
         }
 
-        if idx_path.is_file() && fs::metadata(&idx_path).map(|m| m.len() > 0).unwrap_or(false) {
+        let idx_non_empty = idx_path.is_file()
+            && fs::metadata(&idx_path).map(|m| m.len() > 0).unwrap_or(false);
+        if idx_non_empty || (tools_needed.uses_makeindex && idx_path.is_file()) {
             if let Some(idx_cmd) = build_makeindex_command(&prep) {
                 let Some(_) = self.run_tracked_command(job_id, cancelled, idx_cmd)? else {
                     return Ok(cancelled_result(
@@ -743,12 +752,15 @@ impl CompilerManager {
         }
 
         let built_log = prep.out_dir.join(format!("{}.log", prep.stem));
+        let mut required_passes: usize = if ran_aux { 2 } else { 0 };
         for _pass in 0..3 {
             let log_text = read_lossy_log(&built_log, &last_out.stdout, &last_out.stderr);
-            if !ran_aux && !needs_rerun_from_log(&log_text) {
+            if required_passes == 0 && !needs_rerun_from_log(&log_text) {
                 break;
             }
-            ran_aux = false;
+            if required_passes > 0 {
+                required_passes -= 1;
+            }
             let Some(next_out) = self.run_tracked_command(
                 job_id,
                 cancelled,
@@ -1458,6 +1470,295 @@ fn needs_rerun_from_log(log: &str) -> bool {
     ]
     .iter()
     .any(|marker| log.contains(marker))
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AuxToolsNeeded {
+    pub uses_biber: bool,
+    pub uses_bibtex: bool,
+    pub uses_makeindex: bool,
+}
+
+fn strip_tex_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    for i in 0..bytes.len() {
+        if bytes[i] == b'%' {
+            let mut backslashes = 0usize;
+            let mut j = i;
+            while j > 0 && bytes[j - 1] == b'\\' {
+                backslashes += 1;
+                j -= 1;
+            }
+            if backslashes % 2 == 0 {
+                return &line[..i];
+            }
+        }
+    }
+    line
+}
+
+fn line_loads_package(clean_line: &str, pkg_name: &str) -> bool {
+    let mut rest = clean_line;
+    while let Some(idx) = rest.find("\\usepackage") {
+        let after = &rest[idx + "\\usepackage".len()..];
+        let trimmed = after.trim_start();
+        let after_opts = if trimmed.starts_with('[') {
+            if let Some(close) = trimmed.find(']') {
+                trimmed[close + 1..].trim_start()
+            } else {
+                break;
+            }
+        } else {
+            trimmed
+        };
+        if let Some(brace_content) = after_opts.strip_prefix('{') {
+            if let Some(end_brace) = brace_content.find('}') {
+                let list = &brace_content[..end_brace];
+                if list.split(',').any(|p| p.trim() == pkg_name) {
+                    return true;
+                }
+            }
+        }
+        rest = after;
+    }
+    false
+}
+
+/// Détecte statiquement les outils auxiliaires (Biber, BibTeX, MakeIndex) requis par le document.
+pub fn detect_aux_tools_needed(source: &str) -> AuxToolsNeeded {
+    let mut needed = AuxToolsNeeded::default();
+    for raw_line in source.lines() {
+        let clean = strip_tex_comment(raw_line);
+        if clean.contains("\\addbibresource{")
+            || clean.contains("\\addbibresource ")
+            || clean.contains("\\printbibliography")
+            || line_loads_package(clean, "biblatex")
+        {
+            needed.uses_biber = true;
+        }
+        if clean.contains("\\bibliography{") || clean.contains("\\bibliography ") {
+            needed.uses_bibtex = true;
+        }
+        if clean.contains("\\makeindex")
+            || line_loads_package(clean, "makeidx")
+            || line_loads_package(clean, "imakeidx")
+        {
+            needed.uses_makeindex = true;
+        }
+    }
+    needed
+}
+
+pub const AUX_CLEAN_WHITELIST: &[&str] = &[
+    ".aux",
+    ".log",
+    ".out",
+    ".toc",
+    ".lof",
+    ".lot",
+    ".fls",
+    ".fdb_latexmk",
+    ".synctex.gz",
+    ".bbl",
+    ".blg",
+    ".bcf",
+    ".run.xml",
+    ".idx",
+    ".ilg",
+    ".ind",
+    ".nav",
+    ".snm",
+    ".vrb",
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanAuxItem {
+    pub path: String,
+    pub display_name: String,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanAuxResult {
+    pub dry_run: bool,
+    pub files: Vec<CleanAuxItem>,
+    pub total_bytes: u64,
+    pub deleted_count: usize,
+}
+
+fn is_in_protected_corpus_tree(dir: &Path) -> bool {
+    for ancestor in dir.ancestors() {
+        let is_corpus = ancestor
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n == "corpus")
+            .unwrap_or(false);
+        if is_corpus && ancestor.join("manifest.json").is_file() {
+            return true;
+        }
+    }
+    false
+}
+
+fn matched_aux_whitelist_ext(file_name_lower: &str) -> Option<&'static str> {
+    AUX_CLEAN_WHITELIST
+        .iter()
+        .copied()
+        .find(|ext| file_name_lower.ends_with(ext))
+}
+
+fn collect_cleanable_in_dir(
+    root_dir: &Path,
+    scan_dir: &Path,
+    prefix_label: &str,
+    allowed_stems: Option<&[String]>,
+    out: &mut Vec<CleanAuxItem>,
+) {
+    let Ok(entries) = fs::read_dir(scan_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let entry_path = entry.path();
+        let Ok(sym_meta) = fs::symlink_metadata(&entry_path) else {
+            continue;
+        };
+        if !sym_meta.file_type().is_file() {
+            continue;
+        }
+        let Ok(canon_entry) = fs::canonicalize(&entry_path) else {
+            continue;
+        };
+        if !canon_entry.starts_with(root_dir) {
+            continue;
+        }
+        let Some(file_name) = entry_path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let lower = file_name.to_ascii_lowercase();
+        let Some(ext) = matched_aux_whitelist_ext(&lower) else {
+            continue;
+        };
+        if let Some(stems) = allowed_stems {
+            let matches_stem = stems.iter().any(|st| {
+                lower == format!("{st}{ext}") || lower == format!("{st}_live{ext}")
+            });
+            if !matches_stem {
+                continue;
+            }
+        }
+        let display_name = if prefix_label.is_empty() {
+            file_name.to_string()
+        } else {
+            format!("{prefix_label}/{file_name}")
+        };
+        out.push(CleanAuxItem {
+            path: canon_entry.display().to_string(),
+            display_name,
+            size_bytes: sym_meta.len(),
+        });
+    }
+}
+
+/// Nettoie (ou prévisualise en `dry_run`) les fichiers auxiliaires LaTeX selon la liste blanche
+/// stricte, sans jamais toucher aux `.tex`/`.bib`/`.pdf`, aux symlinks, ni à `corpus/`.
+pub fn clean_aux_files(
+    project_dir: &Path,
+    master_stem: Option<&str>,
+    dry_run: bool,
+) -> Result<CleanAuxResult, CompilerError> {
+    if project_dir.as_os_str().is_empty() || !project_dir.is_dir() {
+        return Err(CompilerError::ForbiddenCleanTarget(
+            project_dir.display().to_string(),
+        ));
+    }
+    let canonical = fs::canonicalize(project_dir).map_err(|source| CompilerError::Io {
+        path: project_dir.display().to_string(),
+        source,
+    })?;
+    if canonical.parent().is_none() || is_in_protected_corpus_tree(&canonical) {
+        return Err(CompilerError::ForbiddenCleanTarget(
+            canonical.display().to_string(),
+        ));
+    }
+
+    let allowed_stems: Option<Vec<String>> = master_stem
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|raw| {
+            let lower = raw.to_ascii_lowercase();
+            let sanitized = sanitize_job_stem(raw).to_ascii_lowercase();
+            if lower == sanitized {
+                vec![lower]
+            } else {
+                vec![lower, sanitized]
+            }
+        });
+
+    let mut files = Vec::new();
+    collect_cleanable_in_dir(&canonical, &canonical, "", allowed_stems.as_deref(), &mut files);
+
+    let build_dir = canonical.join(".wathiqa").join("cache").join("build");
+    if build_dir.is_dir() {
+        collect_cleanable_in_dir(
+            &canonical,
+            &build_dir,
+            ".wathiqa/cache/build",
+            allowed_stems.as_deref(),
+            &mut files,
+        );
+    }
+
+    files.sort_by(|a, b| a.display_name.cmp(&b.display_name));
+    let total_bytes: u64 = files.iter().map(|f| f.size_bytes).sum();
+    let mut deleted_count = 0usize;
+
+    if !dry_run {
+        for item in &files {
+            if fs::remove_file(&item.path).is_ok() {
+                deleted_count += 1;
+            }
+        }
+    }
+
+    Ok(CleanAuxResult {
+        dry_run,
+        files,
+        total_bytes,
+        deleted_count,
+    })
+}
+
+const MAX_LOG_READ_BYTES: usize = 2 * 1024 * 1024;
+
+/// Lit un fichier `.log` de compilation (plafonné aux 2 derniers Mio).
+pub fn read_compile_log_file(log_path: &Path) -> Result<String, CompilerError> {
+    if log_path.as_os_str().is_empty() || !log_path.is_file() {
+        return Err(CompilerError::InvalidLogPath(
+            log_path.display().to_string(),
+        ));
+    }
+    let ext_ok = log_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("log"))
+        .unwrap_or(false);
+    if !ext_ok {
+        return Err(CompilerError::InvalidLogPath(
+            log_path.display().to_string(),
+        ));
+    }
+    let bytes = fs::read(log_path).map_err(|source| CompilerError::Io {
+        path: log_path.display().to_string(),
+        source,
+    })?;
+    if bytes.len() > MAX_LOG_READ_BYTES {
+        let start = bytes.len() - MAX_LOG_READ_BYTES;
+        let tail = String::from_utf8_lossy(&bytes[start..]);
+        return Ok(format!("[Log tronqué aux 2 derniers Mio]\n{tail}"));
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn is_dir_writable(dir: &Path) -> bool {
@@ -2202,5 +2503,87 @@ Lent
 
         assert!(prep.is_protected_corpus);
         assert!(!prep.allow_shell_escape);
+    }
+
+    #[test]
+    fn detect_aux_tools_needed_ignores_comments_and_finds_biber_bibtex_makeindex() {
+        let sample = "\
+% \\usepackage{biblatex}
+% \\bibliography{ignored}
+% \\makeindex
+\\documentclass{article}
+\\usepackage[backend=biber]{biblatex}
+\\addbibresource{refs.bib}
+\\usepackage{imakeidx}
+\\makeindex
+\\begin{document}
+\\printbibliography
+\\end{document}
+";
+        let res = detect_aux_tools_needed(sample);
+        assert!(res.uses_biber);
+        assert!(!res.uses_bibtex);
+        assert!(res.uses_makeindex);
+
+        let bibtex_doc = "\\documentclass{article}\n\\bibliography{refs}\n";
+        let res2 = detect_aux_tools_needed(bibtex_doc);
+        assert!(!res2.uses_biber);
+        assert!(res2.uses_bibtex);
+        assert!(!res2.uses_makeindex);
+    }
+
+    #[test]
+    fn clean_aux_files_respects_strict_whitelist_dry_run_and_preserves_tex_bib_pdf() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("wathiqa-clean-aux-{nanos}"));
+        let build_dir = dir.join(".wathiqa").join("cache").join("build");
+        fs::create_dir_all(&build_dir).unwrap();
+
+        fs::write(dir.join("main.tex"), "\\documentclass{article}").unwrap();
+        fs::write(dir.join("refs.bib"), "@article{a}").unwrap();
+        fs::write(dir.join("main.pdf"), b"%PDF-1.7").unwrap();
+        fs::write(dir.join("main.aux"), "aux").unwrap();
+        fs::write(dir.join("main.synctex.gz"), "sync").unwrap();
+        fs::write(dir.join("other.aux"), "other").unwrap();
+        fs::write(build_dir.join("main_live.log"), "log").unwrap();
+        fs::write(build_dir.join("main.run.xml"), "xml").unwrap();
+        fs::write(build_dir.join("main.pdf"), b"%PDF-1.7").unwrap();
+
+        // Dry run scoped to "main"
+        let preview = clean_aux_files(&dir, Some("main"), true).unwrap();
+        assert!(preview.dry_run);
+        assert_eq!(preview.deleted_count, 0);
+        assert_eq!(preview.files.len(), 4);
+        assert!(dir.join("main.aux").is_file());
+
+        // Real delete scoped to "main"
+        let deleted = clean_aux_files(&dir, Some("main"), false).unwrap();
+        assert_eq!(deleted.deleted_count, 4);
+        assert!(!dir.join("main.aux").exists());
+        assert!(!dir.join("main.synctex.gz").exists());
+        assert!(!build_dir.join("main_live.log").exists());
+        assert!(!build_dir.join("main.run.xml").exists());
+
+        // Protected & unrelated files remain intact
+        assert!(dir.join("main.tex").is_file());
+        assert!(dir.join("refs.bib").is_file());
+        assert!(dir.join("main.pdf").is_file());
+        assert!(dir.join("other.aux").is_file());
+        assert!(build_dir.join("main.pdf").is_file());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clean_aux_files_rejects_protected_corpus_directory() {
+        let corpus_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("corpus");
+        let err = clean_aux_files(&corpus_dir, None, true).unwrap_err();
+        assert!(matches!(err, CompilerError::ForbiddenCleanTarget(_)));
     }
 }

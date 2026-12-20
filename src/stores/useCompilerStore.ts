@@ -16,6 +16,7 @@ export interface CompilerStoreState {
   pdfBytes: Uint8Array | null;
   diagnostics: CompileResult["diagnostics"];
   synctexPath: string | null;
+  lastCompiledMasterPath: string | null;
   customTexBinDir: string;
   texEnvInfo: TexEnvironmentInfo | null;
   localPackageIndex: LocalPackageIndex | null;
@@ -28,6 +29,7 @@ export interface CompilerStoreState {
   setIsCompiling: (compiling: boolean) => void;
   setLastCompile: (res: CompileResult | null) => void;
   setPdfBytes: (bytes: Uint8Array | null) => void;
+  setLastCompiledMasterPath: (path: string | null) => void;
   setCustomTexBinDir: (dir: string) => void;
   setTexEnvInfo: (info: TexEnvironmentInfo | null) => void;
   setLocalPackageIndex: (index: LocalPackageIndex | null) => void;
@@ -44,6 +46,7 @@ export const useCompilerStore = create<CompilerStoreState>((set) => ({
   pdfBytes: null,
   diagnostics: [],
   synctexPath: null,
+  lastCompiledMasterPath: null,
   customTexBinDir: loadCustomTexBinDir(),
   texEnvInfo: null,
   localPackageIndex: null,
@@ -61,6 +64,8 @@ export const useCompilerStore = create<CompilerStoreState>((set) => ({
       synctexPath: lastCompile?.synctexPath ?? null,
     }),
   setPdfBytes: (pdfBytes) => set({ pdfBytes }),
+  setLastCompiledMasterPath: (lastCompiledMasterPath) =>
+    set({ lastCompiledMasterPath }),
   setCustomTexBinDir: (customTexBinDir) => set({ customTexBinDir }),
   setTexEnvInfo: (texEnvInfo) => set({ texEnvInfo }),
   setLocalPackageIndex: (localPackageIndex) => set({ localPackageIndex }),

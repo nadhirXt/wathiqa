@@ -311,6 +311,8 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
     const scaleRef = useRef<number>(1.0);
     scaleRef.current = scale;
     const [fitWidthMode, setFitWidthMode] = useState<boolean>(true);
+    const [pdfDarkMode, setPdfDarkMode] = useState<boolean>(false);
+    const currentPdfBytesRef = useRef<Uint8Array | null>(null);
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [highlightRect, setHighlightRect] = useState<PdfSyncRect | null>(null);
     const [selectedFigIdx, setSelectedFigIdx] = useState<number | null>(null);
@@ -418,6 +420,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
           if (cancelled) {
             return;
           }
+          currentPdfBytesRef.current = bytes;
 
           const loadingTask = pdfjsLib.getDocument({ data: bytes });
           const nextDoc = await loadingTask.promise;
@@ -562,6 +565,43 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
       applyZoom(computeFitWidthScale(el.clientWidth, first.baseWidthPt), false);
     }, [applyZoom, pages]);
 
+    const handleFitPage = useCallback(() => {
+      const el = scrollerRef.current;
+      const first = pages[0];
+      if (!el || !first) return;
+      setFitWidthMode(false);
+      const scaleW = (el.clientWidth - 36) / first.baseWidthPt;
+      const scaleH = (el.clientHeight - 36) / first.baseHeightPt;
+      applyZoom(clampZoom(Math.min(scaleW, scaleH)), false);
+    }, [applyZoom, pages]);
+
+    const handlePrintPdf = useCallback(() => {
+      const bytes = currentPdfBytesRef.current;
+      if (!bytes || bytes.byteLength === 0) return;
+      const blob = new Blob(
+        [bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer],
+        { type: "application/pdf" },
+      );
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, "_blank", "noopener");
+      if (!win) {
+        const iframe = document.createElement("iframe");
+        iframe.style.position = "fixed";
+        iframe.style.width = "0";
+        iframe.style.height = "0";
+        iframe.style.border = "none";
+        iframe.src = url;
+        iframe.onload = () => {
+          iframe.contentWindow?.print();
+          window.setTimeout(() => {
+            iframe.remove();
+            URL.revokeObjectURL(url);
+          }, 5000);
+        };
+        document.body.appendChild(iframe);
+      }
+    }, []);
+
     return (
       <div className="wq-pdf-shell">
         <div className="wq-pdf-toolbar">
@@ -636,6 +676,34 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
               title="Ajuster à la largeur du panneau"
             >
               {t.fitWidth}
+            </button>
+            <button
+              type="button"
+              className="wq-btn-inline"
+              onClick={handleFitPage}
+              disabled={pages.length === 0}
+              title={t.pdfFitPageTitle}
+            >
+              {t.pdfFitPageBtn}
+            </button>
+            <button
+              type="button"
+              className={`wq-btn-inline ${pdfDarkMode ? "active" : ""}`}
+              aria-pressed={pdfDarkMode}
+              onClick={() => setPdfDarkMode((v) => !v)}
+              disabled={pages.length === 0}
+              title={t.pdfDarkModeTitle}
+            >
+              {t.pdfDarkModeBtn}
+            </button>
+            <button
+              type="button"
+              className="wq-btn-inline"
+              onClick={handlePrintPdf}
+              disabled={pages.length === 0}
+              title={t.pdfPrintBtn}
+            >
+              {t.pdfPrintBtn}
             </button>
             {compileResult && (
               <button
@@ -737,7 +805,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
         <div
           ref={scrollerRef}
           dir="ltr"
-          className="wq-pdf-scroller"
+          className={`wq-pdf-scroller ${pdfDarkMode ? "is-pdf-dark" : ""}`}
           onScroll={handleScroll}
           onWheel={(e) => {
             if ((e.ctrlKey || e.metaKey) && pages.length > 0) {
@@ -797,6 +865,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
           <DiagnosticsPanel
             diagnostics={compileResult.diagnostics}
             rawLogExcerpt={compileResult.logExcerpt}
+            logPath={compileResult.logPath}
             engineName={compileResult.engine}
             uiLang={uiLang}
             onJumpToLine={onJumpToLine}

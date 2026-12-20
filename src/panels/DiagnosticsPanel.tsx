@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { readCompileLog } from "../compilerClient.ts";
 import {
   IconCheck,
   IconClose,
@@ -14,6 +15,7 @@ import {
   type LatexDiagnostic,
   type QuickFix,
 } from "../diagnosticsClient.ts";
+import { isTauriRuntime } from "../fsClient.ts";
 import {
   formatUiMessage,
   getUiDirection,
@@ -21,10 +23,12 @@ import {
   type UiLang,
 } from "../i18n/translations.ts";
 import { normalizePackageInstallName } from "../texEnvClient.ts";
+import { filterRawLatexLog, type LogSeverityFilter } from "./logFilter.ts";
 
 interface DiagnosticsPanelProps {
   diagnostics: LatexDiagnostic[];
   rawLogExcerpt: string;
+  logPath?: string | null;
   engineName: string;
   uiLang?: UiLang;
   onJumpToLine: (line: number) => void;
@@ -43,6 +47,7 @@ interface DiagnosticsPanelProps {
 export function DiagnosticsPanel({
   diagnostics,
   rawLogExcerpt,
+  logPath = null,
   engineName,
   uiLang = "fr",
   onJumpToLine,
@@ -53,23 +58,76 @@ export function DiagnosticsPanel({
   onClose,
 }: DiagnosticsPanelProps) {
   const [lang, setLang] = useState<DiagnosticUiLang>(uiLang);
-  const [showRawLog, setShowRawLog] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<"cards" | "raw">("cards");
+  const [fullLogText, setFullLogText] = useState<string | null>(null);
+  const [isLoadingFullLog, setIsLoadingFullLog] = useState<boolean>(false);
+  const [logQuery, setLogQuery] = useState<string>("");
+  const [logSeverity, setLogSeverity] = useState<LogSeverityFilter>("all");
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
+  const [copiedLog, setCopiedLog] = useState<boolean>(false);
 
   useEffect(() => {
     setLang(uiLang);
   }, [uiLang]);
+
+  useEffect(() => {
+    setFullLogText(null);
+  }, [logPath, rawLogExcerpt]);
+
+  useEffect(() => {
+    if (activeTab !== "raw" || !logPath || !isTauriRuntime()) {
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingFullLog(true);
+    void readCompileLog(logPath)
+      .then((content) => {
+        if (!cancelled) {
+          setFullLogText(content);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFullLogText(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingFullLog(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, logPath, rawLogExcerpt]);
 
   const t = UI_TRANSLATIONS[lang];
   const dir = getUiDirection(lang);
   const errorCount = diagnostics.filter((d) => d.severity === "error").length;
   const warnCount = diagnostics.filter((d) => d.severity === "warning").length;
 
+  const effectiveRawLog = fullLogText ?? rawLogExcerpt;
+  const filteredLog = useMemo(
+    () => filterRawLatexLog(effectiveRawLog, logQuery, logSeverity),
+    [effectiveRawLog, logQuery, logSeverity],
+  );
+
   const handleCopyCommand = async (cmd: string) => {
     try {
       await navigator.clipboard.writeText(cmd);
       setCopiedCmd(cmd);
       window.setTimeout(() => setCopiedCmd(null), 1800);
+    } catch {
+      // Presse-papiers indisponible
+    }
+  };
+
+  const handleCopyLog = async () => {
+    try {
+      const payload = filteredLog.text || effectiveRawLog;
+      await navigator.clipboard.writeText(payload);
+      setCopiedLog(true);
+      window.setTimeout(() => setCopiedLog(false), 1800);
     } catch {
       // Presse-papiers indisponible
     }
@@ -85,7 +143,34 @@ export function DiagnosticsPanel({
     >
       <div className="wq-diag-header">
         <div className="wq-diag-header-left">
-          <strong>{t.debuggerTitle}</strong>
+          <div className="wq-diag-tabs" role="tablist" aria-label={t.debuggerTitle}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "cards"}
+              className={`wq-diag-tab ${activeTab === "cards" ? "active" : ""}`}
+              onClick={() => setActiveTab("cards")}
+            >
+              <span>{t.diagTabCards}</span>
+              {(errorCount > 0 || warnCount > 0) && (
+                <span className="wq-tab-count">
+                  {errorCount + warnCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "raw"}
+              className={`wq-diag-tab ${activeTab === "raw" ? "active" : ""}`}
+              onClick={() => setActiveTab("raw")}
+            >
+              <IconCode size={12} />
+              <span>
+                {t.diagTabRawLog} ({engineName})
+              </span>
+            </button>
+          </div>
           <span className="wq-diag-summary">
             {errorCount > 0 &&
               `${errorCount} ${errorCount > 1 ? t.errorPlural : t.errorSingular}`}
@@ -97,7 +182,11 @@ export function DiagnosticsPanel({
         </div>
 
         <div className="wq-diag-header-right">
-          <div className="wq-lang-switch" role="group" aria-label="Langue des erreurs">
+          <div
+            className="wq-lang-switch"
+            role="group"
+            aria-label="Langue des erreurs"
+          >
             <button
               type="button"
               aria-pressed={lang === "fr"}
@@ -125,15 +214,6 @@ export function DiagnosticsPanel({
           </div>
           <button
             type="button"
-            aria-pressed={showRawLog}
-            className={`wq-btn-inline wq-diag-icon-btn ${showRawLog ? "active" : ""}`}
-            onClick={() => setShowRawLog((v) => !v)}
-          >
-            <IconCode size={12} />
-            <span>{showRawLog ? t.translatedErrorsBtn : `${t.logBtn} (${engineName})`}</span>
-          </button>
-          <button
-            type="button"
             className="wq-modal-close-btn"
             onClick={onClose}
             aria-label={t.close}
@@ -144,10 +224,59 @@ export function DiagnosticsPanel({
         </div>
       </div>
 
-      {showRawLog ? (
-        <pre className="wq-diag-raw-log" dir="ltr">
-          {rawLogExcerpt || t.noLogOutput}
-        </pre>
+      {activeTab === "raw" ? (
+        <>
+          <div className="wq-diag-log-toolbar">
+            <input
+              type="search"
+              className="wq-diag-log-search"
+              value={logQuery}
+              onChange={(e) => setLogQuery(e.target.value)}
+              placeholder={t.diagLogFilterPlaceholder}
+              aria-label={t.diagLogFilterPlaceholder}
+            />
+            <div className="wq-diag-filter-chips" role="group">
+              {(
+                [
+                  ["all", t.diagFilterAll],
+                  ["errors", t.diagFilterErrors],
+                  ["warnings", t.diagFilterWarnings],
+                  ["boxes", t.diagFilterBoxes],
+                ] as const
+              ).map(([sev, label]) => (
+                <button
+                  key={sev}
+                  type="button"
+                  aria-pressed={logSeverity === sev}
+                  className={`wq-btn-inline ${logSeverity === sev ? "active" : ""}`}
+                  onClick={() => setLogSeverity(sev)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="wq-diag-log-count" dir="ltr">
+              {filteredLog.matchedLines} / {filteredLog.totalLines}
+            </span>
+            <button
+              type="button"
+              className="wq-btn-inline wq-diag-icon-btn"
+              onClick={() => void handleCopyLog()}
+            >
+              <IconCopy size={12} />
+              <span>{copiedLog ? t.copiedExcl : t.diagCopyLogBtn}</span>
+            </button>
+          </div>
+          <pre className="wq-diag-raw-log" dir="ltr">
+            {isLoadingFullLog && !fullLogText
+              ? t.diagLoadingLog
+              : filteredLog.matchedLines > 0
+                ? filteredLog.text
+                : effectiveRawLog
+                  ? t.diagNoMatchingLogLines
+                  : t.noLogOutput}
+          </pre>
+        </>
       ) : diagnostics.length === 0 ? (
         <div className="wq-diag-empty">{t.cleanBuildHint}</div>
       ) : (

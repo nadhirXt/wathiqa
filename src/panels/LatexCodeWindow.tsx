@@ -8,7 +8,7 @@ import {
 import type { LatexCompletionProviderData } from "../editor/intellisense/latexCompletionExtension.ts";
 import type { UiLang } from "../i18n/translations.ts";
 
-export type CodeWindowLayoutMode = "drawer" | "floating";
+export type CodeWindowLayoutMode = "drawer" | "floating" | "embedded";
 export type CodeWindowActiveTab = "document" | "theme";
 
 export interface LatexCodeWindowProps {
@@ -140,29 +140,35 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
             <IconSearch size={13} />
           </button>
         )}
-        <button
-          type="button"
-          className="wq-codewin-btn"
-          onClick={() =>
-            onChangeLayoutMode(layoutMode === "drawer" ? "floating" : "drawer")
-          }
-          title={
-            layoutMode === "drawer"
-              ? "Détacher en fenêtre flottante"
-              : "Ancrer en panneau latéral droit"
-          }
-        >
-          {layoutMode === "drawer" ? "Détacher" : "Ancrer"}
-        </button>
-        <button
-          type="button"
-          className="wq-codewin-btn is-icon"
-          onClick={onClose}
-          title="Fermer la fenêtre Code LaTeX"
-          aria-label="Fermer la fenêtre Code LaTeX"
-        >
-          <IconClose size={13} />
-        </button>
+        {layoutMode !== "embedded" && (
+          <>
+            <button
+              type="button"
+              className="wq-codewin-btn"
+              onClick={() =>
+                onChangeLayoutMode(
+                  layoutMode === "drawer" ? "floating" : "drawer",
+                )
+              }
+              title={
+                layoutMode === "drawer"
+                  ? "Détacher en fenêtre flottante"
+                  : "Ancrer en panneau latéral droit"
+              }
+            >
+              {layoutMode === "drawer" ? "Détacher" : "Ancrer"}
+            </button>
+            <button
+              type="button"
+              className="wq-codewin-btn is-icon"
+              onClick={onClose}
+              title="Fermer la fenêtre Code LaTeX"
+              aria-label="Fermer la fenêtre Code LaTeX"
+            >
+              <IconClose size={13} />
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -191,6 +197,15 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
       )}
     </div>
   );
+
+  if (layoutMode === "embedded") {
+    return (
+      <section className="wq-codewin-embedded" aria-label="Code LaTeX">
+        {headerBar}
+        {bodyContent}
+      </section>
+    );
+  }
 
   if (layoutMode === "floating") {
     return (

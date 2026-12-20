@@ -4,12 +4,14 @@ import {
   DEFAULT_TEXTWIDTH_CM,
   estimateTikzWidthCm,
   getBuiltinTikzHeadingTemplates,
+  mirrorTikzFigureSpecRtl,
   normalizeHexColor,
   resolveTikzDependencies,
   transpileTikzCalibrationProbe,
   transpileTikzDecorationBlock,
   transpileTikzToLatex,
   type CustomTikzHeadingsMap,
+  type CustomTikzTocLevelsMap,
   type ThemePaletteConfig,
   type TikzAnchor,
   type TikzArrowKind,
@@ -29,6 +31,7 @@ import {
   type TikzNodeTextAlign,
   type TikzNumberingDecorationConfig,
   type TikzStrokeStyle,
+  type TocTargetId,
   type WathiqaFigureSpec,
 } from "../../packages/transpilers/index.ts";
 import {
@@ -59,7 +62,7 @@ import {
   IconUndo,
 } from "../components/UiIcons.tsx";
 import { isTauriRuntime } from "../fsClient.ts";
-import { getUiDirection, type UiLang } from "../i18n/translations.ts";
+import { getUiDirection, UI_TRANSLATIONS, type UiLang } from "../i18n/index.ts";
 import {
   deleteTikzDecorationFromLibrary,
   getAllTikzDecorations,
@@ -78,9 +81,17 @@ export interface TikzStudioModalProps {
   initialPayload?: TikzEmbeddedPayload | null;
   initialHeadingLevel?: TikzHeadingLevel | null;
   initialHeadingFigure?: WathiqaFigureSpec | null;
+  initialTocTarget?: TocTargetId | null;
+  initialTocFigure?: WathiqaFigureSpec | null;
   customTikzHeadings?: CustomTikzHeadingsMap;
+  customTikzTocHeader?: WathiqaFigureSpec;
+  customTikzTocLevels?: CustomTikzTocLevelsMap;
   onAssignTikzHeading?: (
     level: TikzHeadingLevel,
+    figure: WathiqaFigureSpec | null,
+  ) => void;
+  onAssignTikzToc?: (
+    target: TocTargetId,
     figure: WathiqaFigureSpec | null,
   ) => void;
   tikzNumbering?: TikzNumberingDecorationConfig;
@@ -344,14 +355,20 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
   initialPayload = null,
   initialHeadingLevel = null,
   initialHeadingFigure = null,
+  initialTocTarget = null,
+  initialTocFigure = null,
   customTikzHeadings,
+  customTikzTocHeader,
+  customTikzTocLevels,
   onAssignTikzHeading,
+  onAssignTikzToc,
   tikzNumbering,
   onUpdateTikzNumbering,
   onInsertTikzDiagram,
   onClose,
 }) => {
   const dir = getUiDirection(uiLang);
+  const t = UI_TRANSLATIONS[uiLang];
   const primaryHex = `#${normalizeHexColor(themePalette?.primary ?? "1E3A5F", "1E3A5F")}`;
   const accentHex = `#${normalizeHexColor(themePalette?.accent ?? "0F766E", "0F766E")}`;
 
@@ -523,6 +540,38 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
     setSelectedEdgeId(null);
     setInspectorTab("document");
   }, [isOpen, initialHeadingLevel, initialHeadingFigure, initialPayload, customTikzHeadings, headingTemplates]);
+
+  // Auto-load a specific TOC target (header or part..subparagraph) when opened from TocDecorationBuilder
+  useEffect(() => {
+    if (!isOpen || !initialTocTarget || initialPayload) return;
+    const assigned =
+      initialTocTarget === "header"
+        ? customTikzTocHeader
+        : customTikzTocLevels?.[initialTocTarget];
+    const source = initialTocFigure ?? assigned;
+    if (!source) return;
+    const cloned = JSON.parse(JSON.stringify(source)) as WathiqaFigureSpec;
+    setStudioMode("decoration");
+    setSpec(cloned);
+    setDecorationName(
+      initialTocTarget === "header"
+        ? "En-tête Table des matières"
+        : `Ligne TDM \\${initialTocTarget}{}`,
+    );
+    setAlignment("left");
+    setFitToLineWidth(true);
+    setActiveLibraryId(undefined);
+    setSelectedNodeId(cloned.nodes[0]?.id ?? null);
+    setSelectedEdgeId(null);
+    setInspectorTab("document");
+  }, [
+    isOpen,
+    initialTocTarget,
+    initialTocFigure,
+    initialPayload,
+    customTikzTocHeader,
+    customTikzTocLevels,
+  ]);
 
   const deps = useMemo(() => resolveTikzDependencies(spec), [spec]);
   const estimatedWidthCm = useMemo(() => estimateTikzWidthCm(spec), [spec]);
@@ -769,6 +818,13 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
     }
   };
 
+  const handleToggleRtlMirror = () => {
+    commitSpec((prev) => ({
+      ...mirrorTikzFigureSpecRtl(prev),
+      rtlMirror: !prev.rtlMirror,
+    }));
+  };
+
   const handleSyncThemeColors = () => {
     setSpec((prev) => ({
       ...prev,
@@ -867,6 +923,16 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
           >
             <IconMagnet size={14} />
             <span>Aimant</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={Boolean(spec.rtlMirror)}
+            className={`wq-studio-btn${spec.rtlMirror ? " is-active" : ""}`}
+            title={t.tikzRtlMirrorTitle}
+            onClick={handleToggleRtlMirror}
+          >
+            <span aria-hidden="true">⇄</span>
+            <span>{t.tikzRtlMirrorBtn}</span>
           </button>
           <button type="button" className="wq-studio-btn" onClick={handleSyncThemeColors}>
             <IconPalette size={14} />
@@ -1473,6 +1539,75 @@ export const TikzStudioModal: React.FC<TikzStudioModalProps> = ({
                                 onClick={() => {
                                   onAssignTikzHeading(lvl, null);
                                   setSaveFeedback(`Style \\${lvl}{} réinitialisé`);
+                                  window.setTimeout(() => setSaveFeedback(null), 2000);
+                                }}
+                              >
+                                <IconClose size={11} />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {onAssignTikzToc && (
+                  <div className="wq-studio-subcard">
+                    <strong className="wq-studio-section-title">
+                      Appliquer ce dessin à la Table des matières
+                    </strong>
+                    <span className="wq-studio-hint">
+                      Utilise <code>{"{TITRE}"}</code> pour l&apos;en-tête TDM, ou <code>{"{NUM}"}</code>, <code>{"{TITRE}"}</code> et <code>{"{PAGE}"}</code> pour chaque niveau (<code>part</code> → <code>subparagraph</code>).
+                    </span>
+                    <div className="wq-studio-grid-2">
+                      {(
+                        [
+                          ["header", "En-tête TDM"],
+                          ["part", "TDM · Partie"],
+                          ["chapter", "TDM · Chapitre"],
+                          ["section", "TDM · Section"],
+                          ["subsection", "TDM · Sous-sec."],
+                          ["subsubsection", "TDM · Sous-sous."],
+                          ["paragraph", "TDM · Paragr."],
+                          ["subparagraph", "TDM · Sous-par."],
+                        ] as Array<[TocTargetId, string]>
+                      ).map(([target, label]) => {
+                        const active =
+                          target === "header"
+                            ? Boolean(customTikzTocHeader?.nodes.length)
+                            : Boolean(customTikzTocLevels?.[target]?.nodes.length);
+                        return (
+                          <div key={target} className="wq-studio-row-tight">
+                            <button
+                              type="button"
+                              aria-pressed={active}
+                              className={`wq-studio-btn is-xs is-grow${active ? " is-primary" : ""}`}
+                              onClick={() => {
+                                onAssignTikzToc(
+                                  target,
+                                  JSON.parse(JSON.stringify(spec)) as WathiqaFigureSpec,
+                                );
+                                setSaveFeedback(
+                                  target === "header"
+                                    ? "En-tête TikZ TDM assigné"
+                                    : `Style TikZ TDM assigné à \\${target}`,
+                                );
+                                window.setTimeout(() => setSaveFeedback(null), 2400);
+                              }}
+                            >
+                              {active && <IconCheck size={11} />}
+                              <span>{label}</span>
+                            </button>
+                            {active && (
+                              <button
+                                type="button"
+                                className="wq-studio-btn is-xs is-icon is-danger"
+                                title={`Réinitialiser ${label}`}
+                                aria-label={`Réinitialiser ${label}`}
+                                onClick={() => {
+                                  onAssignTikzToc(target, null);
+                                  setSaveFeedback(`${label} réinitialisé`);
                                   window.setTimeout(() => setSaveFeedback(null), 2000);
                                 }}
                               >

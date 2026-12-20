@@ -25,7 +25,8 @@
 
 .wq-modal-card {
   width: 100%;
-  max-height: 90vh;
+  max-width: min(var(--wq-modal-max-w, 720px), calc(100vw - 24px));
+  max-height: calc(100vh - 28px);
   display: flex;
   flex-direction: column;
   background: var(--bg-panel);
@@ -37,9 +38,10 @@
   outline: none;
 }
 
-.wq-modal-card.is-md { max-width: 700px; }
-.wq-modal-card.is-lg { max-width: 800px; }
-.wq-modal-card.is-xl { max-width: 960px; max-height: 92vh; }
+.wq-modal-card.is-sm { --wq-modal-max-w: 520px; }
+.wq-modal-card.is-md { --wq-modal-max-w: 700px; }
+.wq-modal-card.is-lg { --wq-modal-max-w: 800px; }
+.wq-modal-card.is-xl { --wq-modal-max-w: 960px; max-height: calc(100vh - 24px); }
 
 .wq-modal-header {
   display: flex;
@@ -427,13 +429,13 @@
 .wq-table-corner,
 .wq-table-row-head { width: 34px; text-align: center; padding: 4px; }
 .wq-table-col-head { padding: 4px 6px; min-width: 112px; }
-.wq-table-col-title { margin-inline-end: 6px; font-weight: 700; }
+.wq-table-col-title { margin-inline-end: 6px; font-weight: 600; }
 .wq-table-align-pills { display: inline-flex; gap: 2px; }
 
 .wq-align-pill {
   padding: 1px 5px;
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
   border: 1px solid var(--border-light-strong);
   border-radius: 3px;
   background: var(--bg-paper-subtle);
@@ -642,9 +644,8 @@
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--accent-text);
 }
 
@@ -1190,4 +1191,78 @@
 .wq-spell-sug-chip:hover {
   background: var(--accent);
   color: #ffffff;
+}
+
+/* MathLive 9 onglets + recherche + aperçu KaTeX synchronisé */
+.wq-eq-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wq-eq-search-input {
+  flex: 1;
+}
+
+.wq-eq-tabs.is-nine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.wq-eq-live-preview {
+  position: relative;
+  margin-top: 8px;
+  padding: 10px 44px 10px 14px;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #181a1f;
+  border: 1px solid #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.wq-eq-live-preview .wq-vis-math-eqnum {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* Mode Expert LaTeX libre dans CoverPageStudioModal */
+.wq-studio-expert-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px 14px 14px;
+  gap: 8px;
+  background: var(--bg-app);
+}
+
+.wq-studio-expert-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.wq-studio-code-editor {
+  flex: 1;
+  width: 100%;
+  min-height: 360px;
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: #0f1117;
+  color: #e5e7eb;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  resize: none;
 }

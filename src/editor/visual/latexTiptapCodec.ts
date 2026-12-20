@@ -14,6 +14,12 @@ import {
   detectTextScriptDirection,
   type BilingualLanguageCode,
 } from "./latexBilingual.ts";
+import { isVerticalSpacingDirective } from "./latexSpacing.ts";
+import {
+  isPageNumberingDirectiveLine,
+  isSetCounterPageLine,
+  parsePageNumberingLatex,
+} from "./latexPageNumbering.ts";
 
 export interface TiptapMarkJson {
   type: string;
@@ -102,7 +108,7 @@ function normalizeNodeForFingerprint(node: TiptapJsonNode): Record<string, unkno
       }
       if (k === "colspan" && v === 1) continue;
       if (k === "rowspan" && v === 1) continue;
-      if ((k === "starred" || k === "colwidth") && (v === false || v === null)) {
+      if ((k === "starred" || k === "addToToc" || k === "colwidth") && (v === false || v === null)) {
         continue;
       }
       if ((k === "shortTitle" || k === "label") && (v === "" || v === null)) {
@@ -179,21 +185,105 @@ function attachPreserveAttrs(
   };
 }
 
+const LATEX_ESCAPE_MAP: Record<string, string> = {
+  "\\": "\\textbackslash{}",
+  "#": "\\#",
+  "$": "\\$",
+  "%": "\\%",
+  "&": "\\&",
+  "_": "\\_",
+  "{": "\\{",
+  "}": "\\}",
+  "~": "\\textasciitilde{}",
+  "^": "\\textasciicircum{}",
+};
+
 /**
- * Échappe les caractères spéciaux LaTeX dans du texte brut saisi en Mode Visuel.
+ * Échappe les caractères spéciaux LaTeX dans du texte brut saisi en Mode Visuel (en une seule passe).
  */
 export function escapeLatexPlainText(text: string): string {
-  return text
-    .replace(/\\/g, "\\textbackslash{}")
-    .replace(/#/g, "\\#")
-    .replace(/\$/g, "\\$")
-    .replace(/%/g, "\\%")
-    .replace(/&/g, "\\&")
-    .replace(/_/g, "\\_")
-    .replace(/\{/g, "\\{")
-    .replace(/\}/g, "\\}")
-    .replace(/~/g, "\\textasciitilde{}")
-    .replace(/\^/g, "\\textasciicircum{}");
+  return text.replace(/[\\#$%&_{}~^]/g, (ch) => LATEX_ESCAPE_MAP[ch] ?? ch);
+}
+
+const NO_ARG_SPACE_SAFE_MACROS = new Set([
+  "LaTeX",
+  "TeX",
+  "LaTeXe",
+  "XeLaTeX",
+  "LuaLaTeX",
+  "BibTeX",
+  "today",
+]);
+
+/**
+ * Sérialise du texte saisi en Mode Visuel en conservant les commandes LaTeX
+ * explicites (`\LaTeX`, `\TeX`, `\today`, `\cmd{...}`) tout en échappant le texte ordinaire.
+ */
+export function serializeVisualPlainText(text: string): string {
+  let out = "";
+  let plainBuf = "";
+  let i = 0;
+
+  const flushPlain = () => {
+    if (plainBuf) {
+      out += escapeLatexPlainText(plainBuf);
+      plainBuf = "";
+    }
+  };
+
+  while (i < text.length) {
+    if (text[i] === "\\" && i + 1 < text.length && /[A-Za-z@]/.test(text[i + 1]!)) {
+      const cmdMatch = /^\\([A-Za-z@]+\*?)/.exec(text.slice(i));
+      if (cmdMatch) {
+        flushPlain();
+        const cmdName = cmdMatch[1]!;
+        let cursor = i + cmdMatch[0].length;
+        let consumedBrace = false;
+
+        while (cursor < text.length) {
+          let ws = cursor;
+          while (ws < text.length && (text[ws] === " " || text[ws] === "\t")) {
+            ws++;
+          }
+          if (text[ws] === "[") {
+            const opt = readOptionalBracketArg(text, ws);
+            if (opt) {
+              cursor = opt.nextIdx;
+              continue;
+            }
+          }
+          if (text[ws] === "{") {
+            const grp = readBalancedBraces(text, ws);
+            if (grp) {
+              cursor = grp.endIdx;
+              consumedBrace = true;
+              continue;
+            }
+          }
+          break;
+        }
+
+        const rawSlice = text.slice(i, cursor);
+        if (
+          !consumedBrace &&
+          NO_ARG_SPACE_SAFE_MACROS.has(cmdName) &&
+          cursor < text.length &&
+          /[ \t]/.test(text[cursor]!)
+        ) {
+          out += `${rawSlice}{}`;
+        } else {
+          out += rawSlice;
+        }
+        i = cursor;
+        continue;
+      }
+    }
+    plainBuf += text[i]!;
+    i++;
+  }
+
+  flushPlain();
+  return out;
 }
 
 function isEscapedAt(text: string, idx: number): boolean {
@@ -792,6 +882,7 @@ const HEADING_LEVEL_BY_CMD: Record<string, 1 | 2 | 3 | 4> = {
   subsection: 2,
   subsubsection: 3,
   paragraph: 4,
+  subparagraph: 4,
 };
 
 const STANDALONE_DIRECTIVES = new Set([
@@ -809,11 +900,15 @@ const STANDALONE_DIRECTIVES = new Set([
   "bibliography",
   "bibliographystyle",
   "printbibliography",
+  "nocite",
+  "pagenumbering",
+  "setcounter",
   "vspace",
   "vspace*",
   "medskip",
   "bigskip",
   "smallskip",
+  "vfill",
   "noindent",
   "par",
   "hfill",
@@ -1416,7 +1511,16 @@ export type SmartBlockKind =
   | "lot"
   | "pagebreak"
   | "appendix"
-  | "bibliography";
+  | "bibliography"
+  | "vspace"
+  | "pagenumbering";
+
+function isBibDirectiveLine(line: string): boolean {
+  const t = line.trim();
+  return /^\\(?:nocite\s*\{[^}]*\}|bibliographystyle\s*\{[^}]*\}|bibliography\s*\{[^}]*\}|printbibliography(?:\s*\[[^\]]*\])?)$/.test(
+    t,
+  );
+}
 
 function classifySmartDirectiveKind(raw: string): SmartBlockKind | null {
   const trimmed = raw.trim();
@@ -1430,6 +1534,12 @@ function classifySmartDirectiveKind(raw: string): SmartBlockKind | null {
   if (/^\\appendix\b/.test(trimmed)) return "appendix";
   if (/^\\(?:bibliography\s*\{|printbibliography\b)/.test(trimmed)) {
     return "bibliography";
+  }
+  if (isVerticalSpacingDirective(trimmed)) {
+    return "vspace";
+  }
+  if (parsePageNumberingLatex(trimmed) !== null) {
+    return "pagenumbering";
   }
   return null;
 }
@@ -1580,8 +1690,8 @@ function classifyRawBlock(
     );
   }
 
-  // 4. Titres LaTeX `\section{...}`, `\subsection*{...}`, `\chapter{...}`...
-  const headMatch = /^\\(part|chapter|section|subsection|subsubsection|paragraph)(\*)?(?=\s*(?:\[|\{))/.exec(
+  // 4. Titres LaTeX `\section{...}`, `\subsection*{...}`, `\chapter{...}`, `\subparagraph{...}`...
+  const headMatch = /^\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)(\*)?(?=\s*(?:\[|\{))/.exec(
     raw,
   );
   if (headMatch) {
@@ -1599,11 +1709,35 @@ function classifyRawBlock(
     if (titleGrp) {
       let rest = raw.slice(titleGrp.endIdx).trim();
       let label = "";
-      const trailingLbl = /^\\label\s*\{([^}]+)\}(.*)$/.exec(rest);
-      if (trailingLbl) {
-        label = trailingLbl[1]!.trim();
-        rest = trailingLbl[2]!.trim();
-      }
+      let addToToc = false;
+
+      const consumeLabel = () => {
+        const lblM = /^\\label\s*\{([^}]+)\}([\s\S]*)$/.exec(rest);
+        if (lblM) {
+          label = lblM[1]!.trim();
+          rest = lblM[2]!.trim();
+          return true;
+        }
+        return false;
+      };
+
+      const consumeAddToToc = () => {
+        const tocM = /^(?:\\phantomsection\s*)?\\addcontentsline\s*\{toc\}\s*\{([^}]+)\}\s*\{/.exec(
+          rest,
+        );
+        if (!tocM) return false;
+        const braceOpen = rest.indexOf("{", tocM[0].length - 1);
+        const tocGrp = readBalancedBraces(rest, braceOpen);
+        if (!tocGrp) return false;
+        addToToc = true;
+        rest = rest.slice(tocGrp.endIdx).trim();
+        return true;
+      };
+
+      consumeLabel();
+      consumeAddToToc();
+      if (!label) consumeLabel();
+
       if (!rest) {
         const inlineTitle = parseInlineLatexToTiptap(titleGrp.content);
         return attachPreserveAttrs(
@@ -1613,6 +1747,7 @@ function classifyRawBlock(
               level: resolveHeadingTiptapLevel(command, supportsChapters),
               command,
               starred,
+              ...(addToToc ? { addToToc: true } : {}),
               shortTitle: shortArg?.content ?? "",
               label,
             },
@@ -1626,7 +1761,37 @@ function classifyRawBlock(
     }
   }
 
-  // 5. Blocs intelligents (`\maketitle`, `\tableofcontents`, `\newpage`, etc.) et directives autonomes
+  // 5. Blocs intelligents (`\maketitle`, `\tableofcontents`, `\newpage`, `\vspace`, `\pagenumbering`, bibliographie groupée, etc.) et directives autonomes
+  if (raw.includes("\n")) {
+    if (parsePageNumberingLatex(raw) !== null) {
+      return attachPreserveAttrs(
+        {
+          type: "smartBlock",
+          attrs: { kind: "pagenumbering", rawLatex: raw },
+        },
+        raw,
+        leadingSep,
+        sourceLine,
+      );
+    }
+    const bibLines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (
+      bibLines.length >= 2 &&
+      bibLines.length <= 3 &&
+      bibLines.every((l) => isBibDirectiveLine(l)) &&
+      bibLines.some((l) => /^\\(?:bibliography\s*\{|printbibliography\b)/.test(l))
+    ) {
+      return attachPreserveAttrs(
+        {
+          type: "smartBlock",
+          attrs: { kind: "bibliography", rawLatex: raw },
+        },
+        raw,
+        leadingSep,
+        sourceLine,
+      );
+    }
+  }
   if (isDirectiveLine(raw) && !raw.includes("\n")) {
     const smartKind = classifySmartDirectiveKind(raw);
     if (smartKind) {
@@ -1734,6 +1899,28 @@ function splitBodyIntoBlocks(
       }
     }
 
+    // 0c. TikZ brut en position libre (`% wathiqa:free-raw-tikz-begin` jusqu'à `% wathiqa:free-raw-tikz-end`)
+    if (body.startsWith("% wathiqa:free-raw-tikz-begin", pos)) {
+      const endMarkerIdx = body.indexOf("\n% wathiqa:free-raw-tikz-end", pos);
+      if (endMarkerIdx !== -1) {
+        const markerEnd = endMarkerIdx + "\n% wathiqa:free-raw-tikz-end".length;
+        const raw = body.slice(blockStart, markerEnd);
+        blocks.push(
+          attachPreserveAttrs(
+            {
+              type: "rawLatexBlock",
+              attrs: { envName: "tikzpicture", rawLatex: raw },
+            },
+            raw,
+            leadingSep,
+            sourceLine,
+          ),
+        );
+        pos = markerEnd;
+        continue;
+      }
+    }
+
     // 1. Lignes de commentaires consécutives `% ...`
     if (body[pos] === "%") {
       let end = pos;
@@ -1812,13 +1999,61 @@ function splitBodyIntoBlocks(
       const grp = body[cur] === "{" ? readBalancedBraces(body, cur) : null;
       if (grp) {
         let afterGrp = grp.endIdx;
-        const afterOnLine = body.slice(
-          afterGrp,
-          body.indexOf("\n", afterGrp) === -1 ? body.length : body.indexOf("\n", afterGrp),
-        );
-        const lblOnly = /^\s*(?:\\label\s*\{[^}]+\})?\s*$/.exec(afterOnLine);
-        if (lblOnly) {
+        const afterOnLineEnd =
+          body.indexOf("\n", afterGrp) === -1 ? body.length : body.indexOf("\n", afterGrp);
+        const afterOnLine = body.slice(afterGrp, afterOnLineEnd);
+        let inlineScan = afterOnLine.trimStart();
+        const consumeInlineLabel = () => {
+          const m = /^\\label\s*\{[^}]+\}/.exec(inlineScan);
+          if (!m) return false;
+          inlineScan = inlineScan.slice(m[0].length).trimStart();
+          return true;
+        };
+        const consumeInlineToc = () => {
+          const m = /^(?:\\phantomsection\s*)?\\addcontentsline\s*\{toc\}\s*\{[^}]+\}\s*\{/.exec(
+            inlineScan,
+          );
+          if (!m) return false;
+          const bOpen = inlineScan.indexOf("{", m[0].length - 1);
+          const g = readBalancedBraces(inlineScan, bOpen);
+          if (!g) return false;
+          inlineScan = inlineScan.slice(g.endIdx).trimStart();
+          return true;
+        };
+        consumeInlineLabel();
+        const hadSameLineToc = consumeInlineToc();
+        consumeInlineLabel();
+
+        if (!inlineScan.trim()) {
           afterGrp += afterOnLine.trimEnd().length;
+          // Inclure un éventuel `\addcontentsline{toc}{...}{...}` sur la ligne immédiate suivante
+          if (!hadSameLineToc && body[afterGrp] === "\n") {
+            let nextLineStart = afterGrp + 1;
+            while (nextLineStart < body.length && (body[nextLineStart] === " " || body[nextLineStart] === "\t")) {
+              nextLineStart++;
+            }
+            const nextLineEnd = body.indexOf("\n", nextLineStart);
+            const nextLineSlice = body.slice(
+              nextLineStart,
+              nextLineEnd === -1 ? body.length : nextLineEnd,
+            );
+            const tocLineM = /^(?:\\phantomsection\s*)?\\addcontentsline\s*\{toc\}\s*\{[^}]+\}\s*\{/.exec(
+              nextLineSlice,
+            );
+            if (tocLineM) {
+              const bIdx = nextLineStart + tocLineM[0].length - 1;
+              const tocGrp = readBalancedBraces(body, bIdx);
+              if (tocGrp) {
+                const afterToc = body.slice(
+                  tocGrp.endIdx,
+                  nextLineEnd === -1 ? body.length : nextLineEnd,
+                );
+                if (/^\s*$/.test(afterToc)) {
+                  afterGrp = tocGrp.endIdx + afterToc.trimEnd().length;
+                }
+              }
+            }
+          }
           const raw = body.slice(blockStart, afterGrp);
           blocks.push(classifyRawBlock(raw, leadingSep, sourceLine, supportsChapters));
           pos = afterGrp;
@@ -1828,8 +2063,34 @@ function splitBodyIntoBlocks(
     }
 
     if (isDirectiveLine(lineSlice)) {
-      const lineEndPos =
+      let lineEndPos =
         currentLineEnd === -1 ? body.length : blockStart + lineSlice.trimEnd().length;
+      if (isPageNumberingDirectiveLine(lineSlice) && currentLineEnd !== -1) {
+        const nextStart = currentLineEnd + 1;
+        const nextNl = body.indexOf("\n", nextStart);
+        const nextRaw = body.slice(nextStart, nextNl === -1 ? body.length : nextNl);
+        if (isSetCounterPageLine(nextRaw)) {
+          lineEndPos = nextNl === -1 ? body.length : nextStart + nextRaw.trimEnd().length;
+        }
+      } else if (isBibDirectiveLine(lineSlice)) {
+        const groupedLines: string[] = [lineSlice.trim()];
+        let scanEnd = lineEndPos;
+        let scanPos = currentLineEnd === -1 ? body.length : currentLineEnd + 1;
+        while (groupedLines.length < 3 && scanPos < body.length) {
+          const nextNl = body.indexOf("\n", scanPos);
+          const nextRaw = body.slice(scanPos, nextNl === -1 ? body.length : nextNl);
+          if (!isBibDirectiveLine(nextRaw)) break;
+          groupedLines.push(nextRaw.trim());
+          scanEnd = nextNl === -1 ? body.length : scanPos + nextRaw.trimEnd().length;
+          scanPos = nextNl === -1 ? body.length : nextNl + 1;
+        }
+        if (
+          groupedLines.length >= 2 &&
+          groupedLines.some((l) => /^\\(?:bibliography\s*\{|printbibliography\b)/.test(l))
+        ) {
+          lineEndPos = scanEnd;
+        }
+      }
       const raw = body.slice(blockStart, lineEndPos);
       blocks.push(classifyRawBlock(raw, leadingSep, sourceLine, supportsChapters));
       pos = lineEndPos;
@@ -1866,7 +2127,7 @@ function splitBodyIntoBlocks(
         nextLine.startsWith("\\begin{") ||
         nextLine.startsWith("$$") ||
         nextLine.startsWith("\\[") ||
-        /^\\(part|chapter|section|subsection|subsubsection|paragraph)(\*)?(?=\s*(?:\[|\{))/.test(
+        /^\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)(\*)?(?=\s*(?:\[|\{))/.test(
           nextLine,
         ) ||
         isDirectiveLine(nextLine)
@@ -2031,8 +2292,11 @@ function serializeInlineNodesToLatex(nodes: readonly TiptapJsonNode[] | undefine
       continue;
     }
     if (node.type === "text") {
-      let chunk = escapeLatexPlainText(node.text ?? "");
       const marks = node.marks ?? [];
+      const isCodeMark = marks.some((m) => m.type === "code");
+      let chunk = isCodeMark
+        ? escapeLatexPlainText(node.text ?? "")
+        : serializeVisualPlainText(node.text ?? "");
       for (const mark of marks) {
         if (mark.type === "bold") chunk = `\\textbf{${chunk}}`;
         else if (mark.type === "italic") chunk = `\\textit{${chunk}}`;
@@ -2100,10 +2364,11 @@ function extractPlainTextFromNodes(nodes: readonly TiptapJsonNode[] | undefined)
     .join("");
 }
 
-function serializeHeadingNode(node: TiptapJsonNode): string {
+function serializeHeadingNode(node: TiptapJsonNode, hasHyperref = false): string {
   const level = typeof node.attrs?.level === "number" ? node.attrs.level : 1;
   const origCmd = typeof node.attrs?.command === "string" ? node.attrs.command : "";
   const starred = node.attrs?.starred === true;
+  const addToToc = starred && node.attrs?.addToToc === true;
   const cmd =
     origCmd && origCmd in HEADING_LEVEL_BY_CMD
       ? origCmd
@@ -2121,7 +2386,14 @@ function serializeHeadingNode(node: TiptapJsonNode): string {
   const inline = serializeInlineNodesToLatex(node.content);
   const opt = shortTitle ? `[${shortTitle}]` : "";
   const lbl = label ? `\\label{${label}}` : "";
-  return `\\${cmd}${starred ? "*" : ""}${opt}{${inline}}${lbl}`;
+  const base = `\\${cmd}${starred ? "*" : ""}${opt}{${inline}}${lbl}`;
+  if (addToToc) {
+    const tocEntry = shortTitle || inline;
+    return hasHyperref
+      ? `${base}\n\\phantomsection\n\\addcontentsline{toc}{${cmd}}{${tocEntry}}`
+      : `${base}\n\\addcontentsline{toc}{${cmd}}{${tocEntry}}`;
+  }
+  return base;
 }
 
 function serializeListNode(node: TiptapJsonNode, ordered: boolean): string {
@@ -2277,10 +2549,10 @@ function serializeFigureNode(node: TiptapJsonNode): string {
   }).latex.trimEnd();
 }
 
-function serializeChangedBlock(node: TiptapJsonNode): string {
+function serializeChangedBlock(node: TiptapJsonNode, hasHyperref = false): string {
   switch (node.type) {
     case "heading":
-      return serializeHeadingNode(node);
+      return serializeHeadingNode(node, hasHyperref);
     case "paragraph":
       return serializeInlineNodesToLatex(node.content);
     case "bulletList":
@@ -2308,7 +2580,9 @@ function serializeChangedBlock(node: TiptapJsonNode): string {
       if (kind === "lot") return "\\listoftables";
       if (kind === "pagebreak") return "\\newpage";
       if (kind === "appendix") return "\\appendix";
-      return "\\printbibliography";
+      if (kind === "vspace") return "\\vspace{1cm}";
+      if (kind === "pagenumbering") return "\\pagenumbering{arabic}";
+      return "\\bibliographystyle{apalike}\n\\bibliography{references}";
     }
     case "rawLatexBlock":
       return typeof node.attrs?.rawLatex === "string" ? node.attrs.rawLatex : "";
@@ -2330,8 +2604,9 @@ function serializeChangedBlockWithBidi(
   node: TiptapJsonNode,
   mainLang: BilingualLanguageCode,
   wrapOpposite: boolean,
+  hasHyperref = false,
 ): string {
-  const base = serializeChangedBlock(node);
+  const base = serializeChangedBlock(node, hasHyperref);
   if (!wrapOpposite || !WRAPPABLE_TEXT_BLOCK_TYPES.has(node.type) || !base.trim()) {
     return base;
   }
@@ -2374,6 +2649,10 @@ export function tiptapDocToLatex(
   const hasThemeInput = /\\input\s*\{\s*(?:\.wathiqa\/)?wathiqa-theme\.tex\s*\}/.test(
     envelope.preamblePrefix,
   );
+  const hasHyperref = envelope.preamblePrefix
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(?<!\\)%.*$/, ""))
+    .some((line) => /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bhyperref\b[^}]*\}/.test(line));
   activeHexToColorNameLookup =
     hasThemeInput && options?.hexToNamedColor ? options.hexToNamedColor : {};
   const blocks = doc.content ?? [];
@@ -2425,6 +2704,7 @@ export function tiptapDocToLatex(
           node,
           mainLang,
           wrapOpposite,
+          hasHyperref,
         );
         let sep = storedSep ?? (i === 0 ? (envelope.hasDocumentEnv ? "\n" : "") : "\n\n");
         if (i > 0 && (!sep || !sep.includes("\n"))) {

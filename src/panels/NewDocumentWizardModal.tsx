@@ -19,6 +19,7 @@ import {
   transpileVisualPageToLatex,
   type AcademicChapterVisualStyle,
   type ProStarterDocumentSpec,
+  type PublishTemplateCategory,
   type PublishTemplateId,
   type QuoteVisualStyle,
   type ThemeProfileId,
@@ -104,6 +105,7 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
   const [enableProTables, setEnableProTables] = useState<boolean>(true);
   const [enableProCode, setEnableProCode] = useState<boolean>(true);
   const [quoteStyle, setQuoteStyle] = useState<QuoteVisualStyle>("left-bar");
+  const [tplCategory, setTplCategory] = useState<"all" | PublishTemplateCategory>("all");
 
   useEffect(() => {
     if (!isOpen) return;
@@ -342,14 +344,38 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
           </div>
         </header>
 
-        {/* Quick-Start Strip: 5 Publish-Ready Templates (T3.4) */}
+        {/* Quick-Start Strip: Publish-Ready Academic Templates */}
         <section className="wq-wizard-templates">
           <div className="wq-wizard-templates-head">
-            <strong>Bibliothèque de 5 modèles prêts à publier (1 clic)</strong>
+            <strong>
+              Bibliothèque de {PUBLISH_TEMPLATES_CATALOG.length} modèles prêts à publier (1 clic)
+            </strong>
             <span>Compilent sans avertissement · modifiables ensuite</span>
           </div>
+          <div className="wq-wizard-tpl-filters" role="group" aria-label="Filtrer les modèles">
+            {(
+              [
+                { id: "all", label: `Tous (${PUBLISH_TEMPLATES_CATALOG.length})` },
+                { id: "journal", label: "Revues & Conférences" },
+                { id: "thesis", label: "PFE & Thèses" },
+                { id: "general", label: "Général" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`wq-wizard-tpl-filter-btn ${tplCategory === opt.id ? "active" : ""}`}
+                aria-pressed={tplCategory === opt.id}
+                onClick={() => setTplCategory(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <div className="wq-wizard-templates-grid">
-            {PUBLISH_TEMPLATES_CATALOG.map((tpl) => (
+            {PUBLISH_TEMPLATES_CATALOG.filter(
+              (tpl) => tplCategory === "all" || tpl.category === tplCategory,
+            ).map((tpl) => (
               <button
                 key={tpl.id}
                 type="button"
@@ -368,9 +394,16 @@ export const NewDocumentWizardModal: React.FC<NewDocumentWizardModalProps> = ({
                   });
                 }}
               >
-                <span className="wq-wizard-tpl-badge" dir="ltr">
-                  {tpl.badge}
-                </span>
+                <div className="wq-wizard-tpl-meta-row">
+                  <span className="wq-wizard-tpl-badge" dir="ltr">
+                    {tpl.badge}
+                  </span>
+                  {tpl.recommendedEngine === "lualatex" && (
+                    <span className="wq-wizard-tpl-engine" dir="ltr">
+                      LuaLaTeX
+                    </span>
+                  )}
+                </div>
                 <strong className="wq-wizard-tpl-name">{tpl.name}</strong>
                 <span className="wq-wizard-tpl-desc">{tpl.description}</span>
               </button>

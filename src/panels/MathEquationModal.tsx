@@ -4,9 +4,14 @@ import { ModalDialogShell } from "../components/ModalDialogShell.tsx";
 import {
   buildMatrixLatex,
   detectRequiredMathPackages,
+  extractEquationLabel,
   formatLatexEquation,
+  isNumberedEquationKind,
   MATH_VISUAL_STRUCTURES,
   parseLatexEquation,
+  stripEquationLabelForPreview,
+  toggleNumberedEquationKind,
+  upsertEquationLabel,
   type MathEquationKind,
   type MathStructureTemplate,
   type MatrixStyle,
@@ -65,20 +70,44 @@ export const MathEquationModal: React.FC<MathEquationModalProps> = ({
     parsedInitial?.kind ?? initialKind,
   );
   const [innerLatex, setInnerLatex] = useState<string>(
-    parsedInitial?.inner ?? "",
+    stripEquationLabelForPreview(parsedInitial?.inner ?? ""),
+  );
+  const [eqLabel, setEqLabel] = useState<string>(
+    extractEquationLabel(parsedInitial?.inner ?? ""),
   );
   const [activeGroup, setActiveGroup] = useState<StructureGroupId>("structures");
+  const [searchQuery, setSearchQuery] = useState("");
   const [matrixRows, setMatrixRows] = useState(2);
   const [matrixCols, setMatrixCols] = useState(2);
   const [matrixStyle, setMatrixStyle] = useState<MatrixStyle>("pmatrix");
   const [showRawCode, setShowRawCode] = useState(false);
 
-  const mathFieldRef = useRef<MathLiveFieldHandle | null>(null);
+  const isNumbered = isNumberedEquationKind(kind);
 
-  const visibleTemplates = useMemo(
-    () => MATH_VISUAL_STRUCTURES.filter((item) => item.group === activeGroup),
-    [activeGroup],
-  );
+  const mathFieldRef = useRef<MathLiveFieldHandle | null>(null);
+  const livePreviewRef = useRef<HTMLDivElement | null>(null);
+
+  const visibleTemplates = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      return MATH_VISUAL_STRUCTURES.filter((item) =>
+        `${item.id} ${item.labelFr} ${item.labelEn} ${item.labelAr} ${item.rawLatexSnippet} ${item.previewLatex}`
+          .toLowerCase()
+          .includes(q),
+      );
+    }
+    return MATH_VISUAL_STRUCTURES.filter((item) => item.group === activeGroup);
+  }, [activeGroup, searchQuery]);
+
+  useEffect(() => {
+    if (!livePreviewRef.current) return;
+    const stripped = stripEquationLabelForPreview(innerLatex);
+    if (!stripped) {
+      livePreviewRef.current.innerHTML = "";
+      return;
+    }
+    safeRenderMathIntoElement(livePreviewRef.current, stripped, true);
+  }, [innerLatex]);
 
   const requiredPackages = useMemo(
     () => detectRequiredMathPackages(innerLatex),
@@ -107,11 +136,14 @@ export const MathEquationModal: React.FC<MathEquationModalProps> = ({
   };
 
   const handleConfirm = () => {
-    const latestInner = mathFieldRef.current?.getLatex() ?? innerLatex;
-    const rawLatex = formatLatexEquation(kind, latestInner, parsedInitial);
+    const rawFromField = mathFieldRef.current?.getLatex() ?? innerLatex;
+    const withLabel = isNumbered
+      ? upsertEquationLabel(rawFromField, eqLabel)
+      : stripEquationLabelForPreview(rawFromField);
+    const rawLatex = formatLatexEquation(kind, withLabel, parsedInitial);
     onInsert({
       rawLatex,
-      innerLatex: latestInner,
+      innerLatex: withLabel,
       kind,
       requiredPackages: detectRequiredMathPackages(rawLatex),
     });
@@ -126,9 +158,13 @@ export const MathEquationModal: React.FC<MathEquationModalProps> = ({
   const groupLabels: Record<StructureGroupId, string> = {
     structures: t.mathEqTabStructures,
     calculus: t.mathEqTabCalculus,
+    greek: t.mathEqTabGreek,
+    relations: t.mathEqTabRelations,
+    arrows: t.mathEqTabArrows,
+    accents: t.mathEqTabAccents,
+    sets: t.mathEqTabSets,
+    functions: t.mathEqTabFunctions,
     matrices: t.mathEqTabMatrices,
-    brackets: t.mathEqTabBrackets,
-    symbols: t.mathEqTabSymbols,
   };
 
   return (
@@ -176,10 +212,37 @@ export const MathEquationModal: React.FC<MathEquationModalProps> = ({
               <option value="$">{t.mathEqKindInline}</option>
               <option value="equation">{t.mathEqKindNumbered}</option>
               <option value="equation*">{t.mathEqKindDisplay}</option>
+              <option value="align">align (1)</option>
               <option value="align*">{t.mathEqKindAlign}</option>
+              <option value="gather">gather (1)</option>
               <option value="\[">{"\\[ ... \\]"}</option>
             </select>
           </label>
+
+          <label className="wq-img-checkbox">
+            <input
+              type="checkbox"
+              checked={isNumbered}
+              onChange={(e) =>
+                setKind(toggleNumberedEquationKind(kind, e.target.checked))
+              }
+            />
+            <span>{t.mathEqNumberedToggle}</span>
+          </label>
+
+          {isNumbered && (
+            <label className="wq-eq-kind-label">
+              <span>\label</span>
+              <input
+                type="text"
+                className="wq-modal-input wq-eq-label-input"
+                dir="ltr"
+                value={eqLabel}
+                placeholder="eq:einstein"
+                onChange={(e) => setEqLabel(e.target.value)}
+              />
+            </label>
+          )}
 
           <div className="wq-eq-topbar-actions">
             <button
@@ -199,8 +262,26 @@ export const MathEquationModal: React.FC<MathEquationModalProps> = ({
           </div>
         </div>
 
-        {/* Ligne 2 : Onglets de structures visuelles */}
-        <div className="wq-eq-tabs" role="tablist">
+        {/* Barre de recherche instantanée + Onglets de structures visuelles */}
+        <div className="wq-eq-search-row">
+          <input
+            type="search"
+            className="wq-modal-input wq-eq-search-input"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t.mathEqSearchPlaceholder}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="wq-vis-mini-btn"
+              onClick={() => setSearchQuery("")}
+            >
+              ×
+            </button>
+          )}
+        </div>
+        <div className="wq-eq-tabs is-nine" role="tablist">
           {(Object.keys(groupLabels) as StructureGroupId[]).map((gid) => (
             <button
               key={gid}
@@ -279,6 +360,18 @@ export const MathEquationModal: React.FC<MathEquationModalProps> = ({
             >
               {t.mathEqMatrixInsertBtn}
             </button>
+            <button
+              type="button"
+              className="wq-btn wq-btn-sm"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const sys = "\\begin{cases} #0 = #? \\\\ #? = #? \\end{cases}";
+                if (mathFieldRef.current) mathFieldRef.current.insert(sys);
+                else setInnerLatex((prev) => `${prev}\\begin{cases} x = 0 \\\\ y = 0 \\end{cases}`);
+              }}
+            >
+              + {t.mathEqSystemBtn}
+            </button>
           </div>
         )}
 
@@ -294,6 +387,12 @@ export const MathEquationModal: React.FC<MathEquationModalProps> = ({
             autoFocus
             ariaLabel={t.mathEqModalTitle}
           />
+          {innerLatex.trim() && (
+            <div className="wq-eq-live-preview" dir="ltr">
+              <div ref={livePreviewRef} className="wq-vis-katex-box" />
+              {isNumbered && <span className="wq-vis-math-eqnum">(1)</span>}
+            </div>
+          )}
         </div>
 
         {/* Code LaTeX synchronisé (optionnel / expert) */}

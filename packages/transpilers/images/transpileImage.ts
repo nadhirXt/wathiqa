@@ -392,7 +392,7 @@ export interface WordInteractiveFigureSpec {
 }
 
 function fmtCm(val: number | undefined, fallback: number): string {
-  const n = typeof val === "number" && Number.isFinite(val) ? Math.max(0, Math.min(28, val)) : fallback;
+  const n = typeof val === "number" && Number.isFinite(val) ? Math.max(0, Math.min(29.7, val)) : fallback;
   const rounded = Math.round(n * 100) / 100;
   return Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
 }

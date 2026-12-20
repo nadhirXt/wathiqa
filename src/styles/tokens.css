@@ -7,28 +7,28 @@
 
 :root {
   /* 1. Surfaces sombres (Chrome applicatif) */
-  --bg-inset: #0d0e11;
-  --bg-app: #111215;
-  --bg-panel: #16181d;
-  --bg-surface: #1d2027;
-  --bg-surface-hover: #252932;
-  --bg-surface-active: #2c313c;
+  --bg-inset: #0f0f11;
+  --bg-app: #141416;
+  --bg-panel: #18191c;
+  --bg-surface: #202227;
+  --bg-surface-hover: #282b32;
+  --bg-surface-active: #30343d;
   --bg-backdrop: rgba(10, 11, 13, 0.72);
 
-  /* 2. Surfaces claires (Ruban éditorial, Bureau & Papier A4) */
-  --bg-ribbon: #fafafb;
-  --bg-ribbon-hover: #eef0f5;
-  --bg-ribbon-subtle: #f1f3f7;
-  --bg-preview: #e6e8ec;
+  /* 2. Surfaces claires (Ruban éditorial, Bureau pierre chaude & Papier A4) */
+  --bg-ribbon: #faf9f7;
+  --bg-ribbon-hover: #f0eee9;
+  --bg-ribbon-subtle: #f3f1ec;
+  --bg-preview: #eceae5;
   --bg-editor: #ffffff;
-  --bg-paper-subtle: #f8f9fb;
+  --bg-paper-subtle: #f9f8f5;
 
   /* 3. Bordures */
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
   --border-solid: #2c313b;
-  --border-light: #e2e5eb;
-  --border-light-strong: #d0d6e0;
+  --border-light: #e4e2dc;
+  --border-light-strong: #d3d0c8;
 
   /* 4. Textes (WCAG AA) */
   --text-light: #f3f4f6;
@@ -39,15 +39,15 @@
   --text-editor-muted: #64748b;
 
   /* 5. Accents & Identité */
-  --accent-primary: #3b6fd9;
-  --accent-primary-hover: #315fc0;
-  --accent-soft: rgba(59, 111, 217, 0.14);
-  --accent-soft-strong: rgba(59, 111, 217, 0.24);
-  --accent-border: rgba(59, 111, 217, 0.38);
+  --accent-primary: #2f5fb8;
+  --accent-primary-hover: #264f9c;
+  --accent-soft: rgba(47, 95, 184, 0.14);
+  --accent-soft-strong: rgba(47, 95, 184, 0.24);
+  --accent-border: rgba(47, 95, 184, 0.38);
   --accent-text: #a9c1f2;
   --accent-ink: #1e3a8a;
-  --brand-navy: #2b59c3;
-  --brand-gold: #c9942e;
+  --brand-navy: #2f5fb8;
+  --brand-gold: #b8892c;
 
   /* 6. Couleurs sémantiques */
   --info-bg: rgba(59, 111, 217, 0.14);
@@ -75,13 +75,14 @@
   --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-serif: "Source Serif 4", "Iowan Old Style", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --font-ar: "Noto Sans Arabic", "Amiri", "DejaVu Sans", system-ui, sans-serif;
+  --font-ar: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Amiri", system-ui, sans-serif;
 
   /* 8. Géométrie, Élévation & Transitions */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-pill: 999px;
 
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.24);
@@ -91,9 +92,9 @@
     0 1px 2px rgba(0, 0, 0, 0.05),
     0 14px 36px rgba(0, 0, 0, 0.09);
 
-  --focus-ring: 0 0 0 2px rgba(59, 111, 217, 0.55);
-  --focus-ring-soft: 0 0 0 2px rgba(59, 111, 217, 0.25);
-  --transition-ui: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --focus-ring: 0 0 0 2px rgba(47, 95, 184, 0.55);
+  --focus-ring-soft: 0 0 0 2px rgba(47, 95, 184, 0.25);
+  --transition-ui: 150ms cubic-bezier(0.22, 1, 0.36, 1);
 
   /* 9. Échelle Z-index unifiée (aucun chevauchement involontaire) */
   --z-ribbon: 10;
@@ -105,12 +106,22 @@
   --z-modal: 300;
   --z-command-palette: 400;
   --z-fullscreen: 500;
+
+  /* 10. Échelle UI, zoom feuille & largeurs dynamiques de panneaux */
+  --wq-ui-scale: 1;
+  --wq-page-zoom: 1;
+  --wq-sidebar-width: 256px;
+  --wq-pdf-drawer-width: 480px;
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+html {
+  font-size: calc(16px * var(--wq-ui-scale, 1));
 }
 
 html,
@@ -151,8 +162,29 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 button:focus-visible {
-  outline: 2px solid rgba(59, 111, 217, 0.65);
+  outline: 2px solid rgba(47, 95, 184, 0.65);
   outline-offset: 1px;
+}
+
+.wq-cmd-input:focus-visible {
+  outline: none;
+}
+
+.wq-smart-title-input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--accent-primary);
+}
+
+/* Chiffres tabulaires uniformes */
+.wq-statusbar,
+.wq-tab-count,
+.wq-outline-count,
+.wq-outline-num,
+.wq-outline-line,
+.wq-smart-toc-num,
+.wq-smart-toc-line,
+.wq-cmd-count {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Support typographique & directionnel AR / RTL (T2.6) */
@@ -161,6 +193,33 @@ html[dir="rtl"] body,
 .wq-img-modal-backdrop[dir="rtl"],
 .wq-diag-drawer[dir="rtl"] {
   font-family: var(--font-ar);
+}
+
+[dir="rtl"] .wq-icon-directional {
+  transform: scaleX(-1);
+}
+
+[dir="rtl"] {
+  letter-spacing: 0;
+}
+
+[dir="rtl"] h1,
+[dir="rtl"] h2,
+[dir="rtl"] h3,
+[dir="rtl"] label,
+[dir="rtl"] button,
+[dir="rtl"] span {
+  letter-spacing: 0 !important;
+}
+
+[dir="rtl"] .wq-shell {
+  line-height: 1.6;
+}
+
+[dir="rtl"] .wq-welcome-header h1,
+[dir="rtl"] .wq-sidebar h2,
+[dir="rtl"] .wq-sidebar h3 {
+  line-height: 1.35;
 }
 
 /* Garder les extraits de code source, chemins et journaux bruts en LTR en mode RTL */

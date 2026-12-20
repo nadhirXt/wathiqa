@@ -1,3 +1,70 @@
+export interface EssentialPackageSpec {
+  pkg: string;
+  options?: string;
+}
+
+export const ESSENTIAL_ACADEMIC_PACKAGES: readonly EssentialPackageSpec[] = [
+  { pkg: "xcolor" },
+  { pkg: "amsmath" },
+  { pkg: "amssymb" },
+  { pkg: "amsthm" },
+  { pkg: "mathtools" },
+  { pkg: "graphicx" },
+  { pkg: "float" },
+  { pkg: "caption" },
+  { pkg: "subcaption" },
+  { pkg: "wrapfig" },
+  { pkg: "eso-pic" },
+  { pkg: "booktabs" },
+  { pkg: "multirow" },
+  { pkg: "array" },
+  { pkg: "tabularx" },
+  { pkg: "enumitem" },
+  { pkg: "microtype", options: "expansion=false" },
+  { pkg: "setspace" },
+  { pkg: "ulem", options: "normalem" },
+  { pkg: "tcolorbox" },
+  { pkg: "listings" },
+  { pkg: "tikz" },
+  { pkg: "hyperref" },
+];
+
+export const ESSENTIAL_BEAMER_PACKAGES: readonly EssentialPackageSpec[] = [
+  { pkg: "mathtools" },
+  { pkg: "booktabs" },
+  { pkg: "multirow" },
+  { pkg: "array" },
+  { pkg: "tabularx" },
+  { pkg: "microtype", options: "expansion=false" },
+  { pkg: "ulem", options: "normalem" },
+  { pkg: "tcolorbox" },
+  { pkg: "listings" },
+  { pkg: "tikz" },
+  { pkg: "eso-pic" },
+];
+
+function formatUsepackageLine(spec: EssentialPackageSpec): string {
+  return spec.options
+    ? `\\usepackage[${spec.options}]{${spec.pkg}}`
+    : `\\usepackage{${spec.pkg}}`;
+}
+
+/**
+ * Génère les lignes `\usepackage{...}` du pack académique complet (ou du
+ * sous-ensemble sûr pour `beamer`) dans l'ordre canonique sans conflit.
+ */
+export function buildEssentialAcademicPackagesBlock(opts?: {
+  isBeamer?: boolean;
+  includeHyperref?: boolean;
+}): string[] {
+  const isBeamer = Boolean(opts?.isBeamer);
+  const includeHyperref = opts?.includeHyperref !== false && !isBeamer;
+  const list = isBeamer ? ESSENTIAL_BEAMER_PACKAGES : ESSENTIAL_ACADEMIC_PACKAGES;
+  return list
+    .filter((item) => includeHyperref || item.pkg !== "hyperref")
+    .map(formatUsepackageLine);
+}
+
 export interface AutoPackageResolveOptions {
   /**
    * Extra packages already loaded by an external included file (e.g.
@@ -64,7 +131,10 @@ const PACKAGE_RULES: readonly PackageRule[] = [
   {
     pkg: "amsthm",
     priority: 28,
-    patterns: [/\\begin\{proof\}/, /\\theoremstyle\{/],
+    patterns: [
+      /\\begin\{(?:proof|theorem|lemma|proposition|corollary|definition|example|remark)\}/,
+      /\\theoremstyle\{/,
+    ],
   },
   {
     pkg: "cancel",
@@ -451,4 +521,227 @@ export function resolveAndInjectAutoPackages(
     addedTikzLibraries: missingLibs,
     changed: nextSource !== source,
   };
+}
+
+/**
+ * Injecte dans un document existant tous les packages académiques essentiels
+ * manquants (ou le sous-ensemble sûr Beamer), en gardant `hyperref` toujours en dernier.
+ */
+export function injectEssentialAcademicPackages(
+  source: string,
+  options: AutoPackageResolveOptions = {},
+): AutoPackageResolveResult {
+  const hasCrlf = source.includes("\r\n");
+  const normalized = source.replace(/\r\n/g, "\n");
+
+  const beginDocMatch = /^[^%\n]*\\begin\s*\{\s*document\s*\}/m.exec(normalized);
+  if (!beginDocMatch || beginDocMatch.index === undefined) {
+    return {
+      nextSource: source,
+      addedPackages: [],
+      addedTikzLibraries: [],
+      changed: false,
+    };
+  }
+
+  const beginIdx = beginDocMatch.index;
+  const preamble = normalized.slice(0, beginIdx);
+  const body = normalized.slice(beginIdx);
+  const preambleClean = stripComments(preamble);
+
+  const isBeamer = /\\documentclass(?:\[[^\]]*\])?\{\s*beamer\s*\}/.test(preambleClean);
+  const loadedPkgs = parseLoadedPackages(preambleClean);
+  for (const p of options.alreadyLoadedPackages ?? []) {
+    loadedPkgs.add(p);
+  }
+  if (isBeamer) {
+    for (const bp of BEAMER_BUILTIN_PACKAGES) {
+      loadedPkgs.add(bp);
+    }
+  }
+
+  const catalog = isBeamer ? ESSENTIAL_BEAMER_PACKAGES : ESSENTIAL_ACADEMIC_PACKAGES;
+  const missing = catalog.filter((item) => !loadedPkgs.has(item.pkg));
+
+  if (missing.length === 0) {
+    return {
+      nextSource: source,
+      addedPackages: [],
+      addedTikzLibraries: [],
+      changed: false,
+    };
+  }
+
+  const regularLines = missing
+    .filter((item) => item.pkg !== "hyperref")
+    .map(formatUsepackageLine);
+  const hyperrefLines = missing
+    .filter((item) => item.pkg === "hyperref")
+    .map(formatUsepackageLine);
+
+  let nextPreamble = preamble;
+  const existingHyperrefMatch = /^[^%\n]*\\usepackage(?:\[[^\]]*\])?\{[^}]*\bhyperref\b[^}]*\}/m.exec(
+    nextPreamble,
+  );
+
+  if (regularLines.length > 0) {
+    const regularBlock = `${regularLines.join("\n")}\n`;
+    if (existingHyperrefMatch && existingHyperrefMatch.index !== undefined) {
+      nextPreamble =
+        nextPreamble.slice(0, existingHyperrefMatch.index) +
+        regularBlock +
+        nextPreamble.slice(existingHyperrefMatch.index);
+    } else {
+      const sep = nextPreamble.endsWith("\n") ? "" : "\n";
+      nextPreamble = `${nextPreamble}${sep}${regularBlock}`;
+    }
+  }
+
+  if (hyperrefLines.length > 0) {
+    const sep = nextPreamble.endsWith("\n") ? "" : "\n";
+    nextPreamble = `${nextPreamble}${sep}${hyperrefLines.join("\n")}\n`;
+  }
+
+  const combined = `${nextPreamble}${body}`;
+  const nextSource = hasCrlf ? combined.replace(/\n/g, "\r\n") : combined;
+
+  return {
+    nextSource,
+    addedPackages: missing.map((item) => item.pkg),
+    addedTikzLibraries: [],
+    changed: nextSource !== source,
+  };
+}
+
+export type AcademicTheoremKind =
+  | "theorem"
+  | "lemma"
+  | "proposition"
+  | "corollary"
+  | "definition"
+  | "example"
+  | "remark";
+
+const THEOREM_LABELS: Record<"fr" | "en" | "ar", Record<AcademicTheoremKind, string>> = {
+  fr: {
+    theorem: "Théorème",
+    lemma: "Lemme",
+    proposition: "Proposition",
+    corollary: "Corollaire",
+    definition: "Définition",
+    example: "Exemple",
+    remark: "Remarque",
+  },
+  en: {
+    theorem: "Theorem",
+    lemma: "Lemma",
+    proposition: "Proposition",
+    corollary: "Corollary",
+    definition: "Definition",
+    example: "Example",
+    remark: "Remark",
+  },
+  ar: {
+    theorem: "مبرهنة",
+    lemma: "تمهيدية",
+    proposition: "قضية",
+    corollary: "نتيجة",
+    definition: "تعريف",
+    example: "مثال",
+    remark: "ملاحظة",
+  },
+};
+
+const THEOREM_ENV_ORDER: readonly AcademicTheoremKind[] = [
+  "theorem",
+  "lemma",
+  "proposition",
+  "corollary",
+  "definition",
+  "example",
+  "remark",
+];
+
+/**
+ * Injecte de manière idempotente et sûre (`\@ifundefined`) `\usepackage{amsthm}`
+ * et les déclarations `\newtheorem` manquantes pour tous les environnements
+ * académiques utilisés dans le corps du document (hors Beamer).
+ */
+export function ensureTheoremDefinitionsInSource(
+  source: string,
+  lang: "fr" | "en" | "ar" = "fr",
+): string {
+  const hasCrlf = source.includes("\r\n");
+  const normalized = hasCrlf ? source.replace(/\r\n/g, "\n") : source;
+  const beginIdx = normalized.indexOf("\\begin{document}");
+  if (beginIdx === -1) return source;
+
+  const preamble = normalized.slice(0, beginIdx);
+  const body = normalized.slice(beginIdx);
+  const preambleClean = stripComments(preamble);
+  const bodyClean = stripComments(body);
+
+  if (/\\documentclass(?:\[[^\]]*\])?\{\s*beamer\s*\}/.test(preambleClean)) {
+    return source;
+  }
+
+  const used = THEOREM_ENV_ORDER.filter((env) =>
+    new RegExp(`\\\\begin\\{${env}\\}`).test(bodyClean),
+  );
+  if (used.length === 0) return source;
+
+  const missing = used.filter((env) => {
+    const defRe = new RegExp(
+      `\\\\(?:newtheorem\\*?|newtcolorbox(?:\\[[^\\]]*\\])?|declaretheorem(?:\\[[^\\]]*\\])?)\\s*\\{\\s*${env}\\s*\\}`,
+    );
+    return !defRe.test(preambleClean);
+  });
+  if (missing.length === 0) return source;
+
+  const labels = THEOREM_LABELS[lang] ?? THEOREM_LABELS.fr;
+  const lines: string[] = [];
+  if (!parseLoadedPackages(preambleClean).has("amsthm")) {
+    lines.push("\\usepackage{amsthm}");
+  }
+  lines.push("% Wathiqa — définitions automatiques des théorèmes");
+  lines.push("\\makeatletter");
+
+  const needPlain = missing.filter(
+    (e) => e === "theorem" || e === "lemma" || e === "proposition" || e === "corollary",
+  );
+  const needDef = missing.filter((e) => e === "definition" || e === "example");
+  const needRem = missing.filter((e) => e === "remark");
+
+  const theoremExistsInPreamble = /\\newtheorem\*?\s*\{\s*theorem\s*\}/.test(preambleClean);
+  const useSharedCounter = theoremExistsInPreamble || missing.includes("theorem");
+
+  if (needPlain.length > 0) {
+    lines.push("\\theoremstyle{plain}");
+    for (const env of needPlain) {
+      if (env === "theorem") {
+        lines.push(`\\@ifundefined{theorem}{\\newtheorem{theorem}{${labels.theorem}}}{}`);
+      } else {
+        const counter = useSharedCounter ? "[theorem]" : "";
+        lines.push(`\\@ifundefined{${env}}{\\newtheorem{${env}}${counter}{${labels[env]}}}{}`);
+      }
+    }
+  }
+  if (needDef.length > 0) {
+    lines.push("\\theoremstyle{definition}");
+    for (const env of needDef) {
+      const counter = useSharedCounter ? "[theorem]" : "";
+      lines.push(`\\@ifundefined{${env}}{\\newtheorem{${env}}${counter}{${labels[env]}}}{}`);
+    }
+  }
+  if (needRem.length > 0) {
+    lines.push("\\theoremstyle{remark}");
+    for (const env of needRem) {
+      lines.push(`\\@ifundefined{${env}}{\\newtheorem*{${env}}{${labels[env]}}}{}`);
+    }
+  }
+  lines.push("\\makeatother");
+
+  const sep = preamble.endsWith("\n") ? "" : "\n";
+  const next = `${preamble}${sep}${lines.join("\n")}\n${body}`;
+  return hasCrlf ? next.replace(/\n/g, "\r\n") : next;
 }

@@ -4,6 +4,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
@@ -12,13 +13,16 @@ import {
   createThemePreset,
   ensureBibliographyInSource,
   ensureLatexPackages,
+  exportLatexToDocx,
   importDocxToLatex,
+  injectEssentialAcademicPackages,
   LATEX_ORIGINAL_MAIN_FONT,
   parseThemeConfig,
   serializeThemeConfig,
   type ThemeDocumentKind,
   type TikzHeadingLevel,
   type TikzNumberingDecorationConfig,
+  type TocTargetId,
   transpileThemeToLatex,
   updateIncludegraphicsWidthAtLine,
   type VisualPageSpec,
@@ -26,6 +30,13 @@ import {
   type WathiqaThemeConfig,
 } from "../../packages/transpilers/index.ts";
 import type { CodeMirrorHandle } from "../editor/CodeMirrorPane.tsx";
+import {
+  basenameOf,
+  dirnameOf,
+  isFileInProjectDir,
+  parseTexRootDirective,
+  sameFsPath,
+} from "../editor/project/texRootResolver.ts";
 import {
   analyzeDocumentLanguages,
   type ArabicDigitsMode,
@@ -42,6 +53,7 @@ import {
 import type { DocumentLayoutUpdate } from "../editor/visual/WordRibbon.tsx";
 import type { WordVisualEditorHandle } from "../editor/visual/WordVisualEditor.tsx";
 import {
+  getFileSha256,
   isSupportedGraphicPath,
   isTauriRuntime,
   listDirectory,
@@ -49,6 +61,14 @@ import {
   parentDirectoryOf,
   saveTexDocument,
 } from "../fsClient.ts";
+import {
+  clearRecoveryDraft,
+  loadRecoveryDraft,
+  type RecoveryDraft,
+  saveHistorySnapshot,
+  saveRecoveryDraft,
+} from "../historyClient.ts";
+import { UI_TRANSLATIONS } from "../i18n/index.ts";
 import type { CreatedProDocumentPayload } from "../panels/NewDocumentWizardModal.tsx";
 import type { AppliedThemePayload } from "../panels/ThemeStudioPanel.tsx";
 import {
@@ -58,7 +78,6 @@ import {
 import { useCompilerStore } from "../stores/useCompilerStore.ts";
 import {
   createInitialTexDocument,
-  DEFAULT_DOCUMENT_TEMPLATE,
   useDocumentStore,
 } from "../stores/useDocumentStore.ts";
 import { useThemeStore } from "../stores/useThemeStore.ts";
@@ -75,6 +94,7 @@ import {
   saveProjectTheme,
 } from "../themeClient.ts";
 import { saveProjectVisualPage } from "../visualPageClient.ts";
+import { persistPendingImagesInSpec } from "../pendingVisualImages.ts";
 import type { CompilerLifecycleApi } from "./useCompilerLifecycle.ts";
 
 export interface UseDocumentActionsParams {
@@ -91,13 +111,48 @@ export function useDocumentActions({
   const activeDocPathRef = useRef<string>("");
   const docPath = useDocumentStore((s) => s.doc.path);
   const docContent = useDocumentStore((s) => s.doc.content);
+  const docFileName = useDocumentStore((s) => s.doc.fileName);
+  const isDirty = useDocumentStore((s) => s.isDirty);
   const isReadonlyCorpus = useDocumentStore((s) => s.doc.isReadonlyCorpus);
+  const autosaveEnabled = useUiStore((s) => s.autosaveEnabled);
   const bilingualMode = useDocumentStore((s) => s.bilingualMode);
   const arabicDigits = useDocumentStore((s) => s.arabicDigits);
   const activeThemeConfig = useThemeStore((s) => s.activeThemeConfig);
   const fontsCatalog = useThemeStore((s) => s.fontsCatalog);
+  const [pendingRecoveryDraft, setPendingRecoveryDraft] =
+    useState<RecoveryDraft | null>(null);
 
   activeDocPathRef.current = docPath;
+
+  // Brouillon anti-crash en localStorage (debounce 4 s)
+  useEffect(() => {
+    if (!autosaveEnabled || !isDirty || isReadonlyCorpus) return;
+    const timer = window.setTimeout(() => {
+      saveRecoveryDraft({
+        path: docPath,
+        fileName: docFileName,
+        content: docContent,
+      });
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [autosaveEnabled, docContent, docFileName, docPath, isDirty, isReadonlyCorpus]);
+
+  // Snapshot d'historique périodique (60 s, dédupliqué côté Rust)
+  useEffect(() => {
+    if (!autosaveEnabled || !docPath || isReadonlyCorpus || !isDirty) return;
+    const timer = window.setInterval(() => {
+      const latest = useDocumentStore.getState();
+      if (!latest.isDirty || !latest.doc.path || latest.doc.isReadonlyCorpus) {
+        return;
+      }
+      void saveHistorySnapshot({
+        filePath: latest.doc.path,
+        content: latest.doc.content,
+        kind: "autosave",
+      }).catch(() => {});
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [autosaveEnabled, docPath, isDirty, isReadonlyCorpus]);
 
   const refreshDir = useCallback(async (targetDir?: string) => {
     if (!isTauriRuntime()) {
@@ -148,32 +203,152 @@ export function useDocumentActions({
     void refreshProjectAssets(docPath || null);
   }, [docPath, refreshProjectAssets]);
 
+  const loadThemeForPath = useCallback(async (filePath: string) => {
+    const themeStore = useThemeStore.getState();
+    themeStore.setEphemeralTheme(null);
+    themeStore.setActiveThemeConfig(null);
+    if (!isTauriRuntime() || !filePath) {
+      return;
+    }
+    try {
+      const projTheme = await loadProjectTheme(filePath);
+      if (
+        sameFsPath(activeDocPathRef.current, filePath) &&
+        projTheme?.themeJson &&
+        projTheme.themeJson.trim().length > 0
+      ) {
+        const parsedTheme = parseThemeConfig(projTheme.themeJson);
+        useThemeStore.getState().setActiveThemeConfig(parsedTheme);
+        if (parsedTheme.languages.arabicDigits) {
+          useDocumentStore
+            .getState()
+            .setArabicDigits(parsedTheme.languages.arabicDigits);
+        }
+        if (parsedTheme.languages.autoScriptDetect === false) {
+          useDocumentStore
+            .getState()
+            .setBilingualMode(parsedTheme.languages.main);
+        }
+      }
+    } catch {
+      // Aucun thème projet enregistré ou JSON invalide
+    }
+  }, []);
+
+  const handleSwitchTab = useCallback(
+    (tabId: string) => {
+      const docStore = useDocumentStore.getState();
+      if (tabId === docStore.activeTabId) {
+        return;
+      }
+      const target = docStore.openTabs.find((t) => t.id === tabId);
+      if (!target) {
+        return;
+      }
+      compiler.skipNextLiveDebounceRef.current = true;
+      docStore.switchTab(tabId);
+      const nextDoc = target.doc;
+      activeDocPathRef.current = nextDoc.path;
+      useCompilerStore
+        .getState()
+        .setAllowShellEscape(
+          nextDoc.isReadonlyCorpus ? false : loadProjectShellEscape(nextDoc.path || null),
+        );
+      const ui = useUiStore.getState();
+      ui.setShowSaveAs(false);
+      ui.setShowWelcomeScreen(false);
+      ui.setErrorMsg(null);
+      ui.setStatusMsg(`Onglet : ${nextDoc.fileName}`);
+      void loadThemeForPath(nextDoc.path);
+    },
+    [compiler, loadThemeForPath],
+  );
+
+  const handleCloseTab = useCallback(
+    (tabId: string) => {
+      const docStore = useDocumentStore.getState();
+      compiler.skipNextLiveDebounceRef.current = true;
+      docStore.closeTab(tabId);
+      const nextDoc = useDocumentStore.getState().doc;
+      activeDocPathRef.current = nextDoc.path;
+      useCompilerStore
+        .getState()
+        .setAllowShellEscape(
+          nextDoc.isReadonlyCorpus ? false : loadProjectShellEscape(nextDoc.path || null),
+        );
+      if (useUiStore.getState().showSaveAs) {
+        useUiStore.getState().setShowSaveAs(false);
+      }
+      void loadThemeForPath(nextDoc.path);
+    },
+    [compiler, loadThemeForPath],
+  );
+
+  const handleTogglePinMaster = useCallback((tabPath: string | null) => {
+    const docStore = useDocumentStore.getState();
+    const ui = useUiStore.getState();
+    if (!tabPath || !tabPath.trim()) {
+      docStore.setPinnedRootPath(null);
+      ui.setStatusMsg("Document maître épinglé retiré.");
+      return;
+    }
+    if (sameFsPath(docStore.pinnedRootPath, tabPath)) {
+      docStore.setPinnedRootPath(null);
+      ui.setStatusMsg("Document maître épinglé retiré.");
+      return;
+    }
+    docStore.setPinnedRootPath(tabPath);
+    ui.setStatusMsg(`Document maître épinglé : ${basenameOf(tabPath)}`);
+  }, []);
+
   const handleOpenFile = useCallback(
     async (filePath: string) => {
       const ui = useUiStore.getState();
       ui.setErrorMsg(null);
+
+      const docStoreBefore = useDocumentStore.getState();
+      const existingDirtyTab = docStoreBefore.openTabs.find(
+        (t) => sameFsPath(t.doc.path, filePath) && t.isDirty,
+      );
+      if (existingDirtyTab) {
+        if (existingDirtyTab.id !== docStoreBefore.activeTabId) {
+          handleSwitchTab(existingDirtyTab.id);
+        } else {
+          ui.setShowWelcomeScreen(false);
+        }
+        return;
+      }
+
       try {
         const loaded = await openTexDocument(filePath);
         const loadedLang = analyzeDocumentLanguages(loaded.content);
         compiler.skipNextLiveDebounceRef.current = true;
         activeDocPathRef.current = loaded.path;
 
-        const themeStore = useThemeStore.getState();
-        themeStore.setEphemeralTheme(null);
-        themeStore.setActiveThemeConfig(null);
-
         const docStore = useDocumentStore.getState();
-        docStore.setBilingualMode("auto");
-        docStore.setArabicDigits(loadedLang.managedDigits ?? "western");
+        docStore.openOrFocusTab(loaded, {
+          savedContent: loaded.content,
+          bilingualMode: "auto",
+          arabicDigits: loadedLang.managedDigits ?? "western",
+          replaceCleanInitial: true,
+        });
+
         useCompilerStore
           .getState()
           .setAllowShellEscape(
             loaded.isReadonlyCorpus ? false : loadProjectShellEscape(loaded.path),
           );
-        docStore.setDoc(loaded);
-        docStore.setSavedContent(loaded.content);
-        docStore.bumpDocSession();
-        compiler.resetCompileSnapshots();
+
+        const lastMaster = useCompilerStore.getState().lastCompiledMasterPath;
+        const masterDir = lastMaster ? dirnameOf(lastMaster) : "";
+        const belongsToCurrentProject =
+          Boolean(lastMaster) &&
+          (sameFsPath(loaded.path, lastMaster) ||
+            (Boolean(masterDir) && isFileInProjectDir(masterDir, loaded.path)));
+        if (!belongsToCurrentProject) {
+          compiler.resetCompileSnapshots();
+        }
+
         ui.setShowSaveAs(false);
         ui.setShowWelcomeScreen(false);
         if (loaded.path) {
@@ -185,41 +360,21 @@ export function useDocumentActions({
             : `Ouvert : ${loaded.fileName} (${loaded.lineEnding})`,
         );
 
-        if (isTauriRuntime() && loaded.path) {
-          void loadProjectTheme(loaded.path)
-            .then((projTheme) => {
-              if (
-                activeDocPathRef.current === loaded.path &&
-                projTheme?.themeJson &&
-                projTheme.themeJson.trim().length > 0
-              ) {
-                try {
-                  const parsedTheme = parseThemeConfig(projTheme.themeJson);
-                  useThemeStore.getState().setActiveThemeConfig(parsedTheme);
-                  if (parsedTheme.languages.arabicDigits) {
-                    useDocumentStore
-                      .getState()
-                      .setArabicDigits(parsedTheme.languages.arabicDigits);
-                  }
-                  if (parsedTheme.languages.autoScriptDetect === false) {
-                    useDocumentStore
-                      .getState()
-                      .setBilingualMode(parsedTheme.languages.main);
-                  }
-                } catch {
-                  // Thème JSON invalide ignoré pour l'aperçu CSS initial
-                }
-              }
-            })
-            .catch(() => {
-              // Aucun thème projet enregistré
-            });
+        const draft = loaded.isReadonlyCorpus
+          ? null
+          : loadRecoveryDraft(loaded.path);
+        if (draft && draft.content !== loaded.content) {
+          setPendingRecoveryDraft(draft);
+        } else {
+          setPendingRecoveryDraft(null);
         }
+
+        void loadThemeForPath(loaded.path);
       } catch (err) {
         useUiStore.getState().setErrorMsg(String(err));
       }
     },
-    [compiler],
+    [compiler, handleSwitchTab, loadThemeForPath],
   );
 
   // Glisser-déposer natif Tauri 2 d'images (.png/.jpg/.pdf/.eps) ou de fichiers .tex
@@ -245,6 +400,14 @@ export function useDocumentActions({
           }
           const graphicPaths = paths.filter(isSupportedGraphicPath);
           if (graphicPaths.length > 0) {
+            if (ui.showCoverPageStudio) {
+              ui.setCoverPageDropPayload({
+                paths: graphicPaths,
+                position: event.payload.position,
+                nonce: Date.now(),
+              });
+              return;
+            }
             useDocumentStore.getState().setDroppedImages(graphicPaths);
             ui.setShowImageTool(true);
             ui.setStatusMsg(
@@ -266,14 +429,73 @@ export function useDocumentActions({
     };
   }, [handleOpenFile]);
 
-  const handleSaveToPath = useCallback(
-    async (targetPath: string) => {
+  const checkActiveFileExternalChange = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    const docStore = useDocumentStore.getState();
+    const doc = docStore.doc;
+    if (!doc.path || !doc.sha256) return;
+    try {
+      const diskSha = await getFileSha256(doc.path);
+      if (!diskSha || diskSha === doc.sha256) {
+        return;
+      }
+      const latestStore = useDocumentStore.getState();
+      if (!sameFsPath(latestStore.doc.path, doc.path)) {
+        return;
+      }
       const ui = useUiStore.getState();
+      const t = UI_TRANSLATIONS[ui.uiLang];
+      if (!latestStore.isDirty) {
+        const reloaded = await openTexDocument(doc.path);
+        compiler.skipNextLiveDebounceRef.current = true;
+        latestStore.setDoc(reloaded);
+        latestStore.setSavedContent(reloaded.content);
+        latestStore.clearExternalConflict(doc.path);
+        latestStore.bumpDocSession();
+        ui.setStatusMsg(`${t.diskAutoReloadedStatus} (${reloaded.fileName})`);
+      } else {
+        latestStore.setExternalConflict(doc.path, diskSha);
+      }
+    } catch {
+      // Vérification disque silencieuse non bloquante
+    }
+  }, [compiler]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    const onFocus = () => {
+      void checkActiveFileExternalChange();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [checkActiveFileExternalChange]);
+
+  const handleSaveToPath = useCallback(
+    async (targetPath: string, opts?: { forceOverwrite?: boolean }) => {
+      const ui = useUiStore.getState();
+      const t = UI_TRANSLATIONS[ui.uiLang];
       const docStore = useDocumentStore.getState();
       const themeStore = useThemeStore.getState();
       const compilerStore = useCompilerStore.getState();
       const doc = docStore.doc;
       ui.setErrorMsg(null);
+      if (
+        !opts?.forceOverwrite &&
+        isTauriRuntime() &&
+        sameFsPath(targetPath, doc.path) &&
+        doc.sha256
+      ) {
+        try {
+          const diskSha = await getFileSha256(targetPath);
+          if (diskSha && diskSha !== doc.sha256) {
+            docStore.setExternalConflict(targetPath, diskSha);
+            ui.setStatusMsg(t.diskConflictBlockedSave);
+            return;
+          }
+        } catch {
+          // Si la vérification échoue, on continue prudemment
+        }
+      }
       try {
         const res = await saveTexDocument({
           path: targetPath,
@@ -285,8 +507,9 @@ export function useDocumentActions({
           res.path.replace(/\\/g, "/").split("/").pop() ?? doc.fileName;
         let persistedEphemeral = false;
         if (isTauriRuntime()) {
-          for (const spec of Object.values(docStore.ephemeralVisualSpecs)) {
+          for (const rawSpec of Object.values(docStore.ephemeralVisualSpecs)) {
             try {
+              const { spec } = await persistPendingImagesInSpec(res.path, rawSpec);
               await saveProjectVisualPage({
                 projectTexPath: res.path,
                 spec,
@@ -298,6 +521,19 @@ export function useDocumentActions({
             }
           }
           docStore.clearEphemeralVisualSpecs();
+        }
+        const ephBib = docStore.ephemeralBibTex;
+        if (ephBib && ephBib.trim().length > 0 && isTauriRuntime()) {
+          try {
+            await saveTexDocument({
+              path: `${parentDirectoryOf(res.path)}/references.bib`,
+              content: ephBib,
+              lineEnding: "LF",
+              hasBom: false,
+            });
+          } catch {
+            // Non bloquant : l'utilisateur peut resauvegarder depuis le gestionnaire .bib
+          }
         }
         let themeNotice: string | null = null;
         const ephemeralTheme = themeStore.ephemeralTheme;
@@ -329,6 +565,16 @@ export function useDocumentActions({
             : {}),
         }));
         docStore.setSavedContent(doc.content);
+        docStore.clearExternalConflict(res.path);
+        clearRecoveryDraft(res.path);
+        setPendingRecoveryDraft((prev) =>
+          prev && sameFsPath(prev.path, res.path) ? null : prev,
+        );
+        void saveHistorySnapshot({
+          filePath: res.path,
+          content: doc.content,
+          kind: "save",
+        }).catch(() => {});
         ui.setShowSaveAs(false);
         ui.setShowWelcomeScreen(false);
         ui.addRecentDocument(res.path, fileName);
@@ -342,18 +588,125 @@ export function useDocumentActions({
         );
         await refreshDir(parentDirectoryOf(res.path));
         await refreshProjectAssets(res.path);
-        await compiler.runCompilation("full", {
-          path: res.path,
-          content: doc.content,
-          ephemeralThemeTex: persistedEphemeral
-            ? null
-            : (ephemeralTheme?.themeTex ?? null),
-        });
+        const hasDifferentMaster =
+          parseTexRootDirective(doc.content) !== null ||
+          (Boolean(docStore.pinnedRootPath) &&
+            !sameFsPath(docStore.pinnedRootPath, res.path));
+        if (hasDifferentMaster) {
+          await compiler.runCompilation("full");
+        } else {
+          await compiler.runCompilation("full", {
+            path: res.path,
+            content: doc.content,
+            ephemeralThemeTex: persistedEphemeral
+              ? null
+              : (ephemeralTheme?.themeTex ?? null),
+          });
+        }
       } catch (err) {
         useUiStore.getState().setErrorMsg(String(err));
       }
     },
     [compiler, refreshDir, refreshProjectAssets],
+  );
+
+  const handleReloadFromDisk = useCallback(async () => {
+    const docStore = useDocumentStore.getState();
+    const doc = docStore.doc;
+    if (!doc.path || !isTauriRuntime()) return;
+    const ui = useUiStore.getState();
+    try {
+      const loaded = await openTexDocument(doc.path);
+      compiler.skipNextLiveDebounceRef.current = true;
+      docStore.setDoc(loaded);
+      docStore.setSavedContent(loaded.content);
+      docStore.clearExternalConflict(doc.path);
+      docStore.bumpDocSession();
+      ui.setStatusMsg(`Rechargé depuis le disque : ${loaded.fileName}`);
+    } catch (err) {
+      ui.setErrorMsg(String(err));
+    }
+  }, [compiler]);
+
+  const handleForceOverwriteDisk = useCallback(async () => {
+    const doc = useDocumentStore.getState().doc;
+    if (!doc.path) return;
+    await handleSaveToPath(doc.path, { forceOverwrite: true });
+  }, [handleSaveToPath]);
+
+  const handleDismissExternalConflict = useCallback(() => {
+    const doc = useDocumentStore.getState().doc;
+    if (doc.path) {
+      useDocumentStore.getState().clearExternalConflict(doc.path);
+    }
+  }, []);
+
+  const handleRestoreHistoryContent = useCallback(
+    async (snapshotContent: string) => {
+      const docStore = useDocumentStore.getState();
+      const doc = docStore.doc;
+      const ui = useUiStore.getState();
+      const t = UI_TRANSLATIONS[ui.uiLang];
+      if (doc.path && !doc.isReadonlyCorpus) {
+        try {
+          await saveHistorySnapshot({
+            filePath: doc.path,
+            content: doc.content,
+            kind: "pre_restore",
+          });
+        } catch {
+          // Ne pas bloquer la restauration si le snapshot sécurité échoue
+        }
+      }
+      compiler.skipNextLiveDebounceRef.current = true;
+      docStore.setDoc((prev) => ({ ...prev, content: snapshotContent }));
+      docStore.bumpDocSession();
+      ui.setStatusMsg(t.historyRestoredStatus);
+    },
+    [compiler],
+  );
+
+  const handleApplyRecoveryDraft = useCallback(() => {
+    if (!pendingRecoveryDraft) return;
+    const docStore = useDocumentStore.getState();
+    const ui = useUiStore.getState();
+    compiler.skipNextLiveDebounceRef.current = true;
+    docStore.setDoc((prev) => ({
+      ...prev,
+      content: pendingRecoveryDraft.content,
+    }));
+    docStore.bumpDocSession();
+    setPendingRecoveryDraft(null);
+    ui.setStatusMsg(`Brouillon récupéré : ${pendingRecoveryDraft.fileName}`);
+  }, [compiler, pendingRecoveryDraft]);
+
+  const handleDiscardRecoveryDraft = useCallback(() => {
+    if (pendingRecoveryDraft) {
+      clearRecoveryDraft(pendingRecoveryDraft.path);
+    }
+    setPendingRecoveryDraft(null);
+  }, [pendingRecoveryDraft]);
+
+  const handleJumpToProjectMatch = useCallback(
+    async (filePath: string, line: number) => {
+      const docStore = useDocumentStore.getState();
+      if (!sameFsPath(filePath, docStore.doc.path)) {
+        const existing = docStore.openTabs.find(
+          (t) =>
+            sameFsPath(t.doc.path, filePath) ||
+            (!t.doc.path && t.doc.fileName === filePath),
+        );
+        if (existing) {
+          handleSwitchTab(existing.id);
+        } else if (isTauriRuntime()) {
+          await handleOpenFile(filePath);
+        }
+      }
+      window.setTimeout(() => {
+        compiler.jumpToSourceLine(line, true);
+      }, 45);
+    },
+    [compiler, handleOpenFile, handleSwitchTab],
   );
 
   const handleSave = useCallback(async () => {
@@ -367,6 +720,53 @@ export function useDocumentActions({
     }
     await handleSaveToPath(doc.path);
   }, [handleSaveToPath]);
+
+  const handleSaveAndCloseTab = useCallback(
+    async (tabId: string) => {
+      const docStore = useDocumentStore.getState();
+      const target = docStore.openTabs.find((t) => t.id === tabId);
+      if (!target) {
+        return;
+      }
+      if (!target.doc.path || target.doc.isReadonlyCorpus) {
+        if (tabId !== docStore.activeTabId) {
+          handleSwitchTab(tabId);
+        }
+        const baseDir = docStore.currentDir || "/tmp";
+        docStore.setSaveAsPath(`${baseDir}/${target.doc.fileName}`);
+        useUiStore.getState().setShowSaveAs(true);
+        return;
+      }
+      if (tabId === docStore.activeTabId) {
+        await handleSave();
+        const after = useDocumentStore
+          .getState()
+          .openTabs.find((t) => t.id === tabId);
+        if (after && !after.isDirty) {
+          handleCloseTab(tabId);
+        }
+        return;
+      }
+      try {
+        const res = await saveTexDocument({
+          path: target.doc.path,
+          content: target.doc.content,
+          lineEnding: target.doc.lineEnding,
+          hasBom: target.doc.hasBom,
+        });
+        useDocumentStore.getState().updateTabAfterSave(tabId, {
+          path: res.path,
+          fileName: basenameOf(res.path) || target.doc.fileName,
+          sha256: res.sha256,
+          savedContent: target.doc.content,
+        });
+        handleCloseTab(tabId);
+      } catch (err) {
+        useUiStore.getState().setErrorMsg(String(err));
+      }
+    },
+    [handleCloseTab, handleSave, handleSwitchTab],
+  );
 
   const handleEnsurePackages = useCallback((packages: readonly string[]) => {
     if (packages.length === 0) return;
@@ -1110,6 +1510,26 @@ export function useDocumentActions({
     [],
   );
 
+  const handleInjectEssentialPackages = useCallback(() => {
+    const ui = useUiStore.getState();
+    const docStore = useDocumentStore.getState();
+    if (docStore.doc.isReadonlyCorpus) {
+      ui.setStatusMsg(
+        "Corpus protégé en lecture seule : enregistrez une copie pour modifier les packages.",
+      );
+      return;
+    }
+    const res = injectEssentialAcademicPackages(docStore.doc.content);
+    if (!res.changed) {
+      ui.setStatusMsg("Tous les packages académiques essentiels sont déjà présents.");
+      return;
+    }
+    docStore.setDoc((prev) => ({ ...prev, content: res.nextSource }));
+    ui.setStatusMsg(
+      `+${res.addedPackages.length} packages académiques ajoutés au préambule.`,
+    );
+  }, []);
+
   const handleNewDocument = useCallback(() => {
     const ui = useUiStore.getState();
     const docStore = useDocumentStore.getState();
@@ -1117,23 +1537,21 @@ export function useDocumentActions({
     ui.setShowNewDocWizard(false);
     ui.setShowWelcomeScreen(false);
     ui.setErrorMsg(null);
-    if (
-      docStore.doc.content !== DEFAULT_DOCUMENT_TEMPLATE ||
-      themeStore.ephemeralTheme !== null
-    ) {
-      compiler.skipNextLiveDebounceRef.current = true;
-    }
-    docStore.replaceEphemeralVisualPages({}, {});
+    compiler.skipNextLiveDebounceRef.current = true;
     themeStore.resetTheme();
-    docStore.setBilingualMode("auto");
-    docStore.setArabicDigits("western");
     useCompilerStore
       .getState()
       .setAllowShellEscape(loadProjectShellEscape(null));
-    docStore.setDoc(createInitialTexDocument("nouveau.tex"));
-    docStore.setSavedContent("");
+    docStore.openOrFocusTab(createInitialTexDocument("nouveau.tex"), {
+      savedContent: "",
+      bilingualMode: "auto",
+      arabicDigits: "western",
+      ephemeralVisualPages: {},
+      ephemeralVisualSpecs: {},
+      replaceCleanInitial: true,
+    });
+    activeDocPathRef.current = "";
     compiler.resetCompileSnapshots();
-    docStore.bumpDocSession();
     ui.setStatusMsg("Nouveau document prêt.");
   }, [compiler]);
 
@@ -1143,35 +1561,40 @@ export function useDocumentActions({
       const docStore = useDocumentStore.getState();
       const themeStore = useThemeStore.getState();
       ui.setShowNewDocWizard(false);
+      ui.setShowWelcomeScreen(false);
       ui.setErrorMsg(null);
       compiler.skipNextLiveDebounceRef.current = true;
-      docStore.replaceEphemeralVisualPages(
-        payload.coverPage
-          ? { [payload.coverPage.relPath]: payload.coverPage.generatedLatex }
-          : {},
-        payload.coverPage
-          ? { [payload.coverPage.spec.id]: payload.coverPage.spec }
-          : {},
-      );
       themeStore.setEphemeralTheme({
         config: payload.themeConfig,
         themeJson: payload.themeJson,
         themeTex: payload.themeTex,
       });
       themeStore.setActiveThemeConfig(payload.themeConfig);
-      docStore.setBilingualMode("auto");
-      docStore.setArabicDigits("western");
       useCompilerStore
         .getState()
         .setAllowShellEscape(loadProjectShellEscape(null));
-      docStore.setDoc(
+      docStore.openOrFocusTab(
         createInitialTexDocument("document-pro.tex", payload.texContent),
+        {
+          savedContent: "",
+          bilingualMode: "auto",
+          arabicDigits: "western",
+          ephemeralVisualPages: payload.coverPage
+            ? { [payload.coverPage.relPath]: payload.coverPage.generatedLatex }
+            : {},
+          ephemeralVisualSpecs: payload.coverPage
+            ? { [payload.coverPage.spec.id]: payload.coverPage.spec }
+            : {},
+          replaceCleanInitial: true,
+        },
       );
-      docStore.setSavedContent("");
+      activeDocPathRef.current = "";
       compiler.resetCompileSnapshots();
-      docStore.bumpDocSession();
       ui.setSidebarTab("theme");
       ui.setStatusMsg("Document Pro initialisé — compilation complète…");
+      if (isTauriRuntime()) {
+        ui.setShowPdfViewer(true);
+      }
       void compiler.runCompilation("full", {
         path: "",
         content: payload.texContent,
@@ -1278,6 +1701,55 @@ export function useDocumentActions({
     [persistThemeConfigQuick],
   );
 
+  const handleAssignTikzToc = useCallback(
+    (target: TocTargetId, figure: WathiqaFigureSpec | null) => {
+      const doc = useDocumentStore.getState().doc;
+      const docClass = detectDocumentClassInfo(doc.content).docClass;
+      const baseConfig =
+        useThemeStore.getState().activeThemeConfig ??
+        createThemePreset("academic");
+      const nextToc = { ...(baseConfig.toc ?? {}), enabled: true };
+      if (target === "header") {
+        if (figure) {
+          nextToc.customTikzHeader = figure;
+        } else {
+          delete nextToc.customTikzHeader;
+        }
+      } else {
+        const nextLevels = { ...(nextToc.customTikzLevels ?? {}) };
+        if (figure) {
+          nextLevels[target] = figure;
+        } else {
+          delete nextLevels[target];
+        }
+        if (Object.keys(nextLevels).length > 0) {
+          nextToc.customTikzLevels = nextLevels;
+        } else {
+          delete nextToc.customTikzLevels;
+        }
+      }
+      const nextConfig: WathiqaThemeConfig = {
+        ...baseConfig,
+        documentKind:
+          docClass === "book" || docClass === "report" || docClass === "beamer"
+            ? docClass
+            : baseConfig.documentKind,
+        toc: nextToc,
+      };
+      persistThemeConfigQuick(
+        nextConfig,
+        figure
+          ? target === "header"
+            ? "Style TikZ appliqué à l'en-tête de la Table des matières."
+            : `Style TikZ appliqué aux lignes \\${target} de la Table des matières.`
+          : target === "header"
+            ? "En-tête TikZ de la Table des matières réinitialisé."
+            : `Style TikZ TDM \\${target} réinitialisé.`,
+      );
+    },
+    [persistThemeConfigQuick],
+  );
+
   const handleUpdateTikzNumbering = useCallback(
     (nextNumbering: TikzNumberingDecorationConfig) => {
       const doc = useDocumentStore.getState().doc;
@@ -1372,7 +1844,7 @@ export function useDocumentActions({
         docStore.setEphemeralVisualPage(
           ephemeralPage.relPath,
           ephemeralPage.generatedLatex,
-          doc.path ? undefined : ephemeralPage.spec,
+          ephemeralPage.spec,
         );
       }
       docStore.setDoc((prev) => ({ ...prev, content: nextTex }));
@@ -1399,19 +1871,23 @@ export function useDocumentActions({
         ui.setShowWelcomeScreen(false);
         ui.setShowNewDocWizard(false);
         compiler.skipNextLiveDebounceRef.current = true;
-        docStore.replaceEphemeralVisualPages({}, {});
         themeStore.resetTheme();
-        docStore.setBilingualMode("auto");
-        docStore.setArabicDigits("western");
-        docStore.setDoc(
+        docStore.openOrFocusTab(
           createInitialTexDocument(
             imported.suggestedFileName,
             imported.texContent,
           ),
+          {
+            savedContent: "",
+            bilingualMode: "auto",
+            arabicDigits: "western",
+            ephemeralVisualPages: {},
+            ephemeralVisualSpecs: {},
+            replaceCleanInitial: true,
+          },
         );
-        docStore.setSavedContent("");
+        activeDocPathRef.current = "";
         compiler.resetCompileSnapshots();
-        docStore.bumpDocSession();
         const { headings, tables, images, footnotes } = imported.stats;
         ui.setStatusMsg(
           `Import .docx réussi (${file.name}) : ${headings} titre(s), ${tables} tableau(x), ${images} image(s), ${footnotes} note(s).`,
@@ -1429,10 +1905,12 @@ export function useDocumentActions({
       serializedBib: string,
       style: BibStyleId,
       applyStyleToDoc: boolean,
+      includeUncited = false,
     ) => {
       const docStore = useDocumentStore.getState();
       const ui = useUiStore.getState();
       const doc = docStore.doc;
+      docStore.setEphemeralBibTex(serializedBib);
       docStore.setProjectAssets({
         ...docStore.projectAssets,
         bibEntries: entries.map((e) => ({
@@ -1460,15 +1938,46 @@ export function useDocumentActions({
       if (applyStyleToDoc) {
         docStore.setDoc((prev) => ({
           ...prev,
-          content: ensureBibliographyInSource(prev.content, style, "references"),
+          content: ensureBibliographyInSource(prev.content, style, "references", {
+            includeUncited,
+          }),
         }));
       }
       ui.setStatusMsg(
         `Bibliographie mise à jour (${entries.length} référence(s)${applyStyleToDoc ? ` · style ${style.toUpperCase()}` : ""}).`,
       );
+      if (applyStyleToDoc && ui.showPdfViewer) {
+        void compiler.runCompilation("full");
+      }
     },
-    [],
+    [compiler],
   );
+
+  const handleExportDocx = useCallback(() => {
+    const doc = useDocumentStore.getState().doc;
+    const ui = useUiStore.getState();
+    try {
+      const res = exportLatexToDocx(doc.content, {
+        fileName: doc.fileName,
+      });
+      const blob = new Blob([res.bytes.buffer as ArrayBuffer], {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = res.suggestedFileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      ui.setStatusMsg(
+        `DOCX exporté : ${res.suggestedFileName} (${res.stats.headings} titres, ${res.stats.tables} tableaux, ${res.stats.footnotes} notes).`,
+      );
+    } catch (err) {
+      ui.setErrorMsg(`Export DOCX impossible : ${String(err)}`);
+    }
+  }, []);
 
   const handleInsertCitation = useCallback(
     (citeLatex: string) => {
@@ -1484,6 +1993,18 @@ export function useDocumentActions({
       refreshDir,
       refreshProjectAssets,
       handleOpenFile,
+      handleSwitchTab,
+      handleCloseTab,
+      handleSaveAndCloseTab,
+      handleTogglePinMaster,
+      handleReloadFromDisk,
+      handleForceOverwriteDisk,
+      handleDismissExternalConflict,
+      pendingRecoveryDraft,
+      handleRestoreHistoryContent,
+      handleApplyRecoveryDraft,
+      handleDiscardRecoveryDraft,
+      handleJumpToProjectMatch,
       handleSaveToPath,
       handleSave,
       handleEnsurePackages,
@@ -1497,13 +2018,16 @@ export function useDocumentActions({
       handleChangeArabicFont,
       handleChangeBilingualSettings,
       handleUpdateTitleMeta,
+      handleInjectEssentialPackages,
       handleNewDocument,
       handleCreateProDocument,
       handleImportDocxFile,
+      handleExportDocx,
       handleSaveBibEntries,
       handleInsertCitation,
       handleApplyQuickPreset,
       handleAssignTikzHeading,
+      handleAssignTikzToc,
       handleUpdateTikzNumbering,
       handleInsertTikzDiagram,
       handleApplyCoverPageTex,
@@ -1512,27 +2036,42 @@ export function useDocumentActions({
       handleAppliedTheme,
       handleApplyCoverPageTex,
       handleApplyQuickPreset,
+      handleApplyRecoveryDraft,
       handleAssignTikzHeading,
+      handleAssignTikzToc,
       handleChangeArabicFont,
       handleChangeBilingualSettings,
       handleChangeDocumentFont,
       handleChangeDocumentLayout,
+      handleCloseTab,
       handleCreateProDocument,
+      handleDiscardRecoveryDraft,
+      handleDismissExternalConflict,
       handleEnsurePackages,
+      handleExportDocx,
+      handleForceOverwriteDisk,
       handleImportDocxFile,
+      handleInjectEssentialPackages,
       handleInsertCitation,
       handleInsertFigureFromTool,
       handleInsertLocalComponent,
       handleInsertTableFromEditor,
       handleInsertTikzDiagram,
+      handleJumpToProjectMatch,
       handleNewDocument,
       handleOpenFile,
+      handleReloadFromDisk,
       handleResizeFigureOnPdf,
+      handleRestoreHistoryContent,
       handleSave,
+      handleSaveAndCloseTab,
       handleSaveBibEntries,
       handleSaveToPath,
+      handleSwitchTab,
+      handleTogglePinMaster,
       handleUpdateTikzNumbering,
       handleUpdateTitleMeta,
+      pendingRecoveryDraft,
       refreshDir,
       refreshProjectAssets,
     ],

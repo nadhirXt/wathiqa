@@ -1,6 +1,7 @@
 import type React from "react";
 import {
   generatePublishTemplate,
+  PUBLISH_TEMPLATES_CATALOG,
   type PublishTemplateId,
 } from "../../packages/transpilers/index.ts";
 import { UI_TRANSLATIONS } from "../i18n/index.ts";
@@ -88,6 +89,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   const uiLang = useUiStore((s) => s.uiLang);
   const recentDocuments = useUiStore((s) => s.recentDocuments);
   const setShowWelcomeScreen = useUiStore((s) => s.setShowWelcomeScreen);
+  const setShowNewDocWizard = useUiStore((s) => s.setShowNewDocWizard);
   const setSidebarCollapsed = useUiStore((s) => s.setSidebarCollapsed);
   const setSidebarTab = useUiStore((s) => s.setSidebarTab);
   const entries = useDocumentStore((s) => s.entries);
@@ -151,9 +153,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
       <div className="wq-welcome-card-container">
         <header className="wq-welcome-header">
           <div className="wq-welcome-brand-row">
-            <span className="wq-brand-mark" aria-hidden="true" />
+            <img src="/wathiqa-logo.svg" alt="" className="wq-brand-logo is-lg" aria-hidden="true" />
             <span className="wq-welcome-brand-name">{t.brandName}</span>
-            <span className="wq-welcome-version-tag">LaTeX · TikZ · Offline</span>
           </div>
           <h1>{t.welcomeTitle}</h1>
           <p>{t.welcomeSubtitle}</p>
@@ -176,7 +177,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                     {card.badge}
                   </span>
                   <span className="wq-welcome-arrow" aria-hidden="true">
-                    <IconArrowRight size={14} />
+                    <IconArrowRight size={16} />
                   </span>
                 </div>
                 <strong>{card.title}</strong>
@@ -196,7 +197,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               setSidebarTab("files");
             }}
           >
-            <IconFolder size={15} />
+            <IconFolder size={16} />
             <span>{t.welcomeOpenTexBtn}</span>
           </button>
           {onImportDocx && (
@@ -205,7 +206,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               className="wq-welcome-btn wq-welcome-btn-secondary"
               onClick={onImportDocx}
             >
-              <IconFileText size={15} />
+              <IconFileText size={16} />
               <span>{t.welcomeImportDocxBtn}</span>
             </button>
           )}
@@ -214,24 +215,25 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             className="wq-welcome-btn wq-welcome-btn-secondary"
             onClick={() => {
               setShowWelcomeScreen(false);
+              setShowNewDocWizard(true);
+            }}
+          >
+            <IconFileText size={16} />
+            <span>
+              {t.welcomeAllTemplatesBtn} ({PUBLISH_TEMPLATES_CATALOG.length})
+            </span>
+          </button>
+          <button
+            type="button"
+            className="wq-welcome-btn wq-welcome-btn-secondary"
+            onClick={() => {
+              setShowWelcomeScreen(false);
               onStartBlank();
             }}
           >
-            <IconPlus size={15} />
+            <IconPlus size={16} />
             <span>{t.welcomeBlankBtn}</span>
           </button>
-
-          <div className="wq-welcome-shortcuts" aria-hidden="true">
-            <span>
-              <kbd className="wq-kbd-light">Ctrl+K</kbd> {t.btnCommandPalette}
-            </span>
-            <span>
-              <kbd className="wq-kbd-light">F7</kbd> {t.btnPreviewPdf}
-            </span>
-            <span>
-              <kbd className="wq-kbd-light">Ctrl+Shift+E</kbd> Code
-            </span>
-          </div>
         </div>
 
         <div className="wq-welcome-recent-block">
@@ -249,7 +251,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                     }}
                   >
                     <span className="wq-welcome-recent-main">
-                      <IconFileText size={14} />
+                      <IconFileText size={16} />
                       <strong dir="ltr">{item.name}</strong>
                     </span>
                     <span className="wq-welcome-recent-path" dir="ltr">
@@ -262,6 +264,18 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           ) : (
             <p className="wq-welcome-recent-empty">{t.welcomeRecentEmpty}</p>
           )}
+        </div>
+
+        <div className="wq-welcome-footer-shortcuts" aria-hidden="true">
+          <span>
+            <kbd className="wq-kbd-light" dir="ltr">Ctrl+K</kbd> {t.btnCommandPalette}
+          </span>
+          <span>
+            <kbd className="wq-kbd-light" dir="ltr">F5</kbd> {t.btnPreviewPdf}
+          </span>
+          <span>
+            <kbd className="wq-kbd-light" dir="ltr">Ctrl+Shift+E</kbd> Code
+          </span>
         </div>
       </div>
     </section>

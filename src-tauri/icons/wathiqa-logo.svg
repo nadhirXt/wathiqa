@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#162c4a"/>
+      <stop offset="52%" stop-color="#244880"/>
+      <stop offset="100%" stop-color="#2f5fb8"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f2cf7e"/>
+      <stop offset="50%" stop-color="#d4a23a"/>
+      <stop offset="100%" stop-color="#a87921"/>
+    </linearGradient>
+    <linearGradient id="paperGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f1efe9"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="48" y="48" width="928" height="928" rx="220" fill="url(#bgGrad)"/>
+  <rect x="64" y="64" width="896" height="896" rx="206" fill="none" stroke="url(#goldGrad)" stroke-width="14" stroke-opacity="0.82"/>
+  <path d="M276 196 H628 L764 332 V836 C764 858 746 876 724 876 H276 C254 876 236 858 236 836 V236 C236 214 254 196 276 196 Z" fill="#0c192c" fill-opacity="0.34"/>
+  <path d="M268 176 H620 L756 312 V816 C756 838 738 856 716 856 H268 C246 856 228 838 228 816 V216 C228 194 246 176 268 176 Z" fill="url(#paperGrad)"/>
+  <path d="M620 176 V288 C620 301.255 630.745 312 644 312 H756 Z" fill="url(#goldGrad)"/>
+  <rect x="304" y="294" width="248" height="26" rx="13" fill="#244880" fill-opacity="0.85"/>
+  <rect x="304" y="358" width="376" height="18" rx="9" fill="#94a3b8" fill-opacity="0.65"/>
+  <rect x="304" y="404" width="320" height="18" rx="9" fill="#94a3b8" fill-opacity="0.48"/>
+  <path d="M294 504 L388 760 L452 760 L512 588 L572 760 L636 760 L730 504 L658 504 L602 678 L544 508 L480 508 L422 678 L366 504 Z" fill="url(#goldGrad)"/>
+  <circle cx="512" cy="482" r="22" fill="#244880"/>
+  <circle cx="512" cy="482" r="9" fill="#f2cf7e"/>
+</svg>

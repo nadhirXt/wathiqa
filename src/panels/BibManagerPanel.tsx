@@ -25,11 +25,13 @@ export interface BibManagerPanelProps {
   uiLang: UiLang;
   initialBibEntries: readonly BibEntrySummary[];
   initialRawBib?: string;
+  hasCitationsInDoc?: boolean;
   onSaveBibEntries: (
     entries: BibEntry[],
     serializedBib: string,
     style: BibStyleId,
     applyStyleToDoc: boolean,
+    includeUncited?: boolean,
   ) => Promise<void>;
   onInsertCitation: (citeLatex: string) => void;
   onClose: () => void;
@@ -56,6 +58,7 @@ export const BibManagerPanel: React.FC<BibManagerPanelProps> = ({
   uiLang,
   initialBibEntries,
   initialRawBib,
+  hasCitationsInDoc = false,
   onSaveBibEntries,
   onInsertCitation,
   onClose,
@@ -70,6 +73,7 @@ export const BibManagerPanel: React.FC<BibManagerPanelProps> = ({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [bibStyle, setBibStyle] = useState<BibStyleId>("apa");
+  const [includeUncited, setIncludeUncited] = useState<boolean>(!hasCitationsInDoc);
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualType, setManualType] = useState<BibEntryType>("article");
   const [manualAuthor, setManualAuthor] = useState("");
@@ -134,7 +138,7 @@ export const BibManagerPanel: React.FC<BibManagerPanelProps> = ({
 
   const persistList = async (next: BibEntry[], applyStyle = false) => {
     const serialized = serializeBibtexEntries(next);
-    await onSaveBibEntries(next, serialized, bibStyle, applyStyle);
+    await onSaveBibEntries(next, serialized, bibStyle, applyStyle, includeUncited);
   };
 
   const handleLookup = async () => {
@@ -263,6 +267,20 @@ export const BibManagerPanel: React.FC<BibManagerPanelProps> = ({
             <option value="iso690">ISO 690 (alpha)</option>
             <option value="plain">Classique (plain)</option>
           </select>
+          <label className="wq-smart-bib-nocite" title="\nocite{*}">
+            <input
+              type="checkbox"
+              checked={includeUncited}
+              onChange={(e) => setIncludeUncited(e.target.checked)}
+            />
+            <span>
+              {isAr
+                ? "إظهار الكل (\\nocite{*})"
+                : isEn
+                  ? "Show all (\\nocite{*})"
+                  : "Tout afficher (\\nocite{*})"}
+            </span>
+          </label>
         </div>
       }
       footerEnd={

@@ -1,12 +1,12 @@
-# Distribution TinyTeX embarquée (~250 Mo)
+# Distribution TinyTeX embarquée (optionnelle, ~250 Mo)
 
-Ce dossier reçoit la distribution **TinyTeX** autonome bundlée dans les installateurs Wathiqa (`.deb`, `.AppImage`, `.msi`, `.dmg`) afin que le premier PDF compile hors ligne en moins de 30 secondes sur une machine vierge, sans terminal ni configuration.
+Ce dossier peut recevoir une distribution TinyTeX autonome bundlée dans les installateurs Wathiqa (`.deb`, `.AppImage`, `.msi`, `.dmg`) pour compiler hors ligne sur une machine sans TeX Live ni MiKTeX.
 
-Pour peupler ce dossier avant de générer les installateurs `v1.0` :
+Pour peupler ce dossier avant de générer un installateur autonome :
 
 ```bash
 python3 scripts/prepare_tinytex.py --install
 python3 scripts/prepare_tinytex.py --check
 ```
 
-Les binaires TinyTeX (~250 Mo) sont volontairement ignorés par Git (`.gitignore`) ; seul ce fichier est suivi dans le dépôt.
+Les binaires TinyTeX sont ignorés par Git (`.gitignore`). Seul ce fichier est suivi dans le dépôt.

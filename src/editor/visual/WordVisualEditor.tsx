@@ -33,8 +33,19 @@ import {
 } from "../math/activeMathInput.ts";
 import {
   isInlineEquationKind,
+  isNumberedEquationKind,
+  parseLatexEquation,
   type MathEquationKind,
 } from "../math/mathEquationModel.ts";
+import {
+  buildAbstractNodes,
+  type AbstractPresetMode,
+} from "./latexAbstract.ts";
+import {
+  computeVisualPageLabels,
+  parsePageNumberingLatex,
+  type PageNumberingSwitch,
+} from "./latexPageNumbering.ts";
 import type { LatexOutline } from "../outline/latexOutline.ts";
 import type { DocumentClassInfo } from "./latexDocumentActions.ts";
 import {
@@ -45,8 +56,12 @@ import {
   type TiptapJsonNode,
 } from "./latexTiptapCodec.ts";
 import { createWathiqaTiptapExtensions } from "./tiptapExtensions.ts";
-import { VisualEditorContext } from "./VisualNodeViews.tsx";
+import {
+  type WordPageGeometry,
+  VisualEditorContext,
+} from "./VisualNodeViews.tsx";
 import { type DocumentLayoutUpdate, WordRibbon } from "./WordRibbon.tsx";
+import { useUiStore } from "../../stores/useUiStore.ts";
 
 export interface WordVisualEditorHandle {
   jumpToLine: (lineNumber: number) => void;
@@ -127,6 +142,7 @@ export interface WordVisualEditorProps {
   onChange: (nextLatex: string) => void;
   onCursorLineChange?: (line: number) => void;
   onEnsurePackages?: (packages: readonly string[]) => void;
+  onInjectEssentialPackages?: () => void;
   onChangeDocumentFont: (fontName: string) => void;
   onHoverPreviewFont?: (fontName: string | null) => void;
   onChangeArabicFont: (fontName: string) => void;
@@ -203,9 +219,26 @@ function defaultRawLatexForSmartBlock(kind: SmartBlockKind): string {
       return "\\newpage";
     case "appendix":
       return "\\appendix";
+    case "vspace":
+      return "\\vspace{1cm}";
+    case "pagenumbering":
+      return "\\pagenumbering{arabic}";
     case "bibliography":
-      return "\\bibliographystyle{plain}\n\\bibliography{references}";
+      return "\\bibliographystyle{apalike}\n\\bibliography{references}";
   }
+}
+
+function getAppendixLabel(indexZeroBased: number, uiLang: UiLang): string {
+  const letter = String.fromCharCode(65 + (indexZeroBased % 26));
+  if (uiLang === "ar") return `الملحق ${letter}`;
+  if (uiLang === "en") return `Appendix ${letter}`;
+  return `Annexe ${letter}`;
+}
+
+function getAppendixBodyPlaceholder(uiLang: UiLang): string {
+  if (uiLang === "ar") return "أضف محتوى الملحق هنا.";
+  if (uiLang === "en") return "Add appendix content here.";
+  return "Contenu de l'annexe…";
 }
 
 function resolveLineFromSelection(
@@ -249,6 +282,7 @@ export const WordVisualEditor = memo(
     onChange,
     onCursorLineChange,
     onEnsurePackages,
+    onInjectEssentialPackages,
     onChangeDocumentFont,
     onHoverPreviewFont,
     onChangeArabicFont,
@@ -280,10 +314,14 @@ export const WordVisualEditor = memo(
   const pageContainerRef = useRef<HTMLDivElement | null>(null);
   const [pageGridEnabled, setPageGridEnabled] = useState<boolean>(false);
   const [pageGridStepCm, setPageGridStepCm] = useState<0.5 | 1>(0.5);
+  const [observedPageHeightPx, setObservedPageHeightPx] = useState<number>(1123);
+  const [pageNumSwitches, setPageNumSwitches] = useState<PageNumberingSwitch[]>([]);
+  const [numberedEqPositions, setNumberedEqPositions] = useState<number[]>([]);
   const [activeHeading, setActiveHeading] = useState<{
     level: TikzHeadingLevel;
     text: string;
     starred: boolean;
+    addToToc: boolean;
   } | null>(null);
   const lastEmittedLatexRef = useRef<string>(value);
   const onChangeRef = useRef(onChange);
@@ -295,14 +333,23 @@ export const WordVisualEditor = memo(
   effectiveMainLangRef.current = effectiveMainLang;
   themeColorRegistryRef.current = themeColorRegistry;
 
-  const initialParsed = useMemo(
-    () => latexToTiptapDoc(value, { nameToHex: themeColorRegistry?.nameToHex }),
-    [docSessionId],
-  );
+  const initialParsedValueRef = useRef<string>(value);
+  const initialParsed = useMemo(() => {
+    initialParsedValueRef.current = value;
+    return latexToTiptapDoc(value, { nameToHex: themeColorRegistry?.nameToHex });
+  }, [docSessionId]);
+  const initialParsedRef = useRef(initialParsed);
+  initialParsedRef.current = initialParsed;
   const envelopeRef = useRef<LatexDocumentEnvelope>(initialParsed.envelope);
   const [envelopeMeta, setEnvelopeMeta] = useState<LatexDocumentEnvelope>(
     initialParsed.envelope,
   );
+  const [headerTitle, setHeaderTitle] = useState(initialParsed.envelope.titlePreview.title);
+  const [headerAuthor, setHeaderAuthor] = useState(initialParsed.envelope.titlePreview.author);
+  const [headerDate, setHeaderDate] = useState(initialParsed.envelope.titlePreview.date);
+  const headerTitleRef = useRef<HTMLInputElement | null>(null);
+  const headerAuthorRef = useRef<HTMLInputElement | null>(null);
+  const headerDateRef = useRef<HTMLInputElement | null>(null);
 
   const [triggerMenu, setTriggerMenu] = useState<FloatingTriggerMenuState | null>(
     null,
@@ -486,8 +533,19 @@ export const WordVisualEditor = memo(
     [docSessionId],
   );
 
+  const syncedEditorRef = useRef<typeof editor>(null);
+
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
+    if (syncedEditorRef.current !== editor) {
+      syncedEditorRef.current = editor;
+      if (value === initialParsedValueRef.current) {
+        envelopeRef.current = initialParsedRef.current.envelope;
+        setEnvelopeMeta(initialParsedRef.current.envelope);
+        lastEmittedLatexRef.current = value;
+        return;
+      }
+    }
     if (value === lastEmittedLatexRef.current) {
       return;
     }
@@ -517,9 +575,231 @@ export const WordVisualEditor = memo(
     editor.commands.setContent(parsed.doc, { emitUpdate: false });
   }, [editor, value]);
 
+  useEffect(() => {
+    if (document.activeElement !== headerTitleRef.current) {
+      setHeaderTitle(envelopeMeta.titlePreview.title);
+    }
+  }, [envelopeMeta.titlePreview.title]);
+
+  useEffect(() => {
+    if (document.activeElement !== headerAuthorRef.current) {
+      setHeaderAuthor(envelopeMeta.titlePreview.author);
+    }
+  }, [envelopeMeta.titlePreview.author]);
+
+  useEffect(() => {
+    if (document.activeElement !== headerDateRef.current) {
+      setHeaderDate(envelopeMeta.titlePreview.date);
+    }
+  }, [envelopeMeta.titlePreview.date]);
+
+  const addNextAppendixHeading = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
+    const doc = editor.state.doc;
+    let appendixPos = -1;
+    let insertPos = doc.content.size;
+    let headingCountAfter = 0;
+
+    doc.forEach((child, offset) => {
+      if (child.type.name === "smartBlock" && child.attrs.kind === "appendix") {
+        appendixPos = offset;
+      } else if (appendixPos !== -1) {
+        if (child.type.name === "smartBlock" && child.attrs.kind === "bibliography") {
+          insertPos = Math.min(insertPos, offset);
+        } else if (
+          child.type.name === "heading" &&
+          (child.attrs.level === 1 || child.attrs.command === "chapter" || child.attrs.command === "section")
+        ) {
+          headingCountAfter++;
+        }
+      }
+    });
+
+    const cmd = docClassInfo.supportsChapters ? "chapter" : "section";
+    const titleText = getAppendixLabel(headingCountAfter, uiLang);
+    const bodyText = getAppendixBodyPlaceholder(uiLang);
+
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(insertPos, [
+        {
+          type: "heading",
+          attrs: { level: 1, command: cmd, starred: false },
+          content: [{ type: "text", text: titleText }],
+        },
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: bodyText }],
+        },
+      ])
+      .setTextSelection(insertPos + 1 + titleText.length)
+      .run();
+  }, [docClassInfo.supportsChapters, editor, uiLang]);
+
+  const insertAppendixSmart = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
+    let hasAppendix = false;
+    editor.state.doc.forEach((child) => {
+      if (child.type.name === "smartBlock" && child.attrs.kind === "appendix") {
+        hasAppendix = true;
+      }
+    });
+    if (hasAppendix) {
+      addNextAppendixHeading();
+      return;
+    }
+
+    const cmd = docClassInfo.supportsChapters ? "chapter" : "section";
+    const titleText = getAppendixLabel(0, uiLang);
+    const bodyText = getAppendixBodyPlaceholder(uiLang);
+    editor
+      .chain()
+      .focus()
+      .insertContent([
+        {
+          type: "smartBlock",
+          attrs: { kind: "pagebreak", rawLatex: "\\clearpage" },
+        },
+        {
+          type: "smartBlock",
+          attrs: { kind: "appendix", rawLatex: "\\appendix" },
+        },
+        {
+          type: "heading",
+          attrs: { level: 1, command: cmd, starred: false },
+          content: [{ type: "text", text: titleText }],
+        },
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: bodyText }],
+        },
+      ])
+      .run();
+  }, [addNextAppendixHeading, docClassInfo.supportsChapters, editor, uiLang]);
+
+  const insertVerticalSpace = useCallback(
+    (rawLatex: string) => {
+      if (!editor || editor.isDestroyed) return;
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "smartBlock",
+          attrs: { kind: "vspace", rawLatex },
+        })
+        .run();
+    },
+    [editor],
+  );
+
+  const insertHorizontalSpace = useCallback(
+    (rawLatex: string) => {
+      if (!editor || editor.isDestroyed) return;
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "inlineLatexRaw",
+          attrs: { rawLatex },
+        })
+        .run();
+    },
+    [editor],
+  );
+
+  const insertPageNumbering = useCallback(
+    (rawLatex: string) => {
+      if (!editor || editor.isDestroyed) return;
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "smartBlock",
+          attrs: { kind: "pagenumbering", rawLatex },
+        })
+        .run();
+    },
+    [editor],
+  );
+
+  const applyFrontMatterBodyNumbering = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
+    let hasRomanAtTop = false;
+    const firstChild = editor.state.doc.firstChild;
+    if (
+      firstChild &&
+      firstChild.type.name === "smartBlock" &&
+      firstChild.attrs.kind === "pagenumbering"
+    ) {
+      hasRomanAtTop = true;
+    }
+    const chain = editor.chain().focus();
+    if (!hasRomanAtTop) {
+      chain.insertContentAt(0, {
+        type: "smartBlock",
+        attrs: { kind: "pagenumbering", rawLatex: "\\pagenumbering{roman}" },
+      });
+    }
+    chain
+      .insertContent([
+        {
+          type: "smartBlock",
+          attrs: { kind: "pagebreak", rawLatex: "\\clearpage" },
+        },
+        {
+          type: "smartBlock",
+          attrs: { kind: "pagenumbering", rawLatex: "\\pagenumbering{arabic}" },
+        },
+      ])
+      .run();
+  }, [editor]);
+
+  const insertAbstractPreset = useCallback(
+    (mode: AbstractPresetMode, includeKeywords: boolean) => {
+      if (!editor || editor.isDestroyed) return;
+      const isBookClass = docClassInfo.docClass === "book";
+      const nodes = buildAbstractNodes(mode, { includeKeywords, isBookClass });
+      editor.chain().focus().insertContent(nodes).run();
+    },
+    [docClassInfo.docClass, editor],
+  );
+
+  const insertEqRef = useCallback(
+    (label: string) => {
+      if (!editor || editor.isDestroyed || !label.trim()) return;
+      onEnsurePackages?.(["amsmath"]);
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "inlineLatexRaw",
+          attrs: { rawLatex: `\\eqref{${label.trim()}}` },
+        })
+        .run();
+    },
+    [editor, onEnsurePackages],
+  );
+
   const insertSmartBlockNode = useCallback(
     (kind: SmartBlockKind) => {
-      if (!editor) return;
+      if (!editor || editor.isDestroyed) return;
+      if (kind === "appendix") {
+        insertAppendixSmart();
+        return;
+      }
+      if (kind === "bibliography") {
+        let hasBib = false;
+        editor.state.doc.forEach((child) => {
+          if (child.type.name === "smartBlock" && child.attrs.kind === "bibliography") {
+            hasBib = true;
+          }
+        });
+        if (hasBib) {
+          useUiStore.getState().setShowBibManager(true);
+          return;
+        }
+      }
       editor
         .chain()
         .focus()
@@ -529,12 +809,13 @@ export const WordVisualEditor = memo(
         })
         .run();
     },
-    [editor],
+    [editor, insertAppendixSmart],
   );
 
   const insertCalloutBox = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
     editor
-      ?.chain()
+      .chain()
       .focus()
       .insertContent({
         type: "rawLatexBlock",
@@ -548,25 +829,112 @@ export const WordVisualEditor = memo(
     onEnsurePackages?.(["tcolorbox"]);
   }, [editor, onEnsurePackages]);
 
-  const insertTheoremBox = useCallback(() => {
+  const insertAcademicTheorem = useCallback(
+    (
+      kind:
+        | "theorem"
+        | "definition"
+        | "lemma"
+        | "proposition"
+        | "corollary"
+        | "example"
+        | "remark"
+        | "proof",
+    ) => {
+      if (!editor || editor.isDestroyed) return;
+      const bodyPlaceholder =
+        kind === "proof"
+          ? uiLang === "ar"
+            ? "اكتب البرهان هنا."
+            : uiLang === "en"
+              ? "Write the proof here."
+              : "Rédigez la démonstration ici."
+          : uiLang === "ar"
+            ? "اكتب النص هنا."
+            : uiLang === "en"
+              ? "Write the statement here."
+              : "Énoncez le contenu ici.";
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "rawLatexBlock",
+          attrs: {
+            envName: kind,
+            rawLatex: `\\begin{${kind}}\n  ${bodyPlaceholder}\n\\end{${kind}}`,
+          },
+        })
+        .run();
+      onEnsurePackages?.(["amsthm"]);
+    },
+    [editor, onEnsurePackages, uiLang],
+  );
+
+  const insertLink = useCallback(
+    (url: string, text: string) => {
+      if (!editor || editor.isDestroyed || !url.trim()) return;
+      onEnsurePackages?.(["hyperref"]);
+      const safeUrl = url.trim();
+      const rawLatex = text.trim()
+        ? `\\href{${safeUrl}}{${text.trim()}}`
+        : `\\url{${safeUrl}}`;
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "inlineLatexRaw",
+          attrs: { rawLatex },
+        })
+        .run();
+    },
+    [editor, onEnsurePackages],
+  );
+
+  const insertTwoColumns = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
     editor
-      ?.chain()
+      .chain()
       .focus()
       .insertContent({
         type: "rawLatexBlock",
         attrs: {
-          envName: "theorem",
-          rawLatex:
-            "\\begin{theorem}\n  Énoncé du théorème ici.\n\\end{theorem}",
+          envName: "minipage",
+          rawLatex: [
+            "\\noindent\\begin{minipage}[t]{0.48\\textwidth}",
+            "  Colonne gauche.",
+            "\\end{minipage}\\hfill",
+            "\\begin{minipage}[t]{0.48\\textwidth}",
+            "  Colonne droite.",
+            "\\end{minipage}",
+          ].join("\n"),
         },
       })
       .run();
-    onEnsurePackages?.(["amsthm"]);
-  }, [editor, onEnsurePackages]);
+  }, [editor]);
+
+  const insertHorizontalRule = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: "rawLatexBlock",
+        attrs: {
+          envName: "directive",
+          rawLatex: "\\noindent\\rule{\\linewidth}{0.4pt}",
+        },
+      })
+      .run();
+  }, [editor]);
+
+  const insertTheoremBox = useCallback(() => {
+    insertAcademicTheorem("theorem");
+  }, [insertAcademicTheorem]);
 
   const insertArabicBlock = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
     editor
-      ?.chain()
+      .chain()
       .focus()
       .insertContent({
         type: "rawLatexBlock",
@@ -580,8 +948,9 @@ export const WordVisualEditor = memo(
   }, [editor]);
 
   const insertCodeBlock = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
     editor
-      ?.chain()
+      .chain()
       .focus()
       .insertContent({
         type: "rawLatexBlock",
@@ -595,8 +964,9 @@ export const WordVisualEditor = memo(
   }, [editor, onEnsurePackages]);
 
   const insertRawBlock = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
     editor
-      ?.chain()
+      .chain()
       .focus()
       .insertContent({
         type: "rawLatexBlock",
@@ -609,8 +979,9 @@ export const WordVisualEditor = memo(
   }, [editor]);
 
   const insertFootnote = useCallback(() => {
+    if (!editor || editor.isDestroyed) return;
     editor
-      ?.chain()
+      .chain()
       .focus()
       .insertContent({
         type: "inlineLatexRaw",
@@ -628,6 +999,14 @@ export const WordVisualEditor = memo(
       if (item.kind === "slash") {
         editor.chain().focus().deleteRange(range).run();
         switch (item.id) {
+          case "part":
+            editor
+              .chain()
+              .focus()
+              .setHeading({ level: 1 })
+              .updateAttributes("heading", { level: 1, command: "part" })
+              .run();
+            break;
           case "chapter":
             editor
               .chain()
@@ -670,6 +1049,22 @@ export const WordVisualEditor = memo(
                 level: docClassInfo.supportsChapters ? 4 : 3,
                 command: "subsubsection",
               })
+              .run();
+            break;
+          case "paragraph":
+            editor
+              .chain()
+              .focus()
+              .setHeading({ level: 4 })
+              .updateAttributes("heading", { level: 4, command: "paragraph" })
+              .run();
+            break;
+          case "subparagraph":
+            editor
+              .chain()
+              .focus()
+              .setHeading({ level: 4 })
+              .updateAttributes("heading", { level: 4, command: "subparagraph" })
               .run();
             break;
           case "bulletList":
@@ -741,6 +1136,42 @@ export const WordVisualEditor = memo(
           case "appendix":
             insertSmartBlockNode("appendix");
             break;
+          case "vspace":
+            insertVerticalSpace("\\vspace{1cm}");
+            break;
+          case "vfill":
+            insertVerticalSpace("\\vfill");
+            break;
+          case "hspace":
+            insertHorizontalSpace("\\hspace{1cm}");
+            break;
+          case "hfill":
+            insertHorizontalSpace("\\hfill");
+            break;
+          case "bibliography":
+            insertSmartBlockNode("bibliography");
+            break;
+          case "pagenumbering":
+            insertPageNumbering("\\pagenumbering{roman}");
+            break;
+          case "abstract":
+            insertAbstractPreset("fr-en", true);
+            break;
+          case "algorithm":
+            useUiStore.getState().setShowAlgorithmModal(true);
+            break;
+          case "theorem":
+            insertAcademicTheorem("theorem");
+            break;
+          case "definition":
+            insertAcademicTheorem("definition");
+            break;
+          case "lemma":
+            insertAcademicTheorem("lemma");
+            break;
+          case "proof":
+            insertAcademicTheorem("proof");
+            break;
           case "footnote":
             insertFootnote();
             break;
@@ -810,6 +1241,15 @@ export const WordVisualEditor = memo(
           .run();
         return;
       }
+      if (sug.name === "paragraph" || sug.name === "subparagraph") {
+        editor
+          .chain()
+          .focus()
+          .setHeading({ level: 4 })
+          .updateAttributes("heading", { level: 4, command: sug.name })
+          .run();
+        return;
+      }
 
       if (clean.startsWith("\\begin{")) {
         const isMath = /^\\begin\{(equation|align|gather|multline)/.test(clean);
@@ -857,7 +1297,12 @@ export const WordVisualEditor = memo(
       insertCodeBlock,
       insertFootnote,
       insertRawBlock,
+      insertAbstractPreset,
+      insertAcademicTheorem,
+      insertHorizontalSpace,
+      insertPageNumbering,
       insertSmartBlockNode,
+      insertVerticalSpace,
       onChangeDocumentLayout,
       onEnsurePackages,
       onOpenImageTool,
@@ -897,7 +1342,7 @@ export const WordVisualEditor = memo(
         }
       },
       insertLatexBlockAtCursor(latexBlock: string) {
-        if (!editor) return;
+        if (!editor || editor.isDestroyed) return;
         const parsed = latexToTiptapDoc(latexBlock.trim());
         const nodes = (parsed.doc.content ?? []).map((node) => ({
           ...node,
@@ -916,7 +1361,7 @@ export const WordVisualEditor = memo(
         }
       },
       insertEquation(rawLatex: string, kind: MathEquationKind) {
-        if (!editor) return;
+        if (!editor || editor.isDestroyed) return;
         if (isInlineEquationKind(kind)) {
           editor
             .chain()
@@ -941,7 +1386,7 @@ export const WordVisualEditor = memo(
         if (insertIntoActiveMathInput(latex, cursorOffset)) {
           return;
         }
-        if (!editor) return;
+        if (!editor || editor.isDestroyed) return;
         const rawLatex = `$${latex}$`;
         if (isStructure) {
           // +1 pour le délimiteur ouvrant `$`
@@ -957,14 +1402,16 @@ export const WordVisualEditor = memo(
           .run();
       },
       insertNativeTable() {
+        if (!editor || editor.isDestroyed) return;
         editor
-          ?.chain()
+          .chain()
           .focus()
           .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
           .run();
       },
       focus() {
-        editor?.commands.focus();
+        if (!editor || editor.isDestroyed) return;
+        editor.commands.focus();
       },
     }),
     [editor, onEnsurePackages],
@@ -972,11 +1419,42 @@ export const WordVisualEditor = memo(
 
   const openMenuAtCursor = useCallback(
     (kind: "slash" | "backslash") => {
-      if (!editor) return;
+      if (!editor || editor.isDestroyed) return;
       editor.chain().focus().insertContent(kind === "slash" ? "/" : "\\").run();
     },
     [editor],
   );
+
+  const pageGeometry = useMemo<WordPageGeometry>(() => {
+    const widthCm = activePaperSize === "letterpaper" ? 21.59 : 21.0;
+    const heightCm = activePaperSize === "letterpaper" ? 27.94 : 29.7;
+    const marginTopCm = activeMargins4Cm?.top ?? activeMarginsCm ?? 2.5;
+    const marginBottomCm = activeMargins4Cm?.bottom ?? activeMarginsCm ?? 2.5;
+    const marginLeftCm = activeMargins4Cm?.left ?? activeMarginsCm ?? 2.5;
+    const marginRightCm = activeMargins4Cm?.right ?? activeMarginsCm ?? 2.5;
+    const textWidthCm = Math.max(8, widthCm - marginLeftCm - marginRightCm);
+    return {
+      widthCm,
+      heightCm,
+      marginTopCm,
+      marginBottomCm,
+      marginLeftCm,
+      marginRightCm,
+      textWidthCm,
+    };
+  }, [activeMargins4Cm, activeMarginsCm, activePaperSize]);
+
+  useEffect(() => {
+    const el = pageContainerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const updateHeight = () => {
+      setObservedPageHeightPx(el.clientHeight);
+    };
+    updateHeight();
+    const ro = new ResizeObserver(updateHeight);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [docSessionId]);
 
   const visualCtxValue = useMemo(
     () => ({
@@ -986,25 +1464,37 @@ export const WordVisualEditor = memo(
       outline,
       titlePreview: envelopeMeta.titlePreview,
       bibEntriesCount: bibEntries.length,
+      bibEntries,
       themePalette,
       activeDocFont,
       pageGridEnabled,
       pageGridStepCm,
+      pageGeometry,
       pageContainerRef,
       onTogglePageGrid: () => setPageGridEnabled((v) => !v),
       onUpdateTitleMeta,
       onJumpToLine,
       onOpenCoverPageStudio,
       onOpenCodeWindow: onSwitchToCodeMode,
+      onOpenBibManager: () => useUiStore.getState().setShowBibManager(true),
+      onAddAppendixItem: addNextAppendixHeading,
+      getEquationNumber: (pos: number) => {
+        const idx = numberedEqPositions.indexOf(pos);
+        return idx === -1 ? null : idx + 1;
+      },
+      onInsertEqRef: insertEqRef,
       onEditTikzBlock,
       onOpenMathEquationModal,
       onEnsurePackages,
     }),
     [
       activeDocFont,
-      bibEntries.length,
+      addNextAppendixHeading,
+      bibEntries,
       envelopeMeta.titlePreview,
       hasChapters,
+      insertEqRef,
+      numberedEqPositions,
       onEditTikzBlock,
       onEnsurePackages,
       onJumpToLine,
@@ -1013,6 +1503,7 @@ export const WordVisualEditor = memo(
       onSwitchToCodeMode,
       onUpdateTitleMeta,
       outline,
+      pageGeometry,
       pageGridEnabled,
       pageGridStepCm,
       projectTexPath,
@@ -1023,8 +1514,9 @@ export const WordVisualEditor = memo(
 
   // Track active heading (part..subparagraph) for Word-style contextual heading bar + live TikZ preview
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
     const syncHeading = () => {
+      if (!editor || editor.isDestroyed) return;
       if (!editor.isActive("heading")) {
         setActiveHeading(null);
         return;
@@ -1067,6 +1559,7 @@ export const WordVisualEditor = memo(
         level,
         text: node.textContent.trim() || "Titre",
         starred: Boolean(node.attrs.starred),
+        addToToc: Boolean(node.attrs.starred && node.attrs.addToToc),
       });
     };
     syncHeading();
@@ -1104,12 +1597,80 @@ export const WordVisualEditor = memo(
 
   // Exact Word-style A4 (210mm -> ~794px) / Letter (216mm -> ~816px) page geometry & visible margins
   const PX_PER_CM = 37.795;
-  const mTopPx = Math.round((activeMargins4Cm?.top ?? activeMarginsCm ?? 2.5) * PX_PER_CM);
-  const mBottomPx = Math.round((activeMargins4Cm?.bottom ?? activeMarginsCm ?? 2.5) * PX_PER_CM);
-  const mLeftPx = Math.round((activeMargins4Cm?.left ?? activeMarginsCm ?? 2.5) * PX_PER_CM);
-  const mRightPx = Math.round((activeMargins4Cm?.right ?? activeMarginsCm ?? 2.5) * PX_PER_CM);
-  const pageWidthPx = activePaperSize === "letterpaper" ? 816 : 794;
-  const pageMinHeightPx = activePaperSize === "letterpaper" ? 1056 : 1123;
+  const mTopPx = Math.round(pageGeometry.marginTopCm * PX_PER_CM);
+  const mBottomPx = Math.round(pageGeometry.marginBottomCm * PX_PER_CM);
+  const mLeftPx = Math.round(pageGeometry.marginLeftCm * PX_PER_CM);
+  const mRightPx = Math.round(pageGeometry.marginRightCm * PX_PER_CM);
+  const pageWidthPx = Math.round(pageGeometry.widthCm * PX_PER_CM);
+  const pageMinHeightPx = Math.round(pageGeometry.heightCm * PX_PER_CM);
+  const totalVisualPages = Math.max(
+    1,
+    Math.min(60, Math.ceil(Math.max(observedPageHeightPx, pageMinHeightPx) / pageMinHeightPx)),
+  );
+
+  // Recalculate numbered equations (1, 2, 3...) and page-numbering switches
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const syncEqAndPages = () => {
+      if (!editor || editor.isDestroyed) return;
+      const eqPositions: number[] = [];
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === "mathBlock") {
+          const parsed = parseLatexEquation(
+            String(node.attrs.rawLatex ?? ""),
+            String(node.attrs.envName ?? "equation") as MathEquationKind,
+          );
+          if (isNumberedEquationKind(parsed.kind)) {
+            eqPositions.push(pos);
+          }
+        }
+      });
+      setNumberedEqPositions((prev) =>
+        prev.length === eqPositions.length && prev.every((v, i) => v === eqPositions[i])
+          ? prev
+          : eqPositions,
+      );
+
+      const pageEl = pageContainerRef.current;
+      if (pageEl) {
+        const pageRect = pageEl.getBoundingClientRect();
+        const found: PageNumberingSwitch[] = [];
+        pageEl.querySelectorAll<HTMLElement>("[data-pagenum-raw]").forEach((el) => {
+          const raw = el.getAttribute("data-pagenum-raw") ?? "";
+          const spec = parsePageNumberingLatex(raw);
+          if (!spec) return;
+          const relTop = Math.max(0, el.getBoundingClientRect().top - pageRect.top);
+          const pageIndex = Math.max(1, Math.floor(relTop / pageMinHeightPx) + 1);
+          found.push({ pageIndex, spec });
+        });
+        setPageNumSwitches(found);
+      }
+    };
+    syncEqAndPages();
+    editor.on("update", syncEqAndPages);
+    return () => {
+      editor.off("update", syncEqAndPages);
+    };
+  }, [editor, pageMinHeightPx, observedPageHeightPx]);
+
+  const visualPageLabels = useMemo(
+    () => computeVisualPageLabels(totalVisualPages, pageNumSwitches),
+    [totalVisualPages, pageNumSwitches],
+  );
+
+  const pageBreakOffsets = useMemo(() => {
+    if (totalVisualPages <= 1) return [];
+    const breaks: Array<{ pageNum: number; prevLabel: string; nextLabel: string; topPx: number }> = [];
+    for (let p = 2; p <= totalVisualPages; p++) {
+      breaks.push({
+        pageNum: p,
+        prevLabel: visualPageLabels[p - 2] ?? String(p - 1),
+        nextLabel: visualPageLabels[p - 1] ?? String(p),
+        topPx: (p - 1) * pageMinHeightPx,
+      });
+    }
+    return breaks;
+  }, [totalVisualPages, visualPageLabels, pageMinHeightPx]);
 
   return (
     <div className={`wq-word-shell ${fullPageMode ? "is-full-page" : ""}`}>
@@ -1137,6 +1698,7 @@ export const WordVisualEditor = memo(
         onChangeBilingualSettings={onChangeBilingualSettings}
         onChangeDocumentLayout={onChangeDocumentLayout}
         onEnsurePackages={onEnsurePackages}
+        onInjectEssentialPackages={onInjectEssentialPackages}
         onOpenImageTool={onOpenImageTool}
         onOpenAdvancedTableTool={onOpenAdvancedTableTool}
         onOpenThemeTab={onOpenThemeTab}
@@ -1150,6 +1712,21 @@ export const WordVisualEditor = memo(
         onTriggerSlashMenu={() => openMenuAtCursor("slash")}
         onTriggerBackslashMenu={() => openMenuAtCursor("backslash")}
         onInsertSmartBlock={insertSmartBlockNode}
+        onInsertVerticalSpace={insertVerticalSpace}
+        onInsertHorizontalSpace={insertHorizontalSpace}
+        onInsertPageNumbering={insertPageNumbering}
+        onApplyFrontMatterBody={applyFrontMatterBodyNumbering}
+        onInsertAbstract={insertAbstractPreset}
+        onOpenNumberedEquation={
+          onOpenMathEquationModal
+            ? () => onOpenMathEquationModal({ initialKind: "equation" })
+            : undefined
+        }
+        onOpenAlgorithmModal={() => useUiStore.getState().setShowAlgorithmModal(true)}
+        onInsertTheorem={insertAcademicTheorem}
+        onInsertLink={insertLink}
+        onInsertTwoColumns={insertTwoColumns}
+        onInsertHorizontalRule={insertHorizontalRule}
         onInsertInlineMath={() =>
           editor
             ?.chain()
@@ -1229,6 +1806,46 @@ export const WordVisualEditor = memo(
               <option value="paragraph">Paragraphe (\paragraph)</option>
               <option value="subparagraph">Sous-paragraphe (\subparagraph)</option>
             </select>
+
+            <button
+              type="button"
+              className={`wq-vis-mini-btn ${activeHeading.starred ? "is-primary" : ""}`}
+              aria-pressed={activeHeading.starred}
+              onClick={() =>
+                editor
+                  .chain()
+                  .focus()
+                  .updateAttributes("heading", {
+                    starred: !activeHeading.starred,
+                    ...(activeHeading.starred ? { addToToc: false } : {}),
+                  })
+                  .run()
+              }
+              title={t.ribbonHeadingStarred}
+            >
+              *
+            </button>
+
+            {activeHeading.starred && (
+              <label
+                className={`wq-vis-mini-btn ${activeHeading.addToToc ? "is-primary" : ""}`}
+                style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}
+                title={t.ribbonHeadingAddToTocTitle}
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(activeHeading.addToToc)}
+                  onChange={(e) =>
+                    editor
+                      .chain()
+                      .focus()
+                      .updateAttributes("heading", { addToToc: e.target.checked })
+                      .run()
+                  }
+                />
+                <span>{t.ribbonAddToTocCheckbox}</span>
+              </label>
+            )}
 
             {uiMode === "simple" ? (
               <button
@@ -1336,7 +1953,7 @@ export const WordVisualEditor = memo(
           style={{
             width: `${pageWidthPx}px`,
             maxWidth: "96%",
-            minHeight: `${pageMinHeightPx}px`,
+            minHeight: `${totalVisualPages * pageMinHeightPx}px`,
             padding: `${mTopPx}px ${mRightPx}px ${mBottomPx}px ${mLeftPx}px`,
           }}
           onDragOver={(e) => {
@@ -1389,6 +2006,30 @@ export const WordVisualEditor = memo(
               borderWidth: "1px 0 0 1px",
             }}
           />
+
+          {pageBreakOffsets.map((brk) => (
+            <div
+              key={brk.pageNum}
+              aria-hidden="true"
+              className="wq-word-sheet-gap"
+              style={{ top: brk.topPx - 12 }}
+            >
+              {brk.prevLabel && (
+                <span className="wq-word-sheet-footer-num">{brk.prevLabel}</span>
+              )}
+              <span className="wq-word-sheet-page-tag">
+                Page {brk.nextLabel || brk.pageNum} / {totalVisualPages}
+              </span>
+            </div>
+          ))}
+          {visualPageLabels[totalVisualPages - 1] && (
+            <div aria-hidden="true" className="wq-word-sheet-last-footer">
+              <span>{visualPageLabels[totalVisualPages - 1]}</span>
+              <span className="wq-word-sheet-total-badge">
+                {totalVisualPages} {totalVisualPages > 1 ? "pages" : "page"}
+              </span>
+            </div>
+          )}
 
           {pageGridEnabled && (
             <div
@@ -1445,24 +2086,57 @@ export const WordVisualEditor = memo(
           {envelopeMeta.hasDocumentEnv &&
             !hasMaketitleBlock &&
             !hasVisualCoverInput &&
-            (envelopeMeta.titlePreview.title || envelopeMeta.titlePreview.author) && (
+            (envelopeMeta.titlePreview.title ||
+              envelopeMeta.titlePreview.author ||
+              envelopeMeta.titlePreview.date) && (
               <div className="wq-word-doc-header" dir="auto">
-                {envelopeMeta.titlePreview.title && (
-                  <div className="wq-word-doc-title">
-                    {envelopeMeta.titlePreview.title}
-                  </div>
-                )}
-                {(envelopeMeta.titlePreview.author ||
-                  envelopeMeta.titlePreview.date) && (
-                  <div className="wq-word-doc-meta">
-                    {[
-                      envelopeMeta.titlePreview.author,
-                      envelopeMeta.titlePreview.date,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </div>
-                )}
+                <input
+                  ref={headerTitleRef}
+                  type="text"
+                  className="wq-word-doc-title-input"
+                  value={headerTitle}
+                  placeholder={
+                    uiLang === "ar"
+                      ? "عنوان المستند…"
+                      : uiLang === "en"
+                        ? "Document title…"
+                        : "Titre du document…"
+                  }
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setHeaderTitle(nextVal);
+                    onUpdateTitleMeta({ title: nextVal });
+                  }}
+                />
+                <div className="wq-word-doc-meta-row">
+                  <input
+                    ref={headerAuthorRef}
+                    type="text"
+                    className="wq-word-doc-meta-input"
+                    value={headerAuthor}
+                    placeholder={
+                      uiLang === "ar" ? "المؤلف…" : uiLang === "en" ? "Author…" : "Auteur(s)…"
+                    }
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setHeaderAuthor(nextVal);
+                      onUpdateTitleMeta({ author: nextVal });
+                    }}
+                  />
+                  <span className="wq-word-doc-meta-sep" aria-hidden="true">·</span>
+                  <input
+                    ref={headerDateRef}
+                    type="text"
+                    className="wq-word-doc-meta-input"
+                    value={headerDate}
+                    placeholder="\\today"
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setHeaderDate(nextVal);
+                      onUpdateTitleMeta({ date: nextVal });
+                    }}
+                  />
+                </div>
               </div>
             )}
 

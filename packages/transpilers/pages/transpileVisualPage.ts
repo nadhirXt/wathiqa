@@ -30,11 +30,16 @@ export interface VisualPageElementBase {
   locked?: boolean;
 }
 
+export type VisualImageShape = "rect" | "circle";
+
 export interface VisualImageElement extends VisualPageElementBase {
   type: "image";
   src: string;
   keepAspectRatio: boolean;
   opacity: number;
+  rotationDeg?: number;
+  shape?: VisualImageShape;
+  naturalAspectRatio?: number;
   borderColor?: string | null;
   borderWidthPt?: number;
   cornerRadiusMm?: number;
@@ -187,6 +192,62 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+export function normalizeRotationDeg(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  let deg = ((value + 180) % 360 + 360) % 360 - 180;
+  if (Object.is(deg, -0) || Math.abs(deg) < 0.05) return 0;
+  if (Math.abs(deg + 180) < 0.05) deg = 180;
+  return Math.round(deg * 10) / 10;
+}
+
+function fmtDeg(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  if (Math.abs(rounded) < 0.05) return "0";
+  return Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(1).replace(/\.0$/, "");
+}
+
+/**
+ * Calcule la largeur/hauteur (mm) conservant le ratio exact d'une image
+ * dans une boîte cible (maxWidthMm × maxHeightMm).
+ */
+export function fitSizeToAspectRatio(
+  naturalWidth: number,
+  naturalHeight: number,
+  maxWidthMm: number,
+  maxHeightMm: number,
+): { widthMm: number; heightMm: number; aspectRatio: number } {
+  const safeMaxW = Math.max(4, Number.isFinite(maxWidthMm) ? maxWidthMm : 36);
+  const safeMaxH = Math.max(4, Number.isFinite(maxHeightMm) ? maxHeightMm : 36);
+  if (
+    !Number.isFinite(naturalWidth) ||
+    !Number.isFinite(naturalHeight) ||
+    naturalWidth <= 0 ||
+    naturalHeight <= 0
+  ) {
+    return {
+      widthMm: roundMm(safeMaxW),
+      heightMm: roundMm(safeMaxH),
+      aspectRatio: safeMaxW / safeMaxH,
+    };
+  }
+  const aspectRatio = naturalWidth / naturalHeight;
+  const boxRatio = safeMaxW / safeMaxH;
+  let widthMm: number;
+  let heightMm: number;
+  if (aspectRatio >= boxRatio) {
+    widthMm = safeMaxW;
+    heightMm = safeMaxW / aspectRatio;
+  } else {
+    heightMm = safeMaxH;
+    widthMm = safeMaxH * aspectRatio;
+  }
+  return {
+    widthMm: roundMm(Math.max(4, widthMm)),
+    heightMm: roundMm(Math.max(4, heightMm)),
+    aspectRatio,
+  };
+}
+
 export function escapeLatexText(raw: string): string {
   return raw
     .replace(/\\/g, "\\textbackslash{}")
@@ -324,38 +385,118 @@ export function transpileVisualPageToLatex(spec: VisualPageSpec): string {
 
     if (el.type === "image") {
       const cleanSrc = sanitizeGraphicPath(el.src);
+      const isPendingSrc = /^(wathiqa-pending:|blob:|data:)/i.test(cleanSrc);
       const cx = x + w / 2;
       const cy = y + h / 2;
+      const hw = w / 2;
+      const hh = h / 2;
       const op = clamp(el.opacity ?? 1, 0.05, 1);
+      const rawRot = normalizeRotationDeg(el.rotationDeg);
+      const hasRot = Math.abs(rawRot) >= 0.05;
+      const tikzRot = fmtDeg(-rawRot);
+      const isCircle = el.shape === "circle";
+      const radiusMm = isCircle ? 0 : clamp(el.cornerRadiusMm ?? 0, 0, Math.min(hw, hh, 40));
+      const needsClip = isCircle || radiusMm > 0.05;
+      const hasBorder = Boolean(el.borderColor && (el.borderWidthPt ?? 0) > 0);
       const nodeOpts = ["anchor=center", "inner sep=0pt", "outer sep=0pt"];
       if (op < 0.999) {
         nodeOpts.push(`opacity=${op.toFixed(2)}`);
       }
-      if (cleanSrc) {
+      if (hasRot) {
+        nodeOpts.push(`rotate=${tikzRot}`);
+      }
+
+      if (!cleanSrc || isPendingSrc) {
+        const phColor = registerColor("#94A3B8", "#94A3B8");
+        const phText = isPendingSrc ? "Logo (enregistrer le .tex)" : "Logo / Image";
+        if (hasRot || isCircle) {
+          const scopeOpts = hasRot
+            ? `[shift={(wathiqaImgC)}, rotate=${tikzRot}]`
+            : `[shift={(wathiqaImgC)}]`;
+          drawLines.push(
+            `  \\path ([xshift=${fmtMm(cx)}mm, yshift=-${fmtMm(cy)}mm]current page.north west) coordinate (wathiqaImgC);`
+          );
+          drawLines.push(`  \\begin{scope}${scopeOpts}`);
+          if (isCircle) {
+            drawLines.push(
+              `    \\draw[draw=${phColor}, dashed, line width=0.6pt] (0,0) ellipse (${fmtMm(hw)}mm and ${fmtMm(hh)}mm);`
+            );
+          } else {
+            drawLines.push(
+              `    \\draw[draw=${phColor}, dashed, line width=0.6pt] (-${fmtMm(hw)}mm, -${fmtMm(hh)}mm) rectangle (${fmtMm(hw)}mm, ${fmtMm(hh)}mm);`
+            );
+          }
+          const phNodeOpts = hasRot
+            ? `anchor=center, text=${phColor}, font=\\footnotesize, rotate=${tikzRot}`
+            : `anchor=center, text=${phColor}, font=\\footnotesize`;
+          drawLines.push(`    \\node[${phNodeOpts}] at (0,0) {${phText}};`);
+          drawLines.push(`  \\end{scope}`);
+        } else {
+          drawLines.push(
+            `  \\draw[draw=${phColor}, dashed, line width=0.6pt] ([xshift=${fmtMm(x)}mm, yshift=-${fmtMm(y)}mm]current page.north west) rectangle ++(${fmtMm(w)}mm, -${fmtMm(h)}mm);`
+          );
+          drawLines.push(
+            `  \\node[anchor=center, text=${phColor}, font=\\footnotesize] at ([xshift=${fmtMm(cx)}mm, yshift=-${fmtMm(cy)}mm]current page.north west) {${phText}};`
+          );
+        }
+      } else if (!needsClip && !hasRot) {
         const gfxOpts = el.keepAspectRatio
           ? `width=${fmtMm(w)}mm, height=${fmtMm(h)}mm, keepaspectratio`
           : `width=${fmtMm(w)}mm, height=${fmtMm(h)}mm`;
         drawLines.push(
           `  \\node[${nodeOpts.join(", ")}] at ([xshift=${fmtMm(cx)}mm, yshift=-${fmtMm(cy)}mm]current page.north west) {\\includegraphics[${gfxOpts}]{${cleanSrc}}};`
         );
+        if (hasBorder) {
+          const bName = registerColor(el.borderColor, "#1E3A5F");
+          drawLines.push(
+            `  \\draw[draw=${bName}, line width=${fmtPt(el.borderWidthPt ?? 0.8)}pt] ([xshift=${fmtMm(x)}mm, yshift=-${fmtMm(y)}mm]current page.north west) rectangle ++(${fmtMm(w)}mm, -${fmtMm(h)}mm);`
+          );
+        }
       } else {
-        const phColor = registerColor("#94A3B8", "#94A3B8");
+        const gfxOpts = el.keepAspectRatio
+          ? `width=${fmtMm(w)}mm, height=${fmtMm(h)}mm, keepaspectratio`
+          : `width=${fmtMm(w)}mm, height=${fmtMm(h)}mm`;
+        const scopeOpts = hasRot
+          ? `[shift={(wathiqaImgC)}, rotate=${tikzRot}]`
+          : `[shift={(wathiqaImgC)}]`;
         drawLines.push(
-          `  \\draw[draw=${phColor}, dashed, line width=0.6pt] ([xshift=${fmtMm(x)}mm, yshift=-${fmtMm(y)}mm]current page.north west) rectangle ++(${fmtMm(w)}mm, -${fmtMm(h)}mm);`
+          `  \\path ([xshift=${fmtMm(cx)}mm, yshift=-${fmtMm(cy)}mm]current page.north west) coordinate (wathiqaImgC);`
         );
-        drawLines.push(
-          `  \\node[anchor=center, text=${phColor}, font=\\footnotesize] at ([xshift=${fmtMm(cx)}mm, yshift=-${fmtMm(cy)}mm]current page.north west) {Logo / Image};`
-        );
-      }
-      if (el.borderColor && (el.borderWidthPt ?? 0) > 0) {
-        const bName = registerColor(el.borderColor, "#1E3A5F");
-        const rOpt =
-          (el.cornerRadiusMm ?? 0) > 0
-            ? `, rounded corners=${fmtMm(clamp(el.cornerRadiusMm ?? 0, 0, 20))}mm`
-            : "";
-        drawLines.push(
-          `  \\draw[draw=${bName}, line width=${fmtPt(el.borderWidthPt ?? 0.8)}pt${rOpt}] ([xshift=${fmtMm(x)}mm, yshift=-${fmtMm(y)}mm]current page.north west) rectangle ++(${fmtMm(w)}mm, -${fmtMm(h)}mm);`
-        );
+        drawLines.push(`  \\begin{scope}${scopeOpts}`);
+        if (needsClip) {
+          drawLines.push(`    \\begin{scope}`);
+          if (isCircle) {
+            drawLines.push(
+              `      \\clip (0,0) ellipse (${fmtMm(hw)}mm and ${fmtMm(hh)}mm);`
+            );
+          } else {
+            drawLines.push(
+              `      \\clip[rounded corners=${fmtMm(radiusMm)}mm] (-${fmtMm(hw)}mm, -${fmtMm(hh)}mm) rectangle (${fmtMm(hw)}mm, ${fmtMm(hh)}mm);`
+            );
+          }
+          drawLines.push(
+            `      \\node[${nodeOpts.join(", ")}] at (0,0) {\\includegraphics[${gfxOpts}]{${cleanSrc}}};`
+          );
+          drawLines.push(`    \\end{scope}`);
+        } else {
+          drawLines.push(
+            `    \\node[${nodeOpts.join(", ")}] at (0,0) {\\includegraphics[${gfxOpts}]{${cleanSrc}}};`
+          );
+        }
+        if (hasBorder) {
+          const bName = registerColor(el.borderColor, "#1E3A5F");
+          if (isCircle) {
+            drawLines.push(
+              `    \\draw[draw=${bName}, line width=${fmtPt(el.borderWidthPt ?? 0.8)}pt] (0,0) ellipse (${fmtMm(hw)}mm and ${fmtMm(hh)}mm);`
+            );
+          } else {
+            const rOpt = radiusMm > 0.05 ? `, rounded corners=${fmtMm(radiusMm)}mm` : "";
+            drawLines.push(
+              `    \\draw[draw=${bName}, line width=${fmtPt(el.borderWidthPt ?? 0.8)}pt${rOpt}] (-${fmtMm(hw)}mm, -${fmtMm(hh)}mm) rectangle (${fmtMm(hw)}mm, ${fmtMm(hh)}mm);`
+            );
+          }
+        }
+        drawLines.push(`  \\end{scope}`);
       }
       continue;
     }

@@ -4,15 +4,23 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import {
+  ensureTheoremDefinitionsInSource,
+  getVisualPageTexRelPath,
   LATEX_ORIGINAL_MAIN_FONT,
   preparePdfABundle,
   resolveAndInjectAutoPackages,
   transpileThemeToLatex,
+  transpileVisualPageToLatex,
 } from "../../packages/transpilers/index.ts";
+import { persistPendingImagesInSpec } from "../pendingVisualImages.ts";
+import { saveProjectVisualPage } from "../visualPageClient.ts";
 import {
   cancelTexCompilation,
+  cleanAuxFiles,
+  type CleanAuxItem,
   type CompileMode,
   compileTexDocument,
   type EngineChoice,
@@ -24,11 +32,33 @@ import {
 import { applyQuickFixToSource, type QuickFix } from "../diagnosticsClient.ts";
 import type { CodeMirrorHandle } from "../editor/CodeMirrorPane.tsx";
 import {
+  basenameOf,
+  dirnameOf,
+  hasUncommentedDocumentClass,
+  isFileInProjectDir,
+  parseTexRootDirective,
+  relativePathWithinDir,
+  type ResolvedTexRoot,
+  resolveSyncTexTargetPath,
+  resolveTexRoot,
+  sameFsPath,
+  scoreMasterFileName,
+  type TexRootCandidate,
+} from "../editor/project/texRootResolver.ts";
+import {
   analyzeDocumentLanguages,
   syncBilingualPreamble,
 } from "../editor/visual/latexBilingual.ts";
 import type { WordVisualEditorHandle } from "../editor/visual/WordVisualEditor.tsx";
-import { isTauriRuntime, readCompiledPdfBytes } from "../fsClient.ts";
+import {
+  isTauriRuntime,
+  listDirectory,
+  openTexDocument,
+  readCompiledPdfBytes,
+  saveTexDocument,
+} from "../fsClient.ts";
+import { UI_TRANSLATIONS } from "../i18n/index.ts";
+import { formatBytesCompact } from "../panels/logFilter.ts";
 import type { PdfPreviewHandle } from "../preview/PdfPreviewPane.tsx";
 import { useCompilerStore } from "../stores/useCompilerStore.ts";
 import { useDocumentStore } from "../stores/useDocumentStore.ts";
@@ -46,6 +76,7 @@ import {
 } from "../texEnvClient.ts";
 
 export interface CompileSnapshot {
+  masterPath: string;
   content: string;
   ephemeralThemeTex: string | null;
   engineChoice: EngineChoice;
@@ -57,10 +88,19 @@ export interface UseCompilerLifecycleParams {
   pdfPreviewRef: MutableRefObject<PdfPreviewHandle | null>;
 }
 
+export interface CleanAuxPreviewState {
+  projectDir: string;
+  masterStem: string | null;
+  files: CleanAuxItem[];
+  totalBytes: number;
+}
+
 export interface CompilerLifecycleApi {
   skipNextLiveDebounceRef: MutableRefObject<boolean>;
   lastCompiledSnapshotRef: MutableRefObject<CompileSnapshot | null>;
   inFlightSnapshotRef: MutableRefObject<CompileSnapshot | null>;
+  cleanAuxPreview: CleanAuxPreviewState | null;
+  isCleaningAux: boolean;
   applyAutoPackages: (rawContent: string, isReadonly: boolean) => string;
   refreshTexEnvironment: (
     binDir: string,
@@ -76,6 +116,9 @@ export interface CompilerLifecycleApi {
     },
   ) => Promise<void>;
   handleCancelCompile: () => Promise<void>;
+  requestCleanAuxPreview: () => Promise<void>;
+  confirmCleanAux: (onAfterClean?: (dir: string) => Promise<void>) => Promise<void>;
+  cancelCleanAux: () => void;
   handleForwardSyncLine: (targetLine?: number) => Promise<void>;
   jumpToSourceLine: (lineNumber: number, flashHighlight?: boolean) => void;
   handleBackwardSync: (
@@ -102,6 +145,9 @@ export function useCompilerLifecycle({
   const lastCompiledSnapshotRef = useRef<CompileSnapshot | null>(null);
   const inFlightSnapshotRef = useRef<CompileSnapshot | null>(null);
   const activeThemePackagesRef = useRef<readonly string[]>([]);
+  const [cleanAuxPreview, setCleanAuxPreview] =
+    useState<CleanAuxPreviewState | null>(null);
+  const [isCleaningAux, setIsCleaningAux] = useState<boolean>(false);
 
   const docContent = useDocumentStore((s) => s.doc.content);
   const activeThemeConfig = useThemeStore((s) => s.activeThemeConfig);
@@ -176,10 +222,88 @@ export function useCompilerLifecycle({
             .setStatusMsg(`Paquets ajoutés auto : ${addedLabels.join(", ")}`);
         }
       }
-      return res.nextSource;
+      const uiLang = useUiStore.getState().uiLang;
+      return ensureTheoremDefinitionsInSource(res.nextSource, uiLang);
     },
     [],
   );
+
+  const resolveMasterForActiveDoc = useCallback(async (): Promise<ResolvedTexRoot> => {
+    const docState = useDocumentStore.getState();
+    const activePath = docState.doc.path;
+    const activeContent = docState.doc.content;
+    const openTabCandidates: TexRootCandidate[] = docState.openTabs
+      .filter((t) => Boolean(t.doc.path))
+      .map((t) => ({
+        path: t.doc.path,
+        content: t.doc.content,
+      }));
+
+    const projectCandidates: TexRootCandidate[] = [];
+    const hasDirective = parseTexRootDirective(activeContent) !== null;
+    if (
+      activePath &&
+      !hasDirective &&
+      !docState.pinnedRootPath &&
+      !hasUncommentedDocumentClass(activeContent) &&
+      isTauriRuntime()
+    ) {
+      const dirsToScan: string[] = [];
+      const curDir = dirnameOf(activePath);
+      if (curDir) dirsToScan.push(curDir);
+      const parentDir = curDir ? dirnameOf(curDir) : "";
+      if (parentDir && !sameFsPath(parentDir, curDir)) {
+        dirsToScan.push(parentDir);
+      }
+
+      const rawPaths: string[] = [];
+      for (const dir of dirsToScan) {
+        try {
+          const [, entries] = await listDirectory(dir);
+          for (const entry of entries) {
+            if (
+              entry.isTex &&
+              !sameFsPath(entry.path, activePath) &&
+              !openTabCandidates.some((c) => sameFsPath(c.path, entry.path)) &&
+              !rawPaths.some((p) => sameFsPath(p, entry.path))
+            ) {
+              rawPaths.push(entry.path);
+            }
+          }
+        } catch {
+          // Scan optionnel non bloquant
+        }
+      }
+
+      rawPaths.sort(
+        (a, b) =>
+          scoreMasterFileName(basenameOf(a)) -
+            scoreMasterFileName(basenameOf(b)) ||
+          a.localeCompare(b),
+      );
+
+      for (const candidatePath of rawPaths.slice(0, 8)) {
+        try {
+          const loaded = await openTexDocument(candidatePath);
+          projectCandidates.push({
+            path: loaded.path,
+            content: loaded.content,
+            hasDocumentClass: hasUncommentedDocumentClass(loaded.content),
+          });
+        } catch {
+          // Ignore les fichiers illisibles
+        }
+      }
+    }
+
+    return resolveTexRoot({
+      activePath,
+      activeContent,
+      pinnedRootPath: docState.pinnedRootPath,
+      openTabs: openTabCandidates,
+      projectCandidates,
+    });
+  }, []);
 
   const runCompilation = useCallback(
     async (
@@ -203,7 +327,7 @@ export function useCompilerLifecycle({
       const compilerState = useCompilerStore.getState();
 
       const reqSeq = ++compileReqSeqRef.current;
-      const targetPath = overrideDoc ? overrideDoc.path : docState.doc.path;
+      let targetPath = overrideDoc ? overrideDoc.path : docState.doc.path;
       let targetContent = overrideDoc
         ? overrideDoc.content
         : docState.doc.content;
@@ -211,8 +335,102 @@ export function useCompilerLifecycle({
         overrideDoc && "ephemeralThemeTex" in overrideDoc
           ? (overrideDoc.ephemeralThemeTex ?? null)
           : (themeState.ephemeralTheme?.themeTex ?? null);
+      const extraEphemeralFiles: Record<string, string> = {};
+      let missingDocClassNotice: string | null = null;
+      let targetIsActiveTab =
+        !overrideDoc ||
+        sameFsPath(overrideDoc.path, docState.doc.path) ||
+        (!overrideDoc.path && !docState.doc.path);
+      let masterIsReadonlyCorpus = docState.doc.isReadonlyCorpus;
 
-      if (!docState.doc.isReadonlyCorpus) {
+      if (!overrideDoc) {
+        const resolvedMaster = await resolveMasterForActiveDoc();
+        if (reqSeq !== compileReqSeqRef.current) {
+          return;
+        }
+        if (resolvedMaster.missingDocumentClassWarning) {
+          missingDocClassNotice =
+            "Attention : aucun \\documentclass détecté — définissez % !TEX root ou épinglez le maître.";
+        }
+
+        const isExternalMaster =
+          Boolean(resolvedMaster.path) &&
+          !sameFsPath(resolvedMaster.path, docState.doc.path);
+
+        if (isExternalMaster) {
+          targetIsActiveTab = false;
+          targetPath = resolvedMaster.path;
+          const masterDir = dirnameOf(resolvedMaster.path);
+          const openMasterTab = useDocumentStore
+            .getState()
+            .openTabs.find((t) => sameFsPath(t.doc.path, resolvedMaster.path));
+
+          if (openMasterTab) {
+            targetContent = openMasterTab.doc.content;
+            masterIsReadonlyCorpus = openMasterTab.doc.isReadonlyCorpus;
+          } else {
+            try {
+              const loadedMaster = await openTexDocument(resolvedMaster.path);
+              targetContent = loadedMaster.content;
+              masterIsReadonlyCorpus = loadedMaster.isReadonlyCorpus;
+            } catch (err) {
+              if (reqSeq === compileReqSeqRef.current) {
+                ui.setErrorMsg(
+                  `Fichier maître introuvable (${resolvedMaster.path}) : ${String(err)}`,
+                );
+                ui.setStatusMsg("Compilation annulée : document maître introuvable.");
+              }
+              return;
+            }
+          }
+
+          if (mode === "full" && masterDir) {
+            const latestTabs = useDocumentStore.getState().openTabs;
+            for (const tab of latestTabs) {
+              if (!tab.isDirty || !tab.doc.path || tab.doc.isReadonlyCorpus) {
+                continue;
+              }
+              const belongsToProject =
+                sameFsPath(tab.doc.path, resolvedMaster.path) ||
+                isFileInProjectDir(masterDir, tab.doc.path);
+              if (!belongsToProject) continue;
+              try {
+                const saved = await saveTexDocument({
+                  path: tab.doc.path,
+                  content: tab.doc.content,
+                  lineEnding: tab.doc.lineEnding,
+                  hasBom: tab.doc.hasBom,
+                });
+                useDocumentStore.getState().updateTabAfterSave(tab.id, {
+                  path: saved.path,
+                  fileName: basenameOf(saved.path) || tab.doc.fileName,
+                  sha256: saved.sha256,
+                  savedContent: tab.doc.content,
+                });
+              } catch (saveErr) {
+                if (reqSeq === compileReqSeqRef.current) {
+                  ui.setErrorMsg(
+                    `Impossible d'enregistrer ${tab.doc.fileName} avant compilation : ${String(saveErr)}`,
+                  );
+                }
+                return;
+              }
+            }
+          } else if (mode === "live" && masterDir) {
+            const latestTabs = useDocumentStore.getState().openTabs;
+            for (const tab of latestTabs) {
+              if (!tab.isDirty || !tab.doc.path) continue;
+              if (sameFsPath(tab.doc.path, resolvedMaster.path)) continue;
+              const rel = relativePathWithinDir(masterDir, tab.doc.path);
+              if (rel) {
+                extraEphemeralFiles[rel] = tab.doc.content;
+              }
+            }
+          }
+        }
+      }
+
+      if (!masterIsReadonlyCorpus && targetIsActiveTab) {
         const preStats = analyzeDocumentLanguages(targetContent);
         if (
           preStats.hasArabic &&
@@ -263,6 +481,7 @@ export function useCompilerLifecycle({
       }
 
       const compileSnapshot: CompileSnapshot = {
+        masterPath: targetPath,
         content: targetContent,
         ephemeralThemeTex: effectiveEphemeralThemeTex,
         engineChoice: compilerState.engineChoice,
@@ -276,24 +495,65 @@ export function useCompilerLifecycle({
 
       ui.setErrorMsg(null);
       compilerState.setIsCompiling(true);
+      const targetLabel = targetPath ? ` · ${basenameOf(targetPath)}` : "";
       ui.setStatusMsg(
-        mode === "live"
-          ? `Aperçu direct (${effectiveEngine})…`
-          : `Compilation complète (${effectiveEngine})…`,
+        missingDocClassNotice ??
+          (mode === "live"
+            ? `Aperçu direct (${effectiveEngine}${targetLabel})…`
+            : `Compilation complète (${effectiveEngine}${targetLabel})…`),
       );
 
       try {
-        const ephMap = useDocumentStore.getState().ephemeralVisualPages;
-        const ephFiles = Object.keys(ephMap).length > 0 ? ephMap : null;
+        const docState = useDocumentStore.getState();
+        const ephMap: Record<string, string> = { ...docState.ephemeralVisualPages };
+        // Auto-persist any pending memory logos (wathiqa-pending://) before compiling F7
+        if (targetPath && !masterIsReadonlyCorpus && isTauriRuntime()) {
+          for (const rawSpec of Object.values(docState.ephemeralVisualSpecs)) {
+            const hasPending = rawSpec.elements.some(
+              (el) => el.type === "image" && el.src.startsWith("wathiqa-pending://"),
+            );
+            if (!hasPending) continue;
+            try {
+              const { spec, persistedCount } = await persistPendingImagesInSpec(
+                targetPath,
+                rawSpec,
+              );
+              if (persistedCount > 0) {
+                const relPath = getVisualPageTexRelPath(spec.id);
+                const generatedLatex = transpileVisualPageToLatex(spec);
+                ephMap[relPath] = generatedLatex;
+                docState.setEphemeralVisualPage(relPath, generatedLatex, spec);
+                await saveProjectVisualPage({
+                  projectTexPath: targetPath,
+                  spec,
+                  forceOverwriteManual: false,
+                }).catch(() => {});
+              }
+            } catch {
+              // Non-blocking fallback
+            }
+          }
+        }
+        const ephBib = docState.ephemeralBibTex;
+        const mergedEph: Record<string, string> = {
+          ...ephMap,
+          ...extraEphemeralFiles,
+          ...(ephBib && ephBib.trim().length > 0
+            ? { "references.bib": ephBib }
+            : {}),
+        };
+        const ephFiles = Object.keys(mergedEph).length > 0 ? mergedEph : null;
         const res = await compileTexDocument({
           path: targetPath || null,
           content: targetContent,
           engineChoice: compilerState.engineChoice,
           mode,
-          cursorLine: useDocumentStore.getState().cursor.line,
+          cursorLine: targetIsActiveTab
+            ? useDocumentStore.getState().cursor.line
+            : undefined,
           ephemeralThemeTex: effectiveEphemeralThemeTex,
           ephemeralFiles: ephFiles,
-          allowShellEscape: docState.doc.isReadonlyCorpus
+          allowShellEscape: masterIsReadonlyCorpus
             ? false
             : compilerState.allowShellEscape,
           customTexBinDir: compilerState.customTexBinDir || null,
@@ -303,13 +563,17 @@ export function useCompilerLifecycle({
           return;
         }
 
-        useCompilerStore.getState().setLastCompile(res);
+        const nextCompiler = useCompilerStore.getState();
+        nextCompiler.setLastCompile(res);
+        nextCompiler.setLastCompiledMasterPath(targetPath || null);
         if (res.status === "success") {
           lastCompiledSnapshotRef.current = compileSnapshot;
           useUiStore
             .getState()
             .setStatusMsg(
-              `${formatAccelerationLabel(res)} prêt en ${(res.durationMs / 1000).toFixed(2)} s (${res.engine})`,
+              missingDocClassNotice
+                ? `${missingDocClassNotice} (${formatAccelerationLabel(res)} · ${(res.durationMs / 1000).toFixed(2)} s)`
+                : `${formatAccelerationLabel(res)} prêt en ${(res.durationMs / 1000).toFixed(2)} s (${res.engine}${targetLabel})`,
             );
         } else {
           useUiStore
@@ -332,7 +596,7 @@ export function useCompilerLifecycle({
         }
       }
     },
-    [applyAutoPackages],
+    [applyAutoPackages, resolveMasterForActiveDoc],
   );
 
   useEffect(() => {
@@ -361,6 +625,83 @@ export function useCompilerLifecycle({
     } catch (err) {
       useUiStore.getState().setErrorMsg(String(err));
     }
+  }, []);
+
+  const requestCleanAuxPreview = useCallback(async () => {
+    const ui = useUiStore.getState();
+    const t = UI_TRANSLATIONS[ui.uiLang];
+    if (!isTauriRuntime()) {
+      ui.setStatusMsg(t.cleanAuxBrowserNotice);
+      return;
+    }
+    const targetPath =
+      useCompilerStore.getState().lastCompiledMasterPath ||
+      useDocumentStore.getState().doc.path;
+    if (!targetPath) {
+      ui.setStatusMsg(t.cleanAuxNoSavedFile);
+      return;
+    }
+    const projectDir = dirnameOf(targetPath);
+    const masterStem = basenameOf(targetPath).replace(/\.tex$/i, "") || null;
+    try {
+      ui.setErrorMsg(null);
+      const res = await cleanAuxFiles({
+        projectDir,
+        masterStem,
+        dryRun: true,
+      });
+      if (res.files.length === 0) {
+        ui.setStatusMsg(t.cleanAuxEmptyStatus);
+        return;
+      }
+      setCleanAuxPreview({
+        projectDir,
+        masterStem,
+        files: res.files,
+        totalBytes: res.totalBytes,
+      });
+    } catch (err) {
+      ui.setErrorMsg(String(err));
+    }
+  }, []);
+
+  const confirmCleanAux = useCallback(
+    async (onAfterClean?: (dir: string) => Promise<void>) => {
+      if (!cleanAuxPreview || isCleaningAux) return;
+      const ui = useUiStore.getState();
+      const t = UI_TRANSLATIONS[ui.uiLang];
+      setIsCleaningAux(true);
+      try {
+        const res = await cleanAuxFiles({
+          projectDir: cleanAuxPreview.projectDir,
+          masterStem: cleanAuxPreview.masterStem,
+          dryRun: false,
+        });
+        const targetDir = cleanAuxPreview.projectDir;
+        setCleanAuxPreview(null);
+        lastCompiledSnapshotRef.current = null;
+        const compilerStore = useCompilerStore.getState();
+        if (compilerStore.lastCompile && compilerStore.synctexPath) {
+          compilerStore.setLastCompile({
+            ...compilerStore.lastCompile,
+            synctexPath: null,
+          });
+        }
+        await onAfterClean?.(targetDir);
+        ui.setStatusMsg(
+          `${t.cleanAuxDoneStatus} : ${res.deletedCount} fichier(s) (${formatBytesCompact(res.totalBytes)}).`,
+        );
+      } catch (err) {
+        ui.setErrorMsg(String(err));
+      } finally {
+        setIsCleaningAux(false);
+      }
+    },
+    [cleanAuxPreview, isCleaningAux],
+  );
+
+  const cancelCleanAux = useCallback(() => {
+    setCleanAuxPreview(null);
   }, []);
 
   const handleForwardSyncLine = useCallback(async (targetLine?: number) => {
@@ -417,30 +758,44 @@ export function useCompilerLifecycle({
       yPt: number,
       onOpenFile: (filePath: string) => Promise<void>,
     ) => {
-      const synctexPath = useCompilerStore.getState().synctexPath;
+      const compilerState = useCompilerStore.getState();
+      const synctexPath = compilerState.synctexPath;
       if (!synctexPath) {
         return;
       }
-      const docPath = useDocumentStore.getState().doc.path;
+      const activeDocPath = useDocumentStore.getState().doc.path;
+      const masterPath =
+        compilerState.lastCompiledMasterPath || activeDocPath || null;
       try {
         const loc = await synctexBackward({
           synctexPath,
-          userTexPath: docPath || null,
+          userTexPath: masterPath,
           page,
           xPt,
           yPt,
         });
-        if (!loc.isCurrentDocument && loc.filePath) {
-          await onOpenFile(loc.filePath);
+        const resolvedTargetPath = resolveSyncTexTargetPath(
+          loc.filePath,
+          masterPath,
+        );
+        const currentDocPath = useDocumentStore.getState().doc.path;
+        if (
+          resolvedTargetPath &&
+          !sameFsPath(resolvedTargetPath, currentDocPath)
+        ) {
+          await onOpenFile(resolvedTargetPath);
           window.setTimeout(() => {
             jumpToSourceLine(loc.line, true);
-          }, 40);
+          }, 50);
         } else {
           jumpToSourceLine(loc.line, true);
         }
+        const label = resolvedTargetPath
+          ? `${basenameOf(resolvedTargetPath)}:${loc.line}`
+          : `ligne ${loc.line}`;
         useUiStore
           .getState()
-          .setStatusMsg(`SyncTeX : PDF page ${page} → ligne ${loc.line}`);
+          .setStatusMsg(`SyncTeX : PDF page ${page} → ${label}`);
       } catch (err) {
         useUiStore.getState().setStatusMsg(String(err));
       }
@@ -620,11 +975,13 @@ export function useCompilerLifecycle({
         isTauriRuntime()
       ) {
         const docContentNow = useDocumentStore.getState().doc.content;
+        const activeDocPath = useDocumentStore.getState().doc.path;
         const curEph = useThemeStore.getState().ephemeralTheme?.themeTex ?? null;
         const compiler = useCompilerStore.getState();
         const matchesSnapshot = (snap: CompileSnapshot | null) =>
           Boolean(
             snap &&
+              snap.masterPath === activeDocPath &&
               snap.content === docContentNow &&
               snap.ephemeralThemeTex === curEph &&
               snap.engineChoice === compiler.engineChoice,
@@ -648,8 +1005,10 @@ export function useCompilerLifecycle({
   const resetCompileSnapshots = useCallback(() => {
     lastCompiledSnapshotRef.current = null;
     inFlightSnapshotRef.current = null;
-    useCompilerStore.getState().setLastCompile(null);
-    useCompilerStore.getState().setPdfBytes(null);
+    const compiler = useCompilerStore.getState();
+    compiler.setLastCompile(null);
+    compiler.setLastCompiledMasterPath(null);
+    compiler.setPdfBytes(null);
   }, []);
 
   return useMemo(
@@ -657,10 +1016,15 @@ export function useCompilerLifecycle({
       skipNextLiveDebounceRef,
       lastCompiledSnapshotRef,
       inFlightSnapshotRef,
+      cleanAuxPreview,
+      isCleaningAux,
       applyAutoPackages,
       refreshTexEnvironment,
       runCompilation,
       handleCancelCompile,
+      requestCleanAuxPreview,
+      confirmCleanAux,
+      cancelCleanAux,
       handleForwardSyncLine,
       jumpToSourceLine,
       handleBackwardSync,
@@ -673,6 +1037,9 @@ export function useCompilerLifecycle({
     }),
     [
       applyAutoPackages,
+      cancelCleanAux,
+      cleanAuxPreview,
+      confirmCleanAux,
       handleApplyDiagnosticFix,
       handleBackwardSync,
       handleCancelCompile,
@@ -680,8 +1047,10 @@ export function useCompilerLifecycle({
       handleExportPdfA,
       handleForwardSyncLine,
       handleInstallMissingPackage,
+      isCleaningAux,
       jumpToSourceLine,
       refreshTexEnvironment,
+      requestCleanAuxPreview,
       resetCompileSnapshots,
       runCompilation,
       switchWorkspaceView,

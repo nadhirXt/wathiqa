@@ -427,6 +427,12 @@ export async function lookupBibByIdentifier(
   return openLibraryToBibEntry(detected.value, book, existingKeys);
 }
 
+export interface BibliographyBlockSpec {
+  style: BibStyleId;
+  bibBaseName: string;
+  includeUncited: boolean;
+}
+
 /**
  * Retourne le style BibTeX standard correspondant au preset académique choisi.
  */
@@ -444,6 +450,40 @@ export function resolveBibStyleName(style: BibStyleId): string {
   }
 }
 
+export function resolveBibStyleIdFromName(rawName: string): BibStyleId {
+  const low = rawName.trim().toLowerCase();
+  if (low === "apalike" || low === "apa" || low === "apalike-fr") return "apa";
+  if (low === "ieeetr" || low === "ieee" || low === "unsrt") return "ieee";
+  if (low === "alpha" || low === "iso690" || low === "alpha-fr") return "iso690";
+  return "plain";
+}
+
+export function buildBibliographyBlock(spec: BibliographyBlockSpec): string {
+  const styleName = resolveBibStyleName(spec.style);
+  const cleanBase =
+    spec.bibBaseName.replace(/\.bib$/i, "").replace(/[^a-zA-Z0-9._-]/g, "") ||
+    "references";
+  const lines: string[] = [];
+  if (spec.includeUncited) {
+    lines.push("\\nocite{*}");
+  }
+  lines.push(`\\bibliographystyle{${styleName}}`);
+  lines.push(`\\bibliography{${cleanBase}}`);
+  return lines.join("\n");
+}
+
+export function parseBibliographyBlock(rawLatex: string): BibliographyBlockSpec {
+  const styleMatch = /\\bibliographystyle\s*\{([^}]+)\}/.exec(rawLatex);
+  const bibMatch = /\\bibliography\s*\{([^}]+)\}/.exec(rawLatex);
+  const includeUncited = /\\nocite\s*\{\s*\*\s*\}/.test(rawLatex);
+  const rawBase = bibMatch?.[1]?.split(",")[0]?.trim() || "references";
+  return {
+    style: styleMatch?.[1] ? resolveBibStyleIdFromName(styleMatch[1]) : "apa",
+    bibBaseName: rawBase.replace(/\.bib$/i, "") || "references",
+    includeUncited,
+  };
+}
+
 /**
  * Construit une commande `\cite{...}` propre pour une ou plusieurs clés.
  */
@@ -454,21 +494,43 @@ export function buildCiteCommand(keys: readonly string[]): string {
 }
 
 /**
- * Injecte ou met à jour `\bibliographystyle{...}` et `\bibliography{references}`
- * juste avant `\end{document}` (idempotent).
+ * Injecte ou met à jour `\nocite{*}`, `\bibliographystyle{...}` et `\bibliography{references}`
+ * juste avant `\end{document}` (idempotent). Remplace un `\printbibliography` orphelin
+ * lorsque `biblatex` n'est pas chargé.
  */
 export function ensureBibliographyInSource(
   texSource: string,
   style: BibStyleId,
   bibBaseName = "references",
+  opts?: { includeUncited?: boolean },
 ): string {
   const styleName = resolveBibStyleName(style);
-  const cleanBase = bibBaseName.replace(/\.bib$/i, "").replace(/[^a-zA-Z0-9._-]/g, "") || "references";
+  const cleanBase =
+    bibBaseName.replace(/\.bib$/i, "").replace(/[^a-zA-Z0-9._-]/g, "") ||
+    "references";
   const nl = texSource.includes("\r\n") ? "\r\n" : "\n";
   let out = texSource;
+  const hasBiblatex = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bbiblatex\b[^}]*\}/.test(out);
+
+  if (!hasBiblatex && /\\printbibliography(?:\s*\[[^\]]*\])?/.test(out)) {
+    const replacement = buildBibliographyBlock({
+      style,
+      bibBaseName: cleanBase,
+      includeUncited: Boolean(opts?.includeUncited),
+    }).replace(/\n/g, nl);
+    out = out.replace(/\\printbibliography(?:\s*\[[^\]]*\])?/, replacement);
+    return out;
+  }
+
+  if (opts?.includeUncited === false) {
+    out = out.replace(/^[ \t]*\\nocite\s*\{\s*\*\s*\}[ \t]*(?:\r?\n)?/gm, "");
+  }
 
   if (/\\bibliographystyle\{[^}]*\}/.test(out)) {
-    out = out.replace(/\\bibliographystyle\{[^}]*\}/, `\\bibliographystyle{${styleName}}`);
+    out = out.replace(
+      /\\bibliographystyle\{[^}]*\}/,
+      `\\bibliographystyle{${styleName}}`,
+    );
   }
   if (/\\bibliography\{[^}]*\}/.test(out)) {
     if (!/\\bibliographystyle\{[^}]*\}/.test(out)) {
@@ -477,11 +539,22 @@ export function ensureBibliographyInSource(
         `\\bibliographystyle{${styleName}}${nl}\\bibliography{${cleanBase}}`,
       );
     }
+    if (opts?.includeUncited === true && !/\\nocite\s*\{\s*\*\s*\}/.test(out)) {
+      out = out.replace(
+        /\\bibliographystyle\{[^}]*\}/,
+        `\\nocite{*}${nl}\\bibliographystyle{${styleName}}`,
+      );
+    }
     return out;
   }
 
   const endIdx = out.lastIndexOf("\\end{document}");
-  const block = `${nl}\\bibliographystyle{${styleName}}${nl}\\bibliography{${cleanBase}}${nl}`;
+  const blockContent = buildBibliographyBlock({
+    style,
+    bibBaseName: cleanBase,
+    includeUncited: Boolean(opts?.includeUncited),
+  }).replace(/\n/g, nl);
+  const block = `${nl}${blockContent}${nl}`;
   if (endIdx !== -1) {
     return `${out.slice(0, endIdx)}${block}${nl}${out.slice(endIdx)}`;
   }

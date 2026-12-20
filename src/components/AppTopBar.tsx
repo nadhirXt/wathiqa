@@ -1,14 +1,17 @@
 import type React from "react";
-import { memo } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import type { EngineChoice } from "../compilerClient.ts";
 import { UI_TRANSLATIONS } from "../i18n/index.ts";
 import { useCompilerStore } from "../stores/useCompilerStore.ts";
 import { useDocumentStore } from "../stores/useDocumentStore.ts";
-import { useUiStore } from "../stores/useUiStore.ts";
+import { useUiStore, type WorkspaceViewMode } from "../stores/useUiStore.ts";
 import {
+  IconChevronDown,
   IconCode,
   IconCoverPage,
   IconImage,
+  IconMoreHorizontal,
   IconPalette,
   IconPdf,
   IconPlus,
@@ -16,6 +19,7 @@ import {
   IconSearch,
   IconSettings,
   IconSidebar,
+  IconSpellcheck,
   IconTable,
   IconTikz,
 } from "./UiIcons.tsx";
@@ -24,12 +28,18 @@ export interface AppTopBarProps {
   onSave: () => Promise<void>;
   onCancelCompile: () => Promise<void>;
   onCompileFull: () => Promise<void>;
+  onCleanAux: () => Promise<void>;
+  onExportDocx: () => void;
+  onSwitchWorkspaceView: (view: WorkspaceViewMode) => void;
 }
 
 export const AppTopBar: React.FC<AppTopBarProps> = memo(({
   onSave,
   onCancelCompile,
   onCompileFull,
+  onCleanAux,
+  onExportDocx,
+  onSwitchWorkspaceView,
 }) => {
   const {
     fileName,
@@ -49,16 +59,20 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
     })),
   );
 
-  const { isCompiling, allowShellEscape } = useCompilerStore(
-    useShallow((s) => ({
-      isCompiling: s.isCompiling,
-      allowShellEscape: s.allowShellEscape,
-    })),
-  );
+  const { isCompiling, allowShellEscape, engineChoice, setEngineChoice } =
+    useCompilerStore(
+      useShallow((s) => ({
+        isCompiling: s.isCompiling,
+        allowShellEscape: s.allowShellEscape,
+        engineChoice: s.engineChoice,
+        setEngineChoice: s.setEngineChoice,
+      })),
+    );
 
   const {
     uiLang,
     uiMode,
+    workspaceView,
     sidebarCollapsed,
     sidebarTab,
     showCoverPageStudio,
@@ -80,11 +94,16 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
     setShowCodeWindow,
     setShowPdfViewer,
     setShowSpellcheck,
+    setShowHistoryModal,
+    setShowCommentsPanel,
+    setShowExportBundleModal,
+    setShowGlossaryModal,
     setShowTexEnvModal,
   } = useUiStore(
     useShallow((s) => ({
       uiLang: s.uiLang,
       uiMode: s.uiMode,
+      workspaceView: s.workspaceView,
       sidebarCollapsed: s.sidebarCollapsed,
       sidebarTab: s.sidebarTab,
       showCoverPageStudio: s.showCoverPageStudio,
@@ -106,12 +125,42 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
       setShowCodeWindow: s.setShowCodeWindow,
       setShowPdfViewer: s.setShowPdfViewer,
       setShowSpellcheck: s.setShowSpellcheck,
+      setShowHistoryModal: s.setShowHistoryModal,
+      setShowCommentsPanel: s.setShowCommentsPanel,
+      setShowExportBundleModal: s.setShowExportBundleModal,
+      setShowGlossaryModal: s.setShowGlossaryModal,
       setShowTexEnvModal: s.setShowTexEnvModal,
     })),
   );
 
   const t = UI_TRANSLATIONS[uiLang];
   const isPro = uiMode === "pro";
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!toolsMenuOpen) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(ev.target as Node)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        setToolsMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [toolsMenuOpen]);
+
+  useEffect(() => {
+    if (!isPro) setToolsMenuOpen(false);
+  }, [isPro]);
 
   const toggleStylePanel = () => {
     setShowWelcomeScreen(false);
@@ -154,7 +203,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
           onClick={() => setShowWelcomeScreen(true)}
           title={t.welcomeTitle}
         >
-          <span className="wq-brand-mark" aria-hidden="true" />
+          <img src="/wathiqa-logo.svg" alt="" className="wq-brand-logo" aria-hidden="true" />
           <strong>{t.brandName}</strong>
         </button>
 
@@ -182,7 +231,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
             }
             title={t.btnNew}
           >
-            <IconPlus size={15} />
+            <IconPlus size={16} />
             <span className="wq-btn-label">{t.btnNew}</span>
           </button>
           <button
@@ -191,19 +240,20 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
             onClick={() => void onSave()}
             title={`${isReadonlyCorpus || !docPath ? t.btnSaveAs : t.btnSave} (Ctrl+S)`}
           >
-            <IconSave size={15} />
+            <IconSave size={16} />
             <span className="wq-btn-label">
               {isReadonlyCorpus || !docPath ? t.btnSaveAs : t.btnSave}
             </span>
           </button>
           <button
             type="button"
-            className={`wq-btn wq-btn-subtle ${showSpellcheck ? "active" : ""}`}
+            className={`wq-btn wq-btn-icon wq-btn-subtle ${showSpellcheck ? "active" : ""}`}
             aria-pressed={showSpellcheck}
             onClick={() => setShowSpellcheck((v) => !v)}
             title={t.spellPanelTitle}
+            aria-label={t.spellPanelTitle}
           >
-            <span aria-hidden="true">ABC✓</span>
+            <IconSpellcheck size={16} />
           </button>
         </div>
 
@@ -218,7 +268,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
               }}
               title={t.btnImage}
             >
-              <IconImage size={15} />
+              <IconImage size={16} />
               <span className="wq-btn-label-lg">{t.btnImage}</span>
             </button>
 
@@ -228,7 +278,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
               onClick={() => setShowTableEditor(true)}
               title={t.btnTable}
             >
-              <IconTable size={15} />
+              <IconTable size={16} />
               <span className="wq-btn-label-lg">{t.btnTable}</span>
             </button>
 
@@ -239,7 +289,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
               onClick={() => setShowCoverPageStudio(true)}
               title={t.btnCoverPage}
             >
-              <IconCoverPage size={15} />
+              <IconCoverPage size={16} />
               <span className="wq-btn-label-lg">{t.btnCoverPage}</span>
             </button>
 
@@ -252,7 +302,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
               }
               title={t.btnTikz}
             >
-              <IconTikz size={15} />
+              <IconTikz size={16} />
               <span className="wq-btn-label-lg">{t.btnTikz}</span>
             </button>
           </div>
@@ -266,7 +316,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
             onClick={toggleStylePanel}
             title={t.btnDocumentStyle}
           >
-            <IconPalette size={15} />
+            <IconPalette size={16} />
             <span className="wq-btn-label">{t.btnDocumentStyle}</span>
           </button>
 
@@ -277,7 +327,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
             title={`${t.btnCommandPalette} (Ctrl+K)`}
             aria-label={t.btnCommandPalette}
           >
-            <IconSearch size={14} />
+            <IconSearch size={16} />
             <span className="wq-btn-label">{t.btnCommandPalette}</span>
             <kbd className="wq-kbd">Ctrl+K</kbd>
           </button>
@@ -343,6 +393,156 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
 
         <span className="wq-topbar-divider" aria-hidden="true" />
 
+        {isPro && (
+          <>
+            <div
+              className="wq-view-switch"
+              role="group"
+              aria-label={t.viewSwitchAriaLabel}
+            >
+              <button
+                type="button"
+                className={`wq-mode-btn ${workspaceView === "visual-word" ? "active" : ""}`}
+                aria-pressed={workspaceView === "visual-word"}
+                onClick={() => {
+                  setShowWelcomeScreen(false);
+                  onSwitchWorkspaceView("visual-word");
+                }}
+              >
+                {t.viewWordFull}
+              </button>
+              <button
+                type="button"
+                className={`wq-mode-btn ${workspaceView === "code-split" ? "active" : ""}`}
+                aria-pressed={workspaceView === "code-split"}
+                onClick={() => {
+                  setShowWelcomeScreen(false);
+                  onSwitchWorkspaceView("code-split");
+                }}
+              >
+                {t.viewCodePdf}
+              </button>
+              <button
+                type="button"
+                className={`wq-mode-btn ${workspaceView === "pdf-full" ? "active" : ""}`}
+                aria-pressed={workspaceView === "pdf-full"}
+                onClick={() => {
+                  setShowWelcomeScreen(false);
+                  onSwitchWorkspaceView("pdf-full");
+                }}
+              >
+                {t.viewPdfFull}
+              </button>
+            </div>
+            <select
+              className="wq-select wq-engine-select"
+              value={engineChoice}
+              aria-label={t.engineSelectorTitle}
+              title={t.engineSelectorTitle}
+              onChange={(e) => setEngineChoice(e.target.value as EngineChoice)}
+            >
+              <option value="auto">Auto</option>
+              <option value="pdflatex">pdfLaTeX</option>
+              <option value="lualatex">LuaLaTeX</option>
+              <option value="xelatex">XeLaTeX</option>
+            </select>
+            <div className="wq-topbar-popover-wrap" ref={toolsMenuRef}>
+              <button
+                type="button"
+                className={`wq-btn wq-btn-subtle ${toolsMenuOpen ? "active" : ""}`}
+                aria-expanded={toolsMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setToolsMenuOpen((v) => !v)}
+                title={t.toolsMenuBtn}
+              >
+                <IconMoreHorizontal size={16} />
+                <span className="wq-btn-label">{t.toolsMenuBtn}</span>
+                <IconChevronDown size={14} />
+              </button>
+              {toolsMenuOpen && (
+                <div className="wq-topbar-popover-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      void onCleanAux();
+                    }}
+                    title={t.cleanAuxModalTitle}
+                  >
+                    <span>{t.cleanAuxBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      setShowHistoryModal(true);
+                    }}
+                    title={t.historyModalTitle}
+                  >
+                    <span>{t.historyBtn}</span>
+                    <kbd className="wq-kbd" dir="ltr">Ctrl+Shift+H</kbd>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      setShowCommentsPanel((v) => !v);
+                    }}
+                    title={t.commentsPanelTitle}
+                  >
+                    <span>{t.commentsBtn}</span>
+                    <kbd className="wq-kbd" dir="ltr">Ctrl+Shift+C</kbd>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      setShowGlossaryModal(true);
+                    }}
+                    title={t.glossaryModalTitle}
+                  >
+                    <span>{t.glossaryBtn}</span>
+                    <kbd className="wq-kbd" dir="ltr">Ctrl+Shift+G</kbd>
+                  </button>
+                  <div className="wq-topbar-popover-sep" role="separator" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      setShowExportBundleModal(true);
+                    }}
+                    title={t.exportZipModalTitle}
+                  >
+                    <span>{t.exportZipBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      onExportDocx();
+                    }}
+                    title={t.exportDocxTitle}
+                  >
+                    <span>{t.exportDocxBtn}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
         <button
           type="button"
           className={`wq-btn wq-btn-subtle ${showCodeWindow ? "active" : ""}`}
@@ -353,26 +553,30 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
           }}
           title="</> Code LaTeX Expert (Ctrl+Shift+E)"
         >
-          <IconCode size={15} />
+          <IconCode size={16} />
           <span className="wq-btn-label">Code</span>
         </button>
 
         <button
           type="button"
-          className={`wq-btn wq-btn-compile ${showPdfViewer ? "active" : ""}`}
+          className={`wq-btn wq-btn-compile ${showPdfViewer || (isPro && workspaceView !== "visual-word") ? "active" : ""}`}
           onClick={() => {
             setShowWelcomeScreen(false);
+            if (isPro && workspaceView !== "visual-word") {
+              void onCompileFull();
+              return;
+            }
             const next = !showPdfViewer;
             setShowPdfViewer(next);
             if (next) {
               void onCompileFull();
             }
           }}
-          title={`${t.btnPreviewPdf} (F7)`}
+          title={`${t.compileAndViewF5} (F5 / F7)`}
         >
-          <IconPdf size={15} />
+          <IconPdf size={16} />
           <span>{isCompiling ? t.compilingHeading : t.btnPreviewPdf}</span>
-          <kbd className="wq-kbd">F7</kbd>
+          <kbd className="wq-kbd">F5</kbd>
         </button>
 
         {isPro && (
@@ -381,9 +585,9 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
             className={`wq-btn wq-btn-icon ${!isReadonlyCorpus && allowShellEscape ? "wq-btn-shell-warn" : ""}`}
             onClick={() => setShowTexEnvModal(true)}
             title={t.texEnvBtnTitle}
-            aria-label="Paramètres TeX"
+            aria-label={t.texEnvBtnTitle}
           >
-            <IconSettings size={15} />
+            <IconSettings size={16} />
             {!isReadonlyCorpus && allowShellEscape ? " -shell-escape" : ""}
           </button>
         )}

@@ -32,6 +32,11 @@ Thumbs.db
 .tmp/
 .wathiqa/cache/
 
+# Livrables compiles (publies via GitHub Releases) et brouillons locaux
+releases/
+src-tauri/.wathiqa/
+src-tauri/*.tex
+RECAP_WATHIQA_GEMINI.md
 
 # Binaires TinyTeX embarqués (~250 Mo, générés par scripts/prepare_tinytex.py)
 src-tauri/resources/tinytex/*
