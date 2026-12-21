@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.4] — 2026-12-21
+
+### Added
+- Native OS Save dialogs via `rfd` (`save_exported_binary`) for all 4 exports (`.pdf`, `PDF/A`, `.docx`, `.zip`) across Windows, macOS, and Linux, with atomic writes and protected `corpus/` guard.
+- Automated rich GitHub Release notes extracted directly from `CHANGELOG.md` alongside `SHA256SUMS.txt` verification and first-launch instructions.
+
+### Fixed
+- Production Tauri CSP updated (`frame-src 'self' blob:;`, `font-src 'self' data: blob:;`) so in-app PDF printing works reliably in packaged builds.
+- Added `fonts-texgyre` and `tex-gyre` (plus `fc-cache -f` / `luaotfload-tool --update`) to Ubuntu 22.04 CI so `TeX Gyre Termes Math` and `TeX Gyre Pagella` tests pass 100%.
+
+### Verified
+- Headless Chrome visual verification at `1280×720`, `1366×768`, and `1920×1080` confirming zero overlap/clipping on the minimal 6-item TopBar, Welcome Screen, and StatusBar.
+
 ## [0.1.3] — 2026-12-21
 
 ### Added
