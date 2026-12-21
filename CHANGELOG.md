@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.3] — 2026-12-21
+
+### Added
+- Minimal 6-item editorial TopBar (`Sidebar`, `File+Save`, `Simple/Pro`, `Code`, `PDF`, `⋯` menu) locked to `46px` height — eliminates overlap and clipping on Windows, Linux, and macOS (`760px–4K` and HiDPI scaling).
+- Compact 2-row PDF Preview Drawer with a unified `Export ▾` dropdown (`.pdf`, `PDF/A`, `.docx`, `Print`) and single scrollable toolbar row (`Pages`, page jumper, zoom, `Fit`, `1p/2p`, rotate, theme, find, diagnostics badge).
+- Automated stale-`.aux` cleanup when unsaved drafts change preamble/theme, preventing `\pgfsyspdfmark` errors across template switches.
+
+### Fixed
+- Guaranteed `<stem>/<stem>-theme.tex` persistence on Save / Save As and dual staging (`wathiqa-theme.tex` + `<stem>/<stem>-theme.tex` + legacy fallback copy) in the Rust compiler across Windows, Linux, and macOS.
+- Fixed false `"Image file not found"` diagnostic for missing `.tex`/`.sty`/`.cls`/`.bib` files (now reported accurately as `MISSING_TEX_FILE` in FR/EN/AR).
+- Prevented bare `\\` on empty lines (`There's no line here to end`) when serializing leading, sole, consecutive, or trailing `hardBreak` nodes in Word visual mode.
+- Replaced raw `\today` display on the Word page header with localized `Aujourd'hui` / `Today` / `اليوم` while preserving `\date{\today}` in LaTeX.
+- Added `fonts-freefont-otf` and `fonts-lmodern` to `.github/workflows/ci.yml` so Ubuntu 22.04 LuaLaTeX/`fontspec` tests resolve `FreeSerif` and `Latin Modern Roman`.
+
 ## [0.1.2] — 2026-12-21
 
 ### Added
