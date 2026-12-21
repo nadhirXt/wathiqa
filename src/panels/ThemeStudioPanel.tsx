@@ -3,6 +3,7 @@ import {
   ACADEMIC_PRESET_IDS,
   createThemePreset,
   defaultHeadingLevelStyle,
+  getThemeTexRelPath,
   LATEX_ORIGINAL_MAIN_FONT,
   normalizeHexColor,
   parseThemeConfig,
@@ -212,8 +213,14 @@ export function ThemeStudioPanel({
   const [userThemes, setUserThemes] = useState<SavedUserThemeItem[]>([]);
   const [saveThemeName, setSaveThemeName] = useState<string>("");
   const [libraryNotice, setLibraryNotice] = useState<string | null>(null);
+  const docThemeRelPath = useMemo(
+    () => getThemeTexRelPath(projectTexPath),
+    [projectTexPath],
+  );
   const [rawThemeTexPath, setRawThemeTexPath] = useState<string | null>(
-    projectTexPath ? `${parentDirectoryOf(projectTexPath)}/wathiqa-theme.tex` : null,
+    projectTexPath
+      ? `${parentDirectoryOf(projectTexPath)}/${getThemeTexRelPath(projectTexPath)}`
+      : null,
   );
   const [hashInfo, setHashInfo] = useState<{
     expected: string | null;
@@ -256,7 +263,7 @@ export function ThemeStudioPanel({
         } else {
           setRawThemeTexPath(
             projectTexPath
-              ? `${parentDirectoryOf(projectTexPath)}/wathiqa-theme.tex`
+              ? `${parentDirectoryOf(projectTexPath)}/${getThemeTexRelPath(projectTexPath)}`
               : null,
           );
         }
@@ -645,12 +652,13 @@ export function ThemeStudioPanel({
         injectionMode,
         texBody: transpiled.texBody,
         customMarginsEnabled: config.customMarginsEnabled,
+        themeFile: docThemeRelPath,
       });
       const targetNote =
         injectionMode === "inline_preamble"
           ? "intégré dans le préambule .tex"
           : willSaveExternalToDisk
-            ? "wathiqa-theme.tex"
+            ? docThemeRelPath
             : isReadonlyCorpus
               ? "aperçu /tmp (corpus protégé)"
               : "aperçu /tmp (brouillon)";
@@ -2190,7 +2198,7 @@ export function ThemeStudioPanel({
             setConfig((prev) => ({ ...prev, injectionMode: "external_file" }))
           }
         >
-          wathiqa-theme.tex
+          {docThemeRelPath}
         </button>
         <button
           type="button"

@@ -296,6 +296,8 @@
   display: grid;
   grid-template-columns: 256px minmax(0, 1fr) minmax(380px, 45%);
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .wq-workspace.is-theme-open {
@@ -676,12 +678,16 @@
 }
 
 .wq-workspace.is-pure-word > .wq-sidebar {
-  width: var(--wq-sidebar-width, 256px);
+  width: min(var(--wq-sidebar-width, 256px), 30vw);
+  min-width: 224px;
+  max-width: 420px;
   flex-shrink: 0;
 }
 
 .wq-workspace.is-pure-word.is-theme-open > .wq-sidebar {
-  width: max(var(--wq-sidebar-width, 256px), 310px);
+  width: min(max(var(--wq-sidebar-width, 256px), 310px), 32vw);
+  min-width: 248px;
+  max-width: 420px;
 }
 
 .wq-pane-resize-handle {
@@ -725,21 +731,26 @@
 }
 
 .wq-workspace.is-pure-word > .wq-editor-pane {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 420px;
+  min-width: 320px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 /* Detachable / Resizable Split Code Window */
 .wq-codewin-drawer {
   position: relative;
+  width: min(var(--wq-code-drawer-width, 460px), 40vw);
+  min-width: 280px;
+  max-width: min(680px, 44vw);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   background: var(--bg-inset);
   border-inline-start: 1px solid var(--border-subtle);
   min-height: 0;
+  overflow: hidden;
 }
 
 .wq-codewin-drawer-handle {
@@ -782,25 +793,41 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
+  flex-wrap: nowrap;
+  padding: 6px 8px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .wq-codewin-tabs {
   display: flex;
+  align-items: center;
   gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wq-codewin-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .wq-codewin-tab {
-  padding: 4px 10px;
+  padding: 4px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   font-family: var(--font-mono);
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   transition: background var(--transition-ui), color var(--transition-ui);
 }
@@ -819,7 +846,8 @@
 .wq-codewin-actions {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .wq-codewin-btn {
@@ -875,19 +903,21 @@
 /* On-demand PDF Viewer Drawer / Overlay (F7) */
 .wq-pdf-drawer {
   position: relative;
-  width: min(var(--wq-pdf-drawer-width, 480px), 52vw);
-  max-width: 55vw;
+  width: min(var(--wq-pdf-drawer-width, 460px), 42vw);
+  min-width: 300px;
+  max-width: 46vw;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   background: var(--bg-panel);
   border-inline-start: 1px solid var(--border-subtle);
   min-height: 0;
+  overflow: hidden;
 }
 
 @media (max-width: 1180px) {
   .wq-pdf-drawer:not(.is-fullscreen):not(.is-embedded) {
-    width: min(var(--wq-pdf-drawer-width, 480px), 55vw);
+    width: min(var(--wq-pdf-drawer-width, 440px), 46vw);
   }
   .wq-topbar {
     padding: 6px 10px;
@@ -896,12 +926,16 @@
 }
 
 @media (max-width: 960px) {
+  .wq-workspace.is-pure-word > .wq-editor-pane {
+    min-width: 0;
+  }
   .wq-workspace.is-pure-word:not(.is-sidebar-collapsed) > .wq-sidebar {
     position: fixed;
-    top: 44px;
-    bottom: 26px;
+    top: 48px;
+    bottom: 28px;
     inset-inline-start: 0;
     z-index: 45;
+    width: min(300px, 85vw);
     max-width: min(320px, 85vw);
     box-shadow: var(--shadow-lg);
   }
@@ -951,7 +985,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 12px;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
   font-size: 12px;
@@ -1169,9 +1205,29 @@
 
 /* Lot P2 : Sélecteur moteur Pro & modale nettoyage auxiliaires */
 .wq-engine-select {
+  color-scheme: dark;
   padding: 4px 6px;
   font-size: 11.5px;
-  height: 28px;
+  height: 26px;
+  background-color: var(--bg-surface);
+  color: var(--text-light);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+}
+
+.wq-engine-select option {
+  background-color: var(--bg-panel);
+  color: var(--text-light);
+}
+
+.wq-topbar-popover-engine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .wq-cleanaux-list {

@@ -239,7 +239,8 @@ pub fn detect_tex_engine(source: &str) -> (TexEngine, EngineSource) {
                 || code.contains("\\babelprovide")
                 || code.contains("\\fontspec{")
                 || code.contains("\\input{wathiqa-theme")
-                || code.contains("\\input{./wathiqa-theme"))
+                || code.contains("\\input{./wathiqa-theme")
+                || (code.contains("\\input{") && code.contains("-theme.tex")))
         {
             return (TexEngine::LuaLatex, EngineSource::AutoFontspec);
         }
@@ -829,13 +830,20 @@ impl CompilerManager {
 
         if let Some(preamble) = extract_preamble(&req.content) {
             let mut fmt_input = preamble.as_bytes().to_vec();
-            if preamble.contains("wathiqa-theme") {
+            if preamble.contains("wathiqa-theme") || preamble.contains("-theme.tex") {
                 if let Some(ref eph) = req.ephemeral_theme_tex {
                     fmt_input.extend_from_slice(b"\n%WATHIQA-THEME\n");
                     fmt_input.extend_from_slice(eph.as_bytes());
                 } else {
-                    let theme_disk = prep.cwd.join("wathiqa-theme.tex");
-                    if let Ok(bytes) = fs::read(&theme_disk) {
+                    let stem = crate::fs::doc_stem_from_tex_path(Path::new(&prep.stem));
+                    let new_theme_disk = prep.cwd.join(&stem).join(format!("{stem}-theme.tex"));
+                    let legacy_theme_disk = prep.cwd.join("wathiqa-theme.tex");
+                    let chosen = if new_theme_disk.is_file() {
+                        new_theme_disk
+                    } else {
+                        legacy_theme_disk
+                    };
+                    if let Ok(bytes) = fs::read(&chosen) {
                         fmt_input.extend_from_slice(b"\n%WATHIQA-THEME\n");
                         fmt_input.extend_from_slice(&bytes);
                     }
@@ -1231,7 +1239,10 @@ fn prepare_workspace(
             path: staged_tex_path.display().to_string(),
             source,
         })?;
-        let wrote_eph_theme = !parent.join("wathiqa-theme.tex").is_file()
+        let doc_stem = crate::fs::doc_stem_from_tex_path(Path::new(&orig_stem));
+        let has_disk_theme = parent.join(&doc_stem).join(format!("{doc_stem}-theme.tex")).is_file()
+            || parent.join("wathiqa-theme.tex").is_file();
+        let wrote_eph_theme = !has_disk_theme
             && sync_ephemeral_theme_in_dir(&out_dir, ephemeral_theme_tex)?;
         if !wrote_eph_theme {
             sync_ephemeral_theme_in_dir(&out_dir, None)?;

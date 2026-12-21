@@ -1307,10 +1307,30 @@ export function WordRibbon({
             )}
           </div>
         )}
-        <div className="wq-ribbon-class-pill" dir="ltr">
-          \documentclass{"{"}
-          {docClassInfo.docClass}
-          {"}"}
+        <div
+          className="wq-ribbon-class-pill"
+          dir="auto"
+          title={`\\documentclass{${docClassInfo.docClass}}`}
+        >
+          {(() => {
+            const cls = docClassInfo.docClass.toLowerCase();
+            if (cls === "report") {
+              return uiLang === "ar" ? "تقرير" : uiLang === "en" ? "Report" : "Rapport";
+            }
+            if (cls === "book") {
+              return uiLang === "ar" ? "كتاب" : uiLang === "en" ? "Book" : "Livre";
+            }
+            if (cls === "beamer") {
+              return uiLang === "ar" ? "شرائح" : uiLang === "en" ? "Slides" : "Diapositives";
+            }
+            if (cls === "letter") {
+              return uiLang === "ar" ? "رسالة" : uiLang === "en" ? "Letter" : "Lettre";
+            }
+            if (cls === "article") {
+              return uiLang === "ar" ? "مقال" : "Article";
+            }
+            return cls.charAt(0).toUpperCase() + cls.slice(1);
+          })()}
         </div>
       </div>
 

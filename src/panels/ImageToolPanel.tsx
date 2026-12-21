@@ -11,7 +11,9 @@ import {
   type DirEntryItem,
   importProjectImage,
   isTauriRuntime,
+  pickImageFiles,
 } from "../fsClient.ts";
+import { resolveProjectImagePreview } from "../imagePreviewHelper.ts";
 import {
   getUiDirection,
   UI_TRANSLATIONS,
@@ -29,12 +31,12 @@ interface ImageToolPanelProps {
 }
 
 const PLACEMENT_OPTIONS = [
-  { value: "H", label: "H (Fixe ici — défaut Word)" },
-  { value: "htbp", label: "htbp (Flottant LaTeX auto)" },
-  { value: "h!", label: "h! (Ici en priorité)" },
-  { value: "t", label: "t (Haut de page)" },
-  { value: "b", label: "b (Bas de page)" },
-  { value: "p", label: "p (Page dédiée)" },
+  { value: "H", label: "Fixe ici (défaut Word)" },
+  { value: "htbp", label: "Placement automatique" },
+  { value: "h!", label: "Ici en priorité" },
+  { value: "t", label: "Haut de page" },
+  { value: "b", label: "Bas de page" },
+  { value: "p", label: "Page dédiée" },
 ];
 
 export function ImageToolPanel({
@@ -146,6 +148,46 @@ export function ImageToolPanel({
     [currentSpec],
   );
 
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const active = mode === "single" ? imagePath : leftPath;
+    if (!active || /^example-image/i.test(active)) {
+      setPreviewUrl(null);
+      return;
+    }
+    let alive = true;
+    let revokeFn: (() => void) | undefined;
+    void resolveProjectImagePreview(projectTexPath, active.replace(/\\/g, "/")).then((pv) => {
+      if (!alive) {
+        pv?.revoke?.();
+        return;
+      }
+      revokeFn = pv?.revoke;
+      setPreviewUrl(pv?.url ?? null);
+    });
+    return () => {
+      alive = false;
+      revokeFn?.();
+    };
+  }, [imagePath, leftPath, mode, projectTexPath]);
+
+  const handleBrowseImage = (target: "single" | "left" | "right") => {
+    if (!isTauriRuntime()) return;
+    void pickImageFiles(null, false).then((paths) => {
+      const p = paths[0];
+      if (!p) return;
+      if (target === "single") {
+        setImagePath(p);
+        setLabel(suggestLabelFromImagePath(p));
+      } else if (target === "left") {
+        setLeftPath(p);
+      } else {
+        setRightPath(p);
+      }
+    });
+  };
+
   const resolveMaybeImport = async (raw: string): Promise<string> => {
     const trimmed = raw.trim();
     if (
@@ -242,13 +284,7 @@ export function ImageToolPanel({
           </button>
         </div>
       }
-      footerStart={
-        transpiled.requiredPackages.length > 0 ? (
-          <span dir="ltr">
-            LaTeX : <code>{transpiled.requiredPackages.join(", ")}</code>
-          </span>
-        ) : undefined
-      }
+      footerStart={undefined}
       footerEnd={
         <>
           <button type="button" className="wq-modal-btn" onClick={onClose}>
@@ -295,23 +331,44 @@ export function ImageToolPanel({
       {mode === "single" ? (
         <div className="wq-img-grid">
           <label>
-            Fichier image (ou glisser-déposer sur la fenêtre)
-            <input
-              type="text"
-              dir="ltr"
-              value={imagePath}
-              onChange={(e) => {
-                setImagePath(e.target.value);
-                setLabel(suggestLabelFromImagePath(e.target.value));
-              }}
-              placeholder="images/graphique.png ou example-image-a"
-            />
+            Fichier image
+            <div style={{ display: "flex", gap: 6 }}>
+              <input
+                type="text"
+                dir="ltr"
+                style={{ flex: 1 }}
+                value={imagePath}
+                onChange={(e) => {
+                  setImagePath(e.target.value);
+                  setLabel(suggestLabelFromImagePath(e.target.value));
+                }}
+                placeholder="Choisir une image…"
+              />
+              {isTauriRuntime() && (
+                <button
+                  type="button"
+                  className="wq-modal-btn is-sm is-primary"
+                  onClick={() => handleBrowseImage("single")}
+                >
+                  Parcourir…
+                </button>
+              )}
+            </div>
           </label>
+
+          {previewUrl && (
+            <div style={{ gridColumn: "1 / -1", textAlign: "center" }}>
+              <img
+                src={previewUrl}
+                alt={caption || imagePath}
+                style={{ maxHeight: 140, maxWidth: "100%", borderRadius: 6, objectFit: "contain" }}
+              />
+            </div>
+          )}
 
           <label>
             <span>
-              Largeur : <strong>{widthPercent} %</strong> de{" "}
-              <code dir="ltr">\textwidth</code>
+              Largeur : <strong>{widthPercent} %</strong>
             </span>
             <input
               type="range"
@@ -329,9 +386,9 @@ export function ImageToolPanel({
               value={alignment}
               onChange={(e) => setAlignment(e.target.value as FigureAlignment)}
             >
-              <option value="center">Centré (\centering)</option>
-              <option value="left">Gauche (\raggedright)</option>
-              <option value="right">Droite (\raggedleft)</option>
+              <option value="center">Centré</option>
+              <option value="left">Gauche</option>
+              <option value="right">Droite</option>
             </select>
           </label>
         </div>
@@ -388,7 +445,7 @@ export function ImageToolPanel({
 
       <div className="wq-img-grid">
         <label>
-          Position flottante
+          Position
           <select
             value={placement}
             onChange={(e) => setPlacement(e.target.value)}
@@ -402,7 +459,7 @@ export function ImageToolPanel({
         </label>
 
         <label>
-          Légende globale (\caption)
+          Légende
           <input
             type="text"
             value={caption}
@@ -411,7 +468,7 @@ export function ImageToolPanel({
         </label>
 
         <label>
-          Étiquette (\label)
+          Référence (optionnelle)
           <input
             type="text"
             dir="ltr"
@@ -431,13 +488,6 @@ export function ImageToolPanel({
           <span>{t.imageCopyOpt}</span>
         </label>
       )}
-
-      <div className="wq-img-code-preview">
-        <div className="wq-log-title">
-          LaTeX (<code dir="ltr">{transpiled.requiredPackages.join(", ")}</code>)
-        </div>
-        <pre dir="ltr">{transpiled.latex}</pre>
-      </div>
     </ModalDialogShell>
   );
 }

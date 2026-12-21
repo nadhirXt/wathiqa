@@ -17,7 +17,11 @@ export interface LatexCodeWindowProps {
   docFileName: string;
   docContent: string;
   themeTexContent: string;
+  themeFileName?: string;
+  themeRelPath?: string;
   coverTexContent?: string;
+  coverFileName?: string;
+  coverRelPath?: string;
   coverIsCustom?: boolean;
   activeTab?: CodeWindowActiveTab;
   uiLang: UiLang;
@@ -54,7 +58,11 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
   docFileName,
   docContent,
   themeTexContent,
+  themeFileName = "wathiqa-theme.tex",
+  themeRelPath,
   coverTexContent,
+  coverFileName = "wathiqa-page-cover.tex",
+  coverRelPath = ".wathiqa/wathiqa-page-cover.tex",
   coverIsCustom = false,
   activeTab: controlledTab,
   uiLang,
@@ -97,7 +105,8 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
       const dx = e.clientX - d.startX;
       const dy = e.clientY - d.startY;
       if (d.kind === "drawer-resize") {
-        setDrawerWidth(Math.max(320, Math.min(920, d.origW - dx)));
+        const maxW = Math.min(Math.floor(window.innerWidth * 0.44), 680);
+        setDrawerWidth(Math.max(280, Math.min(Math.max(280, maxW), d.origW - dx)));
       } else if (d.kind === "float-move") {
         setFloatRect((prev) => ({
           ...prev,
@@ -115,11 +124,27 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
     const onUp = () => {
       dragRef.current = null;
     };
+    const onResize = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      setFloatRect((prev) => {
+        const w = Math.max(320, Math.min(vw - 24, prev.w));
+        const h = Math.max(240, Math.min(vh - 60, prev.h));
+        const x = Math.max(8, Math.min(Math.max(8, vw - w - 8), prev.x));
+        const y = Math.max(44, Math.min(Math.max(44, vh - h - 8), prev.y));
+        if (w === prev.w && h === prev.h && x === prev.x && y === prev.y) {
+          return prev;
+        }
+        return { x, y, w, h };
+      });
+    };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("resize", onResize);
     };
   }, []);
 
@@ -163,10 +188,10 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
           aria-selected={activeTab === "cover"}
           className={`wq-codewin-tab ${activeTab === "cover" ? "active" : ""}`}
           onClick={() => setActiveTab("cover")}
-          title=".wathiqa/wathiqa-page-cover.tex"
+          title={coverRelPath}
         >
           <IconCoverPage size={13} />
-          <span>wathiqa-page-cover.tex</span>
+          <span>{coverFileName}</span>
           {coverIsCustom && (
             <span
               style={{
@@ -194,7 +219,7 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
           className={`wq-codewin-tab ${activeTab === "theme" ? "active" : ""}`}
           onClick={() => setActiveTab("theme")}
         >
-          <span>wathiqa-theme.tex</span>
+          <span>{themeFileName}</span>
         </button>
       </div>
 
@@ -300,7 +325,7 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
             }}
           >
             <span dir="ltr" style={{ fontSize: 11.5 }}>
-              <code>.wathiqa/wathiqa-page-cover.tex</code>
+              <code>{coverRelPath}</code>
               {coverIsCustom ? " · custom" : ""}
             </span>
             <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
@@ -362,7 +387,7 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
       ) : (
         <div className="wq-codewin-theme-readonly" dir="ltr">
           <div className="wq-codewin-theme-note">
-            Fichier de présentation généré automatiquement (`.wathiqa/wathiqa-theme.tex`) — séparation stricte Contenu / Style.
+            Fichier de présentation généré automatiquement (<code>{themeRelPath ?? themeFileName}</code>) — séparation stricte Contenu / Style.
           </div>
           <pre className="wq-codewin-theme-pre">{themeTexContent}</pre>
         </div>
@@ -416,7 +441,7 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
     <aside
       className="wq-codewin-drawer"
       aria-label="Panneau latéral Code LaTeX"
-      style={{ width: drawerWidth }}
+      style={{ "--wq-code-drawer-width": `${drawerWidth}px` } as React.CSSProperties}
     >
       <div
         className="wq-codewin-drawer-handle"

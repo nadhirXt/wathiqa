@@ -198,12 +198,13 @@ export const CoverPageStudioModal: React.FC<CoverPageStudioModalProps> = ({
     [showLatexPreview, activePage]
   );
 
-  // Load existing wathiqa-page-<id>.tex to detect manual expert edits
+  // Load existing <stem>/<stem>-cover.tex (or legacy wathiqa-page-<id>.tex) to detect manual expert edits
   useEffect(() => {
     if (!isOpen || !activePage) return;
     let cancelled = false;
-    const relPath = getVisualPageTexRelPath(activePage.id);
-    const eph = initialEphemeralPages?.[relPath];
+    const relPath = getVisualPageTexRelPath(activePage.id, projectTexPath);
+    const legacyRelPath = getVisualPageTexRelPath(activePage.id);
+    const eph = initialEphemeralPages?.[relPath] ?? initialEphemeralPages?.[legacyRelPath];
 
     const inspectContent = (raw: string) => {
       const check = verifyGeneratedLatex(raw);
@@ -215,7 +216,9 @@ export const CoverPageStudioModal: React.FC<CoverPageStudioModalProps> = ({
 
     if (isTauriRuntime() && projectTexPath) {
       const absPath = `${parentDirOf(projectTexPath)}/${relPath}`;
+      const legacyAbsPath = `${parentDirOf(projectTexPath)}/${legacyRelPath}`;
       void openTexDocument(absPath)
+        .catch(() => openTexDocument(legacyAbsPath))
         .then((loaded) => {
           if (!cancelled) inspectContent(loaded.content);
         })
@@ -246,7 +249,7 @@ export const CoverPageStudioModal: React.FC<CoverPageStudioModalProps> = ({
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const relPath = getVisualPageTexRelPath(activePage.id);
+      const relPath = getVisualPageTexRelPath(activePage.id, projectTexPath);
       const header = "% wathiqa-custom-cover (mode libre — non écrasé automatiquement par le Studio)\n";
       const finalLatex = customRawLatex.startsWith("% wathiqa-custom-cover")
         ? customRawLatex
@@ -266,6 +269,7 @@ export const CoverPageStudioModal: React.FC<CoverPageStudioModalProps> = ({
         currentTexContent,
         activePage.id,
         activePage.role,
+        projectTexPath,
       );
       setCustomRawLatex(finalLatex);
       setIsCustomCover(true);
@@ -934,7 +938,7 @@ export const CoverPageStudioModal: React.FC<CoverPageStudioModalProps> = ({
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const relPath = getVisualPageTexRelPath(activePage.id);
+      const relPath = getVisualPageTexRelPath(activePage.id, projectTexPath);
       let pageToSave = activePage;
       if (isTauriRuntime() && projectTexPath && !isReadonlyCorpus) {
         const persisted = await persistPendingImagesInSpec(projectTexPath, activePage);
@@ -956,7 +960,8 @@ export const CoverPageStudioModal: React.FC<CoverPageStudioModalProps> = ({
       const { tex, insertedInput, addedPackages } = ensureVisualPageInputInDocument(
         currentTexContent,
         pageToSave.id,
-        pageToSave.role
+        pageToSave.role,
+        projectTexPath,
       );
 
       const pkgNote =
@@ -1099,7 +1104,7 @@ export const CoverPageStudioModal: React.FC<CoverPageStudioModalProps> = ({
                   return;
                 }
                 if (projectTexPath && onOpenCoverTexInTab) {
-                  const relPath = getVisualPageTexRelPath(activePage.id);
+                  const relPath = getVisualPageTexRelPath(activePage.id, projectTexPath);
                   onOpenCoverTexInTab(`${parentDirOf(projectTexPath)}/${relPath}`);
                 }
               }}
@@ -1174,7 +1179,7 @@ export const CoverPageStudioModal: React.FC<CoverPageStudioModalProps> = ({
         <div className="wq-studio-expert-wrap">
           <div className="wq-studio-expert-bar">
             <span>
-              <strong>{getVisualPageTexRelPath(activePage.id)}</strong> — Mode Expert libre
+              <strong>{getVisualPageTexRelPath(activePage.id, projectTexPath)}</strong> — Mode Expert libre
               ({customRawLatex.split("\n").length} lignes)
             </span>
             <div className="wq-studio-topbar-group">

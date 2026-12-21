@@ -14,6 +14,7 @@ export interface WelcomeScreenProps {
   onCreateFromTemplate: (payload: CreatedProDocumentPayload) => void;
   onStartBlank: () => void;
   onOpenFile: (filePath: string) => Promise<void>;
+  onBrowseOpenFile?: () => Promise<void>;
   onImportDocx?: () => void;
 }
 
@@ -84,6 +85,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onCreateFromTemplate,
   onStartBlank,
   onOpenFile,
+  onBrowseOpenFile,
   onImportDocx,
 }) => {
   const uiLang = useUiStore((s) => s.uiLang);
@@ -192,6 +194,10 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             type="button"
             className="wq-welcome-btn wq-welcome-btn-primary"
             onClick={() => {
+              if (onBrowseOpenFile) {
+                void onBrowseOpenFile();
+                return;
+              }
               setShowWelcomeScreen(false);
               setSidebarCollapsed(false);
               setSidebarTab("files");

@@ -10,6 +10,7 @@ import {
   IconChevronDown,
   IconCode,
   IconCoverPage,
+  IconFolder,
   IconImage,
   IconMoreHorizontal,
   IconPalette,
@@ -26,6 +27,8 @@ import {
 
 export interface AppTopBarProps {
   onSave: () => Promise<void>;
+  onOpenBrowse?: () => Promise<void>;
+  onOpenImagePicker?: () => void;
   onCancelCompile: () => Promise<void>;
   onCompileFull: () => Promise<void>;
   onCleanAux: () => Promise<void>;
@@ -35,6 +38,8 @@ export interface AppTopBarProps {
 
 export const AppTopBar: React.FC<AppTopBarProps> = memo(({
   onSave,
+  onOpenBrowse,
+  onOpenImagePicker,
   onCancelCompile,
   onCompileFull,
   onCleanAux,
@@ -234,6 +239,19 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
             <IconPlus size={16} />
             <span className="wq-btn-label">{t.btnNew}</span>
           </button>
+          {onOpenBrowse && (
+            <button
+              type="button"
+              className="wq-btn wq-btn-subtle"
+              onClick={() => void onOpenBrowse()}
+              title={`${t.welcomeOpenTexBtn} (Ctrl+O)`}
+            >
+              <IconFolder size={16} />
+              <span className="wq-btn-label">
+                {uiLang === "ar" ? "فتح" : uiLang === "en" ? "Open" : "Ouvrir"}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             className={`wq-btn wq-btn-subtle ${isDirty ? "is-dirty" : ""}`}
@@ -263,8 +281,12 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
               type="button"
               className="wq-btn"
               onClick={() => {
-                setDroppedImages([]);
-                setShowImageTool(true);
+                if (onOpenImagePicker) {
+                  onOpenImagePicker();
+                } else {
+                  setDroppedImages([]);
+                  setShowImageTool(true);
+                }
               }}
               title={t.btnImage}
             >
@@ -434,18 +456,6 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
                 {t.viewPdfFull}
               </button>
             </div>
-            <select
-              className="wq-select wq-engine-select"
-              value={engineChoice}
-              aria-label={t.engineSelectorTitle}
-              title={t.engineSelectorTitle}
-              onChange={(e) => setEngineChoice(e.target.value as EngineChoice)}
-            >
-              <option value="auto">Auto</option>
-              <option value="pdflatex">pdfLaTeX</option>
-              <option value="lualatex">LuaLaTeX</option>
-              <option value="xelatex">XeLaTeX</option>
-            </select>
             <div className="wq-topbar-popover-wrap" ref={toolsMenuRef}>
               <button
                 type="button"
@@ -461,6 +471,21 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
               </button>
               {toolsMenuOpen && (
                 <div className="wq-topbar-popover-menu" role="menu">
+                  <div className="wq-topbar-popover-engine">
+                    <span>{t.engineSelectorTitle}</span>
+                    <select
+                      className="wq-select wq-engine-select"
+                      value={engineChoice}
+                      aria-label={t.engineSelectorTitle}
+                      onChange={(e) => setEngineChoice(e.target.value as EngineChoice)}
+                    >
+                      <option value="auto">Auto</option>
+                      <option value="pdflatex">pdfLaTeX</option>
+                      <option value="lualatex">LuaLaTeX</option>
+                      <option value="xelatex">XeLaTeX</option>
+                    </select>
+                  </div>
+                  <div className="wq-topbar-popover-sep" role="separator" />
                   <button
                     type="button"
                     role="menuitem"

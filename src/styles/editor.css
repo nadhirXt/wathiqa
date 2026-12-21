@@ -14,6 +14,10 @@
 
 .wq-word-ribbon {
   flex-shrink: 0;
+  container-type: inline-size;
+  container-name: word-ribbon;
+  min-width: 0;
+  max-width: 100%;
   background: var(--bg-ribbon);
   border-bottom: 1px solid var(--border-light);
   padding: 6px 10px;
@@ -28,7 +32,9 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .wq-ribbon-table-bar {
@@ -39,7 +45,11 @@
 .wq-ribbon-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 2px;
+  row-gap: 4px;
+  min-width: 0;
+  max-width: 100%;
   padding-inline-end: 6px;
   border-inline-end: 1px solid var(--border-light);
 }
@@ -91,6 +101,30 @@
   color: var(--text-editor);
   font-size: 12px;
   padding: 3px 6px;
+  max-width: 136px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+@container word-ribbon (max-width: 680px) {
+  .wq-ribbon-row,
+  .wq-ribbon-table-bar {
+    gap: 4px;
+  }
+  .wq-ribbon-group {
+    padding-inline-end: 4px;
+  }
+  .wq-ribbon-btn {
+    padding: 3px 5px;
+    font-size: 11.5px;
+  }
+  .wq-ribbon-select {
+    max-width: 112px;
+    font-size: 11.5px;
+  }
+  .wq-ribbon-font-select {
+    max-width: 130px;
+  }
 }
 
 .wq-word-scroll {
@@ -972,6 +1006,24 @@
 
 .wq-vis-hidden-directive {
   display: none !important;
+}
+
+/* Cross-OS clean scrollbar & paper-native special block cards */
+.wq-editor-pane {
+  scrollbar-gutter: stable;
+}
+
+.wq-vis-raw-card {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+  border-inline-start: 3px solid var(--accent-primary);
+  background: var(--bg-paper-subtle, #f8fafc);
+  color: var(--text-editor, #1e293b);
+}
+
+.wq-vis-raw-card-header {
+  background: transparent;
+  color: var(--text-editor, #1e293b);
 }
 
 /* Visible Word A4/Letter Margin Crop Marks */

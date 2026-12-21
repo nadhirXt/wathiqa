@@ -161,15 +161,17 @@ pub fn find_wathiqa_dir(file_path: &Path) -> Option<PathBuf> {
 
 /// Vérifie si `file_path` appartient au dossier `corpus/` verrouillé (présence de `manifest.json` dans `corpus/`).
 pub fn is_protected_corpus_path(file_path: &Path) -> bool {
-    let Some(parent) = file_path.parent() else {
-        return false;
-    };
-    let is_named_corpus = parent
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(|n| n == "corpus")
-        .unwrap_or(false);
-    is_named_corpus && parent.join("manifest.json").is_file()
+    for ancestor in file_path.ancestors() {
+        let is_named_corpus = ancestor
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n == "corpus")
+            .unwrap_or(false);
+        if is_named_corpus && ancestor.join("manifest.json").is_file() {
+            return true;
+        }
+    }
+    false
 }
 
 /// Lit un fichier `.tex` en validant strictement son encodage UTF-8 et ses métadonnées de fin de ligne.
@@ -404,12 +406,48 @@ fn sanitize_graphic_filename(raw_name: &str) -> String {
     format!("{final_stem}.{}", ext.to_ascii_lowercase())
 }
 
+pub fn doc_stem_from_tex_path(tex_path: &Path) -> String {
+    let raw = tex_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("document");
+    let mut cleaned = String::with_capacity(raw.len());
+    let mut prev_dash = false;
+    for c in raw.chars() {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            cleaned.push(c);
+            prev_dash = false;
+        } else if c == '-' {
+            if !prev_dash {
+                cleaned.push('-');
+                prev_dash = true;
+            }
+        } else if !prev_dash {
+            cleaned.push('-');
+            prev_dash = true;
+        }
+    }
+    let trimmed = cleaned.trim_matches(|c| c == '-' || c == '_');
+    if trimmed.is_empty() {
+        "document".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 fn write_image_bytes_to_images_dir(
     proj_dir: &Path,
+    doc_stem: Option<&str>,
     raw_name: &str,
     src_bytes: &[u8],
 ) -> Result<ImportedImage, FsError> {
-    let images_dir = proj_dir.join("images");
+    let (images_dir, rel_prefix) = match doc_stem {
+        Some(stem) if !stem.trim().is_empty() => (
+            proj_dir.join(stem).join("images"),
+            format!("{stem}/images"),
+        ),
+        _ => (proj_dir.join("images"), "images".to_string()),
+    };
     fs::create_dir_all(&images_dir).map_err(|source| FsError::Io {
         path: images_dir.display().to_string(),
         source,
@@ -445,7 +483,7 @@ fn write_image_bytes_to_images_dir(
                 source,
             })?;
             return Ok(ImportedImage {
-                latex_path: format!("images/{chosen_name}"),
+                latex_path: format!("{rel_prefix}/{chosen_name}"),
                 full_path: candidate.display().to_string(),
                 copied_to_images_dir: true,
             });
@@ -454,7 +492,7 @@ fn write_image_bytes_to_images_dir(
         if let Ok(existing_bytes) = fs::read(&candidate) {
             if sha256_bytes(&existing_bytes) == src_hash {
                 return Ok(ImportedImage {
-                    latex_path: format!("images/{chosen_name}"),
+                    latex_path: format!("{rel_prefix}/{chosen_name}"),
                     full_path: candidate.display().to_string(),
                     copied_to_images_dir: false,
                 });
@@ -491,7 +529,8 @@ pub fn import_image_to_project(
                     path: src_canonical.display().to_string(),
                     source,
                 })?;
-                return write_image_bytes_to_images_dir(proj_dir, raw_name, &src_bytes);
+                let doc_stem = doc_stem_from_tex_path(&tex_path);
+                return write_image_bytes_to_images_dir(proj_dir, Some(&doc_stem), raw_name, &src_bytes);
             }
 
             // Si l'image est déjà dans un sous-dossier du projet, retourner un chemin relatif
@@ -557,7 +596,160 @@ pub fn import_image_bytes_to_project(
         .parent()
         .ok_or_else(|| FsError::InvalidPath(tex_str.to_string()))?;
 
-    write_image_bytes_to_images_dir(proj_dir, clean_raw_name, bytes)
+    let doc_stem = doc_stem_from_tex_path(&tex_path);
+    write_image_bytes_to_images_dir(proj_dir, Some(&doc_stem), clean_raw_name, bytes)
+}
+
+/// Lit les octets d'une image locale sélectionnée explicitement par l'utilisateur
+/// (utile pour prévisualiser une photo dans un brouillon non encore enregistré).
+pub fn read_local_graphic_bytes(source_path: &Path) -> Result<Vec<u8>, FsError> {
+    if !source_path.is_file() {
+        return Err(FsError::NotFound(source_path.display().to_string()));
+    }
+    let ext = source_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !PREVIEWABLE_GRAPHIC_EXTS.contains(&ext.as_str()) {
+        return Err(FsError::InvalidPath(format!(
+            "Format d'image non supporté : .{ext}"
+        )));
+    }
+    let meta = fs::metadata(source_path).map_err(|source| FsError::Io {
+        path: source_path.display().to_string(),
+        source,
+    })?;
+    if meta.len() > MAX_PROJECT_IMAGE_BYTES {
+        return Err(FsError::InvalidPath(format!(
+            "Image trop volumineuse (> 15 Mio) : {}",
+            source_path.display()
+        )));
+    }
+    fs::read(source_path).map_err(|source| FsError::Io {
+        path: source_path.display().to_string(),
+        source,
+    })
+}
+
+fn copy_dir_files_recursive(src: &Path, dst: &Path) -> Result<usize, FsError> {
+    if !src.is_dir() {
+        return Ok(0);
+    }
+    fs::create_dir_all(dst).map_err(|source| FsError::Io {
+        path: dst.display().to_string(),
+        source,
+    })?;
+    let mut copied = 0usize;
+    let entries = fs::read_dir(src).map_err(|source| FsError::Io {
+        path: src.display().to_string(),
+        source,
+    })?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let target = dst.join(entry.file_name());
+        if p.is_dir() {
+            copied += copy_dir_files_recursive(&p, &target)?;
+        } else if p.is_file() && !target.exists() {
+            fs::copy(&p, &target).map_err(|source| FsError::Io {
+                path: target.display().to_string(),
+                source,
+            })?;
+            copied += 1;
+        }
+    }
+    Ok(copied)
+}
+
+/// Copie les dossiers d'accompagnement (`<old_stem>/` ou anciens `.wathiqa/`, `images/`,
+/// `wathiqa-theme.tex`) vers `<new_dir>/<new_stem>/` lors d'un Enregistrer sous / renommage,
+/// sans supprimer l'ancien dossier (sécurité totale).
+pub fn copy_document_support_assets(
+    old_tex_path: &str,
+    new_tex_path: &str,
+) -> Result<usize, FsError> {
+    let old_path = Path::new(old_tex_path.trim());
+    let new_path = Path::new(new_tex_path.trim());
+    let Some(old_dir) = old_path.parent() else {
+        return Ok(0);
+    };
+    let Some(new_dir) = new_path.parent() else {
+        return Ok(0);
+    };
+    if is_protected_corpus_path(new_path) {
+        return Err(FsError::ReadOnlyCorpus(new_path.display().to_string()));
+    }
+    let old_stem = doc_stem_from_tex_path(old_path);
+    let new_stem = doc_stem_from_tex_path(new_path);
+    if old_dir == new_dir && old_stem == new_stem {
+        return Ok(0);
+    }
+
+    let target_folder = new_dir.join(&new_stem);
+    fs::create_dir_all(&target_folder).map_err(|source| FsError::Io {
+        path: target_folder.display().to_string(),
+        source,
+    })?;
+
+    let mut copied = 0usize;
+
+    // 1. Copy previous <old_stem>/ images & pages JSON
+    let old_folder = old_dir.join(&old_stem);
+    if old_folder.is_dir() {
+        copied += copy_dir_files_recursive(&old_folder.join("images"), &target_folder.join("images"))?;
+        copied += copy_dir_files_recursive(&old_folder.join("pages"), &target_folder.join("pages"))?;
+        for (src_name, dst_name) in [
+            (format!("{old_stem}-cover.tex"), format!("{new_stem}-cover.tex")),
+            (format!("{old_stem}-theme.tex"), format!("{new_stem}-theme.tex")),
+            ("theme.json".to_string(), "theme.json".to_string()),
+        ] {
+            let s = old_folder.join(&src_name);
+            let d = target_folder.join(&dst_name);
+            if s.is_file() && !d.exists() {
+                fs::copy(&s, &d).map_err(|source| FsError::Io {
+                    path: d.display().to_string(),
+                    source,
+                })?;
+                copied += 1;
+            }
+        }
+    }
+
+    // 2. Fallback copy from legacy .wathiqa/ & images/ & wathiqa-theme.tex
+    copied += copy_dir_files_recursive(&old_dir.join("images"), &target_folder.join("images"))?;
+    let legacy_wathiqa = old_dir.join(".wathiqa");
+    if legacy_wathiqa.is_dir() {
+        copied += copy_dir_files_recursive(&legacy_wathiqa.join("pages"), &target_folder.join("pages"))?;
+        let legacy_cover = legacy_wathiqa.join("wathiqa-page-cover.tex");
+        let dst_cover = target_folder.join(format!("{new_stem}-cover.tex"));
+        if legacy_cover.is_file() && !dst_cover.exists() {
+            fs::copy(&legacy_cover, &dst_cover).map_err(|source| FsError::Io {
+                path: dst_cover.display().to_string(),
+                source,
+            })?;
+            copied += 1;
+        }
+        let legacy_theme_json = legacy_wathiqa.join("theme.json");
+        let dst_theme_json = target_folder.join("theme.json");
+        if legacy_theme_json.is_file() && !dst_theme_json.exists() {
+            fs::copy(&legacy_theme_json, &dst_theme_json).map_err(|source| FsError::Io {
+                path: dst_theme_json.display().to_string(),
+                source,
+            })?;
+            copied += 1;
+        }
+    }
+    let legacy_theme_tex = old_dir.join("wathiqa-theme.tex");
+    let dst_theme_tex = target_folder.join(format!("{new_stem}-theme.tex"));
+    if legacy_theme_tex.is_file() && !dst_theme_tex.exists() {
+        fs::copy(&legacy_theme_tex, &dst_theme_tex).map_err(|source| FsError::Io {
+            path: dst_theme_tex.display().to_string(),
+            source,
+        })?;
+        copied += 1;
+    }
+
+    Ok(copied)
 }
 
 const MAX_PROJECT_IMAGE_BYTES: u64 = 15 * 1024 * 1024;
@@ -1017,13 +1209,13 @@ mod tests {
 
         let imported1 =
             import_image_to_project(Some(&tex.display().to_string()), &ext_img1, true).unwrap();
-        assert_eq!(imported1.latex_path, "images/Mon_Graphique_1.png");
+        assert_eq!(imported1.latex_path, "main/images/Mon_Graphique_1.png");
         assert!(imported1.copied_to_images_dir);
 
-        // Réimporter exactement le même contenu réutilise `images/Mon_Graphique_1.png`
+        // Réimporter exactement le même contenu réutilise `main/images/Mon_Graphique_1.png`
         let imported_same =
             import_image_to_project(Some(&tex.display().to_string()), &ext_img1, true).unwrap();
-        assert_eq!(imported_same.latex_path, "images/Mon_Graphique_1.png");
+        assert_eq!(imported_same.latex_path, "main/images/Mon_Graphique_1.png");
 
         // Importer une image DIFFÉRENTE portant le même nom crée `-2.png` au lieu d'écraser !
         let other_dir = dir.join("autre");
@@ -1032,7 +1224,18 @@ mod tests {
         fs::write(&ext_img2, b"DIFFERENT_IMG_DATA").unwrap();
         let imported2 =
             import_image_to_project(Some(&tex.display().to_string()), &ext_img2, true).unwrap();
-        assert_eq!(imported2.latex_path, "images/Mon_Graphique_1-2.png");
+        assert_eq!(imported2.latex_path, "main/images/Mon_Graphique_1-2.png");
+
+        // Rename / Save As copies support folder cleanly into new `<stem>/` without deleting old folder
+        let renamed_tex = proj.join("nadhir.tex");
+        let copied = copy_document_support_assets(
+            &tex.display().to_string(),
+            &renamed_tex.display().to_string(),
+        )
+        .unwrap();
+        assert!(copied >= 2);
+        assert!(proj.join("nadhir/images/Mon_Graphique_1.png").is_file());
+        assert!(proj.join("main/images/Mon_Graphique_1.png").is_file());
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1099,20 +1302,20 @@ mod tests {
         let bytes_v1 = b"\x89PNG\r\n\x1a\nLOGO_V1";
         let first = import_image_bytes_to_project(Some(&tex_str), "Mon Logo ESB.png", bytes_v1)
             .unwrap();
-        assert_eq!(first.latex_path, "images/Mon_Logo_ESB.png");
+        assert_eq!(first.latex_path, "main/images/Mon_Logo_ESB.png");
         assert!(first.copied_to_images_dir);
 
         // Même contenu -> réutilisation sans duplication
         let dup = import_image_bytes_to_project(Some(&tex_str), "Mon Logo ESB.png", bytes_v1)
             .unwrap();
-        assert_eq!(dup.latex_path, "images/Mon_Logo_ESB.png");
+        assert_eq!(dup.latex_path, "main/images/Mon_Logo_ESB.png");
         assert!(!dup.copied_to_images_dir);
 
         // Contenu différent -> suffixe -2
         let bytes_v2 = b"\x89PNG\r\n\x1a\nLOGO_V2";
         let second = import_image_bytes_to_project(Some(&tex_str), "Mon Logo ESB.png", bytes_v2)
             .unwrap();
-        assert_eq!(second.latex_path, "images/Mon_Logo_ESB-2.png");
+        assert_eq!(second.latex_path, "main/images/Mon_Logo_ESB-2.png");
         assert!(second.copied_to_images_dir);
 
         // Extension non supportée refusée

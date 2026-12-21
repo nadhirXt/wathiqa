@@ -109,11 +109,10 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
         />
       )}
       <div className="wq-pdf-drawer-bar">
-        <strong className="wq-pdf-drawer-title">
+        <strong className="wq-pdf-drawer-title" title={t.previewHeading}>
           <IconPdf size={15} />
           <span>
-            Aperçu PDF Typographique (
-            <span dir="ltr">{lastCompile?.engine ?? "LuaLaTeX"}</span>)
+            PDF (<span dir="ltr">{lastCompile?.engine ?? "LuaLaTeX"}</span>)
           </span>
         </strong>
         <div className="wq-pdf-drawer-actions">

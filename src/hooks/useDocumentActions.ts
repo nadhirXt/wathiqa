@@ -16,16 +16,21 @@ import {
   ensureLatexPackages,
   ensureVisualPageInputInDocument,
   exportLatexToDocx,
+  getThemeTexRelPath,
   getVisualPageTexRelPath,
   importDocxToLatex,
   injectEssentialAcademicPackages,
   LATEX_ORIGINAL_MAIN_FONT,
   parseThemeConfig,
+  rewriteDocumentSupportPaths,
+  sanitizeDocStem,
   serializeThemeConfig,
+  suggestLabelFromImagePath,
   type ThemeDocumentKind,
   type TikzHeadingLevel,
   type TikzNumberingDecorationConfig,
   type TocTargetId,
+  transpileFigureLatex,
   transpileThemeToLatex,
   transpileVisualPageToLatex,
   updateIncludegraphicsWidthAtLine,
@@ -58,12 +63,20 @@ import {
 import type { DocumentLayoutUpdate } from "../editor/visual/WordRibbon.tsx";
 import type { WordVisualEditorHandle } from "../editor/visual/WordVisualEditor.tsx";
 import {
+  copyDocumentSupportAssets,
   getFileSha256,
+  importProjectImage,
+  importProjectImageBytes,
   isSupportedGraphicPath,
   isTauriRuntime,
   listDirectory,
   openTexDocument,
   parentDirectoryOf,
+  pickImageFiles,
+  pickOpenTexFile,
+  pickSaveTexFile,
+  readLocalGraphicBytes,
+  saveLastBrowseDir,
   saveTexDocument,
 } from "../fsClient.ts";
 import {
@@ -99,7 +112,14 @@ import {
   saveProjectTheme,
 } from "../themeClient.ts";
 import { saveProjectVisualPage } from "../visualPageClient.ts";
-import { persistPendingImagesInSpec } from "../pendingVisualImages.ts";
+import { resolveFilePreview } from "../imagePreviewHelper.ts";
+import {
+  getPendingVisualImage,
+  isPendingVisualImageSrc,
+  PENDING_VISUAL_IMAGE_PREFIX,
+  persistPendingImagesInSpec,
+  registerPendingVisualImage,
+} from "../pendingVisualImages.ts";
 import type { CompilerLifecycleApi } from "./useCompilerLifecycle.ts";
 
 export interface UseDocumentActionsParams {
@@ -113,6 +133,9 @@ export function useDocumentActions({
   visualEditorRef,
   compiler,
 }: UseDocumentActionsParams) {
+  const handleInsertImagesDirectRef = useRef<
+    ((source: string[] | FileList) => Promise<void>) | null
+  >(null);
   const activeDocPathRef = useRef<string>("");
   const docPath = useDocumentStore((s) => s.doc.path);
   const docContent = useDocumentStore((s) => s.doc.content);
@@ -413,13 +436,7 @@ export function useDocumentActions({
               });
               return;
             }
-            useDocumentStore.getState().setDroppedImages(graphicPaths);
-            ui.setShowImageTool(true);
-            ui.setStatusMsg(
-              graphicPaths.length >= 2
-                ? `${graphicPaths.length} images déposées — mode Côte à côte prêt.`
-                : `Image déposée : ${graphicPaths[0]!.split("/").pop()}`,
-            );
+            void handleInsertImagesDirectRef.current?.(graphicPaths);
           }
         }
       })
@@ -502,21 +519,59 @@ export function useDocumentActions({
         }
       }
       try {
+        const prevPath = doc.path;
+        const isRenameOrMove =
+          Boolean(prevPath) && !sameFsPath(prevPath, targetPath);
+        const nextStem = sanitizeDocStem(targetPath);
+
+        if (isTauriRuntime() && isRenameOrMove && prevPath) {
+          await copyDocumentSupportAssets(prevPath, targetPath);
+        }
+
+        // Persist any pending in-memory body images (`wathiqa-pending://...`) into `<stem>/images/`
+        let contentToSave = rewriteDocumentSupportPaths(doc.content, targetPath);
+        if (isTauriRuntime() && contentToSave.includes(PENDING_VISUAL_IMAGE_PREFIX)) {
+          const pendingMatches = Array.from(
+            new Set(
+              contentToSave.match(/wathiqa-pending:\/\/[^\s}\]]+/g) ?? [],
+            ),
+          );
+          for (const pendingSrc of pendingMatches) {
+            const rec = getPendingVisualImage(pendingSrc);
+            if (!rec) continue;
+            try {
+              const imported = await importProjectImageBytes({
+                projectTexPath: targetPath,
+                fileName: rec.fileName,
+                bytes: rec.bytes,
+              });
+              contentToSave = contentToSave.split(pendingSrc).join(imported.latexPath);
+            } catch {
+              // keep pending ref if write fails
+            }
+          }
+        }
+
         const res = await saveTexDocument({
           path: targetPath,
-          content: doc.content,
+          content: contentToSave,
           lineEnding: doc.lineEnding,
           hasBom: doc.hasBom,
         });
+        saveLastBrowseDir(parentDirectoryOf(res.path));
         const fileName =
           res.path.replace(/\\/g, "/").split("/").pop() ?? doc.fileName;
         let persistedEphemeral = false;
         if (isTauriRuntime()) {
           const handledRelPaths = new Set<string>();
           for (const rawSpec of Object.values(docStore.ephemeralVisualSpecs)) {
-            const relPath = getVisualPageTexRelPath(rawSpec.id);
-            handledRelPaths.add(relPath);
-            const ephTex = docStore.ephemeralVisualPages[relPath];
+            const newRelPath = getVisualPageTexRelPath(rawSpec.id, res.path);
+            const legacyRelPath = getVisualPageTexRelPath(rawSpec.id);
+            handledRelPaths.add(newRelPath);
+            handledRelPaths.add(legacyRelPath);
+            const ephTex =
+              docStore.ephemeralVisualPages[newRelPath] ??
+              docStore.ephemeralVisualPages[legacyRelPath];
             const isCustom =
               typeof ephTex === "string" &&
               (ephTex.includes("% wathiqa-custom-cover") ||
@@ -525,7 +580,7 @@ export function useDocumentActions({
               const { spec } = await persistPendingImagesInSpec(res.path, rawSpec);
               if (isCustom && typeof ephTex === "string") {
                 await saveTexDocument({
-                  path: `${parentDirectoryOf(res.path)}/${relPath}`,
+                  path: `${parentDirectoryOf(res.path)}/${newRelPath}`,
                   content: ephTex,
                   lineEnding: "LF",
                   hasBom: false,
@@ -544,9 +599,13 @@ export function useDocumentActions({
           }
           for (const [relPath, rawTex] of Object.entries(docStore.ephemeralVisualPages)) {
             if (handledRelPaths.has(relPath) || !rawTex.trim()) continue;
+            const mappedRel =
+              relPath.includes("wathiqa-page-cover.tex") || relPath.endsWith("-cover.tex")
+                ? getVisualPageTexRelPath("cover", res.path)
+                : relPath;
             try {
               await saveTexDocument({
-                path: `${parentDirectoryOf(res.path)}/${relPath}`,
+                path: `${parentDirectoryOf(res.path)}/${mappedRel}`,
                 content: rawTex,
                 lineEnding: "LF",
                 hasBom: false,
@@ -591,16 +650,17 @@ export function useDocumentActions({
           ...prev,
           path: res.path,
           fileName,
+          content: contentToSave,
           sha256: res.sha256,
           isReadonlyCorpus: false,
           ...(persistedEphemeral
             ? {
                 hasWathiqaDir: true,
-                wathiqaDir: `${parentDirectoryOf(res.path)}/.wathiqa`,
+                wathiqaDir: `${parentDirectoryOf(res.path)}/${nextStem}`,
               }
             : {}),
         }));
-        docStore.setSavedContent(doc.content);
+        docStore.setSavedContent(contentToSave);
         docStore.clearExternalConflict(res.path);
         clearRecoveryDraft(res.path);
         setPendingRecoveryDraft((prev) =>
@@ -608,24 +668,25 @@ export function useDocumentActions({
         );
         void saveHistorySnapshot({
           filePath: res.path,
-          content: doc.content,
+          content: contentToSave,
           kind: "save",
         }).catch(() => {});
         ui.setShowSaveAs(false);
         ui.setShowWelcomeScreen(false);
         ui.addRecentDocument(res.path, fileName);
         saveProjectShellEscape(res.path, compilerStore.allowShellEscape);
+        const themeRel = getThemeTexRelPath(res.path);
         ui.setStatusMsg(
           themeNotice
             ? `Enregistré (${res.bytesWritten} octets) — thème non écrit : ${themeNotice}`
             : persistedEphemeral
-              ? `Enregistré avec wathiqa-theme.tex (${res.bytesWritten} octets · ${res.lineEnding}) — compilation complète…`
-              : `Enregistré (${res.bytesWritten} octets · ${res.lineEnding}) — compilation complète…`,
+              ? `Enregistré avec ${themeRel} (${res.bytesWritten} octets · ${res.lineEnding})`
+              : `Enregistré (${res.bytesWritten} octets · ${res.lineEnding})`,
         );
         await refreshDir(parentDirectoryOf(res.path));
         await refreshProjectAssets(res.path);
         const hasDifferentMaster =
-          parseTexRootDirective(doc.content) !== null ||
+          parseTexRootDirective(contentToSave) !== null ||
           (Boolean(docStore.pinnedRootPath) &&
             !sameFsPath(docStore.pinnedRootPath, res.path));
         if (hasDifferentMaster) {
@@ -633,7 +694,7 @@ export function useDocumentActions({
         } else {
           await compiler.runCompilation("full", {
             path: res.path,
-            content: doc.content,
+            content: contentToSave,
             ephemeralThemeTex: persistedEphemeral
               ? null
               : (ephemeralTheme?.themeTex ?? null),
@@ -745,17 +806,42 @@ export function useDocumentActions({
     [compiler, handleOpenFile, handleSwitchTab],
   );
 
-  const handleSave = useCallback(async () => {
+  const handleBrowseOpenFile = useCallback(async () => {
+    if (isTauriRuntime()) {
+      const picked = await pickOpenTexFile(useDocumentStore.getState().currentDir || null);
+      if (!picked) return;
+      useUiStore.getState().setShowWelcomeScreen(false);
+      await handleOpenFile(picked);
+      return;
+    }
+    useUiStore.getState().setShowWelcomeScreen(false);
+    useUiStore.getState().setSidebarCollapsed(false);
+    useUiStore.getState().setSidebarTab("files");
+  }, [handleOpenFile]);
+
+  const handleSaveAs = useCallback(async () => {
     const docStore = useDocumentStore.getState();
     const { doc, currentDir } = docStore;
+    if (isTauriRuntime()) {
+      const picked = await pickSaveTexFile(currentDir || null, doc.fileName || "document.tex");
+      if (!picked) return;
+      await handleSaveToPath(picked);
+      return;
+    }
+    const baseDir = currentDir || "/tmp";
+    docStore.setSaveAsPath(`${baseDir}/${doc.fileName}`);
+    useUiStore.getState().setShowSaveAs(true);
+  }, [handleSaveToPath]);
+
+  const handleSave = useCallback(async () => {
+    const docStore = useDocumentStore.getState();
+    const { doc } = docStore;
     if (!doc.path || doc.isReadonlyCorpus) {
-      const baseDir = currentDir || "/tmp";
-      docStore.setSaveAsPath(`${baseDir}/${doc.fileName}`);
-      useUiStore.getState().setShowSaveAs(true);
+      await handleSaveAs();
       return;
     }
     await handleSaveToPath(doc.path);
-  }, [handleSaveToPath]);
+  }, [handleSaveAs, handleSaveToPath]);
 
   const handleSaveAndCloseTab = useCallback(
     async (tabId: string) => {
@@ -841,6 +927,156 @@ export function useDocumentActions({
     },
     [handleEnsurePackages, insertLatexBlock, refreshDir, refreshProjectAssets],
   );
+
+  const handleInsertImagesDirect = useCallback(
+    async (source: string[] | FileList) => {
+      const docStore = useDocumentStore.getState();
+      const ui = useUiStore.getState();
+      const doc = docStore.doc;
+      const canWriteDisk = Boolean(isTauriRuntime() && doc.path && !doc.isReadonlyCorpus);
+      const resolvedPaths: string[] = [];
+
+      if (Array.isArray(source)) {
+        for (const rawPath of source) {
+          if (!rawPath || !isSupportedGraphicPath(rawPath)) continue;
+          if (canWriteDisk) {
+            try {
+              const imported = await importProjectImage({
+                projectTexPath: doc.path,
+                sourceImagePath: rawPath,
+                copyToImagesDir: true,
+              });
+              resolvedPaths.push(imported.latexPath);
+              continue;
+            } catch {
+              // fallback to pending preview
+            }
+          }
+          const bytes = await readLocalGraphicBytes(rawPath);
+          if (bytes) {
+            const fileName = rawPath.replace(/\\/g, "/").split("/").pop() ?? "image.png";
+            const mime = /\.jpe?g$/i.test(fileName)
+              ? "image/jpeg"
+              : /\.svg$/i.test(fileName)
+                ? "image/svg+xml"
+                : /\.webp$/i.test(fileName)
+                  ? "image/webp"
+                  : /\.gif$/i.test(fileName)
+                    ? "image/gif"
+                    : "image/png";
+            const blobUrl = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mime }));
+            const rec = registerPendingVisualImage({
+              fileName,
+              bytes,
+              previewUrl: blobUrl,
+              naturalWidth: 0,
+              naturalHeight: 0,
+              isPdf: /\.pdf$/i.test(fileName),
+            });
+            resolvedPaths.push(rec.src);
+          } else {
+            resolvedPaths.push(rawPath.replace(/\\/g, "/"));
+          }
+        }
+      } else {
+        for (const file of Array.from(source)) {
+          if (!file.name || !isSupportedGraphicPath(file.name)) continue;
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          if (canWriteDisk) {
+            try {
+              const imported = await importProjectImageBytes({
+                projectTexPath: doc.path,
+                fileName: file.name,
+                bytes,
+              });
+              resolvedPaths.push(imported.latexPath);
+              continue;
+            } catch {
+              // fallback to pending preview
+            }
+          }
+          const probed = await resolveFilePreview(file).catch(() => null);
+          const rec = registerPendingVisualImage({
+            fileName: file.name,
+            bytes,
+            previewUrl: probed?.preview.url ?? URL.createObjectURL(file),
+            naturalWidth: probed?.preview.naturalWidth ?? 0,
+            naturalHeight: probed?.preview.naturalHeight ?? 0,
+            isPdf: probed?.preview.isPdf ?? false,
+          });
+          resolvedPaths.push(rec.src);
+        }
+      }
+
+      if (resolvedPaths.length === 0) return;
+
+      if (resolvedPaths.length === 2) {
+        const out = transpileFigureLatex({
+          kind: "side_by_side",
+          placement: "H",
+          subAlignment: "b",
+          left: {
+            imagePath: resolvedPaths[0]!,
+            widthFraction: 0.48,
+            caption: "",
+            label: suggestLabelFromImagePath(resolvedPaths[0]!),
+          },
+          right: {
+            imagePath: resolvedPaths[1]!,
+            widthFraction: 0.48,
+            caption: "",
+            label: suggestLabelFromImagePath(resolvedPaths[1]!),
+          },
+          caption: "",
+          label: "",
+        });
+        handleInsertFigureFromTool(out.latex, out.requiredPackages);
+      } else {
+        for (const p of resolvedPaths) {
+          const out = transpileFigureLatex({
+            kind: "single",
+            imagePath: p,
+            widthFraction: 0.65,
+            placement: "H",
+            alignment: "center",
+            caption: "",
+            label: isPendingVisualImageSrc(p) ? "" : suggestLabelFromImagePath(p),
+          });
+          handleInsertFigureFromTool(out.latex, out.requiredPackages);
+        }
+      }
+      ui.setStatusMsg(
+        resolvedPaths.length === 1
+          ? "Image insérée dans le document."
+          : `${resolvedPaths.length} images insérées dans le document.`,
+      );
+    },
+    [handleInsertFigureFromTool],
+  );
+  handleInsertImagesDirectRef.current = handleInsertImagesDirect;
+
+  const handlePickAndInsertImage = useCallback(() => {
+    if (isTauriRuntime()) {
+      void pickImageFiles(useDocumentStore.getState().currentDir || null, true).then(
+        (paths) => {
+          if (paths.length > 0) {
+            void handleInsertImagesDirect(paths);
+          }
+        },
+      );
+      return;
+    }
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf";
+    input.multiple = true;
+    input.onchange = () => {
+      if (input.files && input.files.length > 0) {
+        void handleInsertImagesDirect(input.files);
+      }
+    };
+    input.click();
+  }, [handleInsertImagesDirect]);
 
   const handleInsertTableFromEditor = useCallback(
     (latexBlock: string, requiredPackages: string[]) => {
@@ -1140,6 +1376,7 @@ export function useDocumentActions({
         injectionMode: nextConfig.injectionMode,
         texBody: transpiled.texBody,
         customMarginsEnabled: nextConfig.customMarginsEnabled,
+        themeFile: getThemeTexRelPath(doc.path || doc.fileName),
       });
       if (nextContent !== doc.content) {
         compiler.skipNextLiveDebounceRef.current = true;
@@ -1682,6 +1919,7 @@ export function useDocumentActions({
         injectionMode: nextConfig.injectionMode,
         texBody: transpiled.texBody,
         customMarginsEnabled: nextConfig.customMarginsEnabled,
+        themeFile: getThemeTexRelPath(doc.path || doc.fileName),
       });
       if (nextContent !== doc.content) {
         compiler.skipNextLiveDebounceRef.current = true;
@@ -1895,19 +2133,25 @@ export function useDocumentActions({
 
   const loadCoverTexForCurrentDoc = useCallback(async () => {
     const docStore = useDocumentStore.getState();
-    const relPath = getVisualPageTexRelPath("cover");
-    const existingEph = docStore.ephemeralVisualPages[relPath];
+    const docRef = docStore.doc.path || docStore.doc.fileName;
+    const relPath = getVisualPageTexRelPath("cover", docRef);
+    const legacyRelPath = getVisualPageTexRelPath("cover");
+    const existingEph =
+      docStore.ephemeralVisualPages[relPath] ??
+      docStore.ephemeralVisualPages[legacyRelPath];
     if (existingEph && existingEph.trim().length > 0) return existingEph;
 
     const currentPath = docStore.doc.path;
     if (isTauriRuntime() && currentPath) {
-      try {
-        const absPath = `${parentDirectoryOf(currentPath)}/${relPath}`;
-        const loaded = await openTexDocument(absPath);
-        docStore.setEphemeralVisualPage(relPath, loaded.content);
-        return loaded.content;
-      } catch {
-        // File does not exist yet on disk
+      for (const candidate of [relPath, legacyRelPath]) {
+        try {
+          const absPath = `${parentDirectoryOf(currentPath)}/${candidate}`;
+          const loaded = await openTexDocument(absPath);
+          docStore.setEphemeralVisualPage(relPath, loaded.content);
+          return loaded.content;
+        } catch {
+          // try next candidate
+        }
       }
     }
 
@@ -1921,7 +2165,7 @@ export function useDocumentActions({
 
   const handleUpdateCoverTexDraft = useCallback((nextLatex: string) => {
     const docStore = useDocumentStore.getState();
-    const relPath = getVisualPageTexRelPath("cover");
+    const relPath = getVisualPageTexRelPath("cover", docStore.doc.path || docStore.doc.fileName);
     const existingSpec = docStore.ephemeralVisualSpecs["cover"];
     docStore.setEphemeralVisualPage(relPath, nextLatex, existingSpec);
   }, []);
@@ -1930,8 +2174,14 @@ export function useDocumentActions({
     async (explicitLatex?: string) => {
       const docStore = useDocumentStore.getState();
       const ui = useUiStore.getState();
-      const relPath = getVisualPageTexRelPath("cover");
-      const raw = explicitLatex ?? docStore.ephemeralVisualPages[relPath] ?? "";
+      const docRef = docStore.doc.path || docStore.doc.fileName;
+      const relPath = getVisualPageTexRelPath("cover", docRef);
+      const legacyRelPath = getVisualPageTexRelPath("cover");
+      const raw =
+        explicitLatex ??
+        docStore.ephemeralVisualPages[relPath] ??
+        docStore.ephemeralVisualPages[legacyRelPath] ??
+        "";
       if (!raw.trim()) return;
 
       const header =
@@ -1963,18 +2213,19 @@ export function useDocumentActions({
         currentDoc.content,
         "cover",
         "cover",
+        docRef,
       );
-      if (insertedInput) {
+      if (insertedInput || tex !== currentDoc.content) {
         docStore.setDoc((prev) => ({ ...prev, content: tex }));
       }
       ui.setStatusMsg(
         insertedInput
-          ? `Page de garde personnalisée enregistrée & \\input{${relPath}} inséré.`
-          : `Page de garde personnalisée (${relPath}) enregistrée.`,
+          ? `Page de garde personnalisée enregistrée (${relPath}).`
+          : `Page de garde personnalisée mise à jour (${relPath}).`,
       );
       void compiler.runCompilation("full", {
         path: currentDoc.path,
-        content: insertedInput ? tex : currentDoc.content,
+        content: tex,
       });
     },
     [compiler],
@@ -1983,7 +2234,7 @@ export function useDocumentActions({
   const handleResetCoverTexToVisual = useCallback(async () => {
     const docStore = useDocumentStore.getState();
     const ui = useUiStore.getState();
-    const relPath = getVisualPageTexRelPath("cover");
+    const relPath = getVisualPageTexRelPath("cover", docStore.doc.path || docStore.doc.fileName);
     const spec =
       docStore.ephemeralVisualSpecs["cover"] ??
       createVisualPageTemplate("pfe-dual-logo");
@@ -2157,6 +2408,8 @@ export function useDocumentActions({
       refreshDir,
       refreshProjectAssets,
       handleOpenFile,
+      handleBrowseOpenFile,
+      handleSaveAs,
       handleSwitchTab,
       handleCloseTab,
       handleSaveAndCloseTab,
@@ -2173,6 +2426,8 @@ export function useDocumentActions({
       handleSave,
       handleEnsurePackages,
       handleInsertFigureFromTool,
+      handleInsertImagesDirect,
+      handlePickAndInsertImage,
       handleInsertTableFromEditor,
       handleInsertLocalComponent,
       handleResizeFigureOnPdf,
@@ -2228,12 +2483,16 @@ export function useDocumentActions({
       handleInjectEssentialPackages,
       handleInsertCitation,
       handleInsertFigureFromTool,
+      handleInsertImagesDirect,
+      handlePickAndInsertImage,
       handleInsertLocalComponent,
       handleInsertTableFromEditor,
       handleInsertTikzDiagram,
       handleJumpToProjectMatch,
       handleNewDocument,
       handleOpenFile,
+      handleBrowseOpenFile,
+      handleSaveAs,
       handleReloadFromDisk,
       handleResizeFigureOnPdf,
       handleRestoreHistoryContent,

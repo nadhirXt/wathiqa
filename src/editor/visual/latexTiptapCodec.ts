@@ -2646,7 +2646,7 @@ export function tiptapDocToLatex(
     hexToNamedColor?: Record<string, string>;
   },
 ): string {
-  const hasThemeInput = /\\input\s*\{\s*(?:\.wathiqa\/)?wathiqa-theme\.tex\s*\}/.test(
+  const hasThemeInput = /\\input\s*\{\s*(?:(?:\.wathiqa\/)?wathiqa-theme\.tex|[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+-theme\.tex)\s*\}/.test(
     envelope.preamblePrefix,
   );
   const hasHyperref = envelope.preamblePrefix

@@ -368,7 +368,10 @@ export const WordVisualEditor = memo(
     [value],
   );
   const hasVisualCoverInput = useMemo(
-    () => /\\input\s*\{\s*\.wathiqa\/wathiqa-page-cover\.tex\s*\}/.test(value),
+    () =>
+      /\\input\s*\{\s*(?:\.wathiqa\/wathiqa-page-cover\.tex|[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+-cover\.tex)\s*\}/.test(
+        value,
+      ),
     [value],
   );
 
@@ -1768,11 +1771,6 @@ export const WordVisualEditor = memo(
       {activeHeading && editor && (
         <div className="wq-word-heading-bar">
           <div className="wq-word-heading-bar-row">
-            <span className="wq-word-heading-pill" dir="ltr">
-              \{activeHeading.level}
-              {activeHeading.starred ? "*" : ""}
-            </span>
-
             <select
               aria-label="Niveau hiérarchique du titre"
               value={activeHeading.level}
@@ -1802,13 +1800,13 @@ export const WordVisualEditor = memo(
               className="wq-word-heading-select"
               title="Changer le niveau hiérarchique de ce titre"
             >
-              <option value="part">Partie (\part)</option>
-              {hasChapters && <option value="chapter">Chapitre (\chapter)</option>}
-              <option value="section">Section (\section)</option>
-              <option value="subsection">Sous-section (\subsection)</option>
+              <option value="part">Partie</option>
+              {hasChapters && <option value="chapter">Chapitre</option>}
+              <option value="section">Section</option>
+              <option value="subsection">Sous-section</option>
               <option value="subsubsection">Sous-sous-section</option>
-              <option value="paragraph">Paragraphe (\paragraph)</option>
-              <option value="subparagraph">Sous-paragraphe (\subparagraph)</option>
+              <option value="paragraph">Paragraphe</option>
+              <option value="subparagraph">Sous-paragraphe</option>
             </select>
 
             <button

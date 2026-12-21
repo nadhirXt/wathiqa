@@ -44,7 +44,8 @@
 }
 
 .wq-ribbon-font-select {
-  max-width: 150px;
+  max-width: 160px;
+  min-width: 0;
 }
 
 .wq-ribbon-color-pick {

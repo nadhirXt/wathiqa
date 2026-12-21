@@ -353,6 +353,10 @@ export interface UiStoreState {
   setCodeWindowActiveTab: (tab: CodeWindowActiveTab) => void;
   setShowPdfViewer: (show: boolean | ((prev: boolean) => boolean)) => void;
   setPdfViewerFullscreen: (full: boolean | ((prev: boolean) => boolean)) => void;
+  reconcileLayoutForViewport: (
+    viewportWidth: number,
+    isVisualWord?: boolean,
+  ) => void;
   openTikzStudio: (opts?: {
     headingLevel?: TikzHeadingLevel | null;
     headingFigure?: WathiqaFigureSpec | null;
@@ -487,19 +491,47 @@ export const useUiStore = create<UiStoreState>((set) => ({
   },
   setSidebarTab: (sidebarTab) => set({ sidebarTab }),
   setSidebarCollapsed: (collapsed) =>
-    set((state) => ({
-      sidebarCollapsed:
+    set((state) => {
+      const nextCollapsed =
         typeof collapsed === "function"
           ? collapsed(state.sidebarCollapsed)
-          : collapsed,
-    })),
+          : collapsed;
+      if (nextCollapsed) {
+        return { sidebarCollapsed: true };
+      }
+      const vw = typeof window !== "undefined" ? window.innerWidth : 1920;
+      if (vw < 1040) {
+        return {
+          sidebarCollapsed: false,
+          showCodeWindow: false,
+          showPdfViewer: false,
+        };
+      }
+      if (vw < 1580 && state.showCodeWindow && state.showPdfViewer) {
+        return {
+          sidebarCollapsed: false,
+          showCodeWindow: false,
+        };
+      }
+      return { sidebarCollapsed: false };
+    }),
   setThemeCardFocus: (themeCardFocus) => set({ themeCardFocus }),
   openDocumentStyleCard: (card) =>
-    set({
-      sidebarCollapsed: false,
-      sidebarTab: "theme",
-      themeCardFocus: card,
-      showWelcomeScreen: false,
+    set((state) => {
+      const vw = typeof window !== "undefined" ? window.innerWidth : 1920;
+      const patch: Partial<UiStoreState> = {
+        sidebarCollapsed: false,
+        sidebarTab: "theme",
+        themeCardFocus: card,
+        showWelcomeScreen: false,
+      };
+      if (vw < 1040) {
+        patch.showCodeWindow = false;
+        patch.showPdfViewer = false;
+      } else if (vw < 1580 && state.showCodeWindow && state.showPdfViewer) {
+        patch.showCodeWindow = false;
+      }
+      return patch;
     }),
   setShowWelcomeScreen: (showWelcomeScreen) => set({ showWelcomeScreen }),
   setShowCommandPalette: (show) =>
@@ -581,22 +613,89 @@ export const useUiStore = create<UiStoreState>((set) => ({
       mathEquationEditTarget: null,
     }),
   setShowCodeWindow: (show) =>
-    set((state) => ({
-      showCodeWindow:
-        typeof show === "function" ? show(state.showCodeWindow) : show,
-    })),
+    set((state) => {
+      const next = typeof show === "function" ? show(state.showCodeWindow) : show;
+      if (!next) {
+        return { showCodeWindow: false };
+      }
+      const vw = typeof window !== "undefined" ? window.innerWidth : 1920;
+      if (vw < 1260) {
+        return {
+          showCodeWindow: true,
+          showPdfViewer: false,
+          sidebarCollapsed: true,
+        };
+      }
+      if (vw < 1580 && state.showPdfViewer) {
+        return {
+          showCodeWindow: true,
+          sidebarCollapsed: true,
+        };
+      }
+      return { showCodeWindow: true };
+    }),
   setCodeWindowMode: (codeWindowMode) => set({ codeWindowMode }),
   setCodeWindowActiveTab: (codeWindowActiveTab) => set({ codeWindowActiveTab }),
   setShowPdfViewer: (show) =>
-    set((state) => ({
-      showPdfViewer:
-        typeof show === "function" ? show(state.showPdfViewer) : show,
-    })),
+    set((state) => {
+      const next = typeof show === "function" ? show(state.showPdfViewer) : show;
+      if (!next) {
+        return { showPdfViewer: false };
+      }
+      const vw = typeof window !== "undefined" ? window.innerWidth : 1920;
+      if (vw < 1260) {
+        return {
+          showPdfViewer: true,
+          showCodeWindow: false,
+          sidebarCollapsed: true,
+        };
+      }
+      if (vw < 1580 && state.showCodeWindow) {
+        return {
+          showPdfViewer: true,
+          sidebarCollapsed: true,
+        };
+      }
+      return { showPdfViewer: true };
+    }),
   setPdfViewerFullscreen: (full) =>
     set((state) => ({
       pdfViewerFullscreen:
         typeof full === "function" ? full(state.pdfViewerFullscreen) : full,
     })),
+  reconcileLayoutForViewport: (viewportWidth, isVisualWord = true) =>
+    set((state) => {
+      let sidebarCollapsed = state.sidebarCollapsed;
+      let showCodeWindow = state.showCodeWindow;
+      const showPdfViewer = state.showPdfViewer;
+
+      if (viewportWidth < 980 && !sidebarCollapsed) {
+        sidebarCollapsed = true;
+      }
+      if (isVisualWord) {
+        if (viewportWidth < 1260 && showCodeWindow && showPdfViewer) {
+          showCodeWindow = false;
+        }
+        if (viewportWidth < 1040 && (showCodeWindow || showPdfViewer) && !sidebarCollapsed) {
+          sidebarCollapsed = true;
+        } else if (
+          viewportWidth < 1580 &&
+          showCodeWindow &&
+          showPdfViewer &&
+          !sidebarCollapsed
+        ) {
+          sidebarCollapsed = true;
+        }
+      }
+
+      if (
+        sidebarCollapsed === state.sidebarCollapsed &&
+        showCodeWindow === state.showCodeWindow
+      ) {
+        return state;
+      }
+      return { sidebarCollapsed, showCodeWindow };
+    }),
   openTikzStudio: (opts) =>
     set({
       tikzInitialHeadingLevel: opts?.headingLevel ?? null,

@@ -220,3 +220,99 @@ export async function searchProjectFiles(params: {
 export async function getFileSha256(path: string): Promise<string | null> {
   return invoke<string | null>("get_file_sha256", { path });
 }
+
+const LAST_BROWSE_DIR_KEY = "wathiqa.lastBrowseDir";
+
+export function loadLastBrowseDir(): string | null {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const raw = window.localStorage.getItem(LAST_BROWSE_DIR_KEY);
+      return raw && raw.trim() ? raw.trim() : null;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+export function saveLastBrowseDir(dir: string | null | undefined): void {
+  if (!dir || !dir.trim()) return;
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(LAST_BROWSE_DIR_KEY, dir.trim());
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function pickOpenTexFile(initialDir?: string | null): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const picked = await invoke<string | null>("pick_open_tex_file", {
+    initialDir: initialDir ?? loadLastBrowseDir() ?? null,
+  });
+  if (picked) {
+    saveLastBrowseDir(parentDirectoryOf(picked));
+  }
+  return picked;
+}
+
+export async function pickSaveTexFile(
+  initialDir?: string | null,
+  defaultName?: string | null,
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const picked = await invoke<string | null>("pick_save_tex_file", {
+    initialDir: initialDir ?? loadLastBrowseDir() ?? null,
+    defaultName: defaultName ?? "document.tex",
+  });
+  if (picked) {
+    saveLastBrowseDir(parentDirectoryOf(picked));
+  }
+  return picked;
+}
+
+export async function pickImageFiles(
+  initialDir?: string | null,
+  multiple = false,
+): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  const picked = await invoke<string[]>("pick_image_files", {
+    initialDir: initialDir ?? loadLastBrowseDir() ?? null,
+    multiple,
+  });
+  if (picked.length > 0 && picked[0]) {
+    saveLastBrowseDir(parentDirectoryOf(picked[0]));
+  }
+  return picked;
+}
+
+export async function readLocalGraphicBytes(path: string): Promise<Uint8Array | null> {
+  if (!isTauriRuntime() || !path.trim()) return null;
+  try {
+    const raw = await invoke<ArrayBuffer | Uint8Array | number[]>(
+      "read_local_graphic_bytes",
+      { path: path.trim() },
+    );
+    if (raw instanceof Uint8Array) return new Uint8Array(raw);
+    if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
+    return new Uint8Array(raw);
+  } catch {
+    return null;
+  }
+}
+
+export async function copyDocumentSupportAssets(
+  oldTexPath: string,
+  newTexPath: string,
+): Promise<number> {
+  if (!isTauriRuntime() || !oldTexPath.trim() || !newTexPath.trim()) return 0;
+  try {
+    return await invoke<number>("copy_document_support_assets", {
+      oldTexPath,
+      newTexPath,
+    });
+  } catch {
+    return 0;
+  }
+}

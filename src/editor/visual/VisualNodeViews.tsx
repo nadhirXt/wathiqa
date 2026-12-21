@@ -38,7 +38,18 @@ import {
   IconTikz,
   IconTrash,
 } from "../../components/UiIcons.tsx";
-import { readProjectImageBlobUrl } from "../../fsClient.ts";
+import {
+  importProjectImage,
+  isTauriRuntime,
+  pickImageFiles,
+} from "../../fsClient.ts";
+import { resolveProjectImagePreview } from "../../imagePreviewHelper.ts";
+import {
+  getPendingVisualImage,
+  isPendingVisualImageSrc,
+  registerPendingVisualImage,
+} from "../../pendingVisualImages.ts";
+import { readLocalGraphicBytes } from "../../fsClient.ts";
 import { UI_TRANSLATIONS, type UiLang } from "../../i18n/translations.ts";
 import type { BibEntrySummary } from "../../texEnvClient.ts";
 import {
@@ -1047,31 +1058,105 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
     [gridItems, imagePath, layoutMode],
   );
 
+  const pathsKey = allPaths.join("|");
   useEffect(() => {
     let active = true;
-    const created: string[] = [];
+    const revokers: Array<() => void> = [];
+    const paths = pathsKey ? pathsKey.split("|") : [];
 
-    for (const p of allPaths) {
-      if (!p.trim()) continue;
-      void readProjectImageBlobUrl(projectTexPath, p).then((url) => {
-        if (!active) {
-          if (url) URL.revokeObjectURL(url);
-          return;
+    for (const rawP of paths) {
+      const p = rawP.trim();
+      if (!p) continue;
+      if (isPendingVisualImageSrc(p)) {
+        const rec = getPendingVisualImage(p);
+        if (rec?.previewUrl) {
+          setBlobUrls((prev) =>
+            prev[rawP] === rec.previewUrl ? prev : { ...prev, [rawP]: rec.previewUrl },
+          );
         }
-        if (url) {
-          created.push(url);
-          setBlobUrls((prev) => ({ ...prev, [p]: url }));
-        }
-      });
+        continue;
+      }
+      void resolveProjectImagePreview(projectTexPath, p.replace(/\\/g, "/")).then(
+        (preview) => {
+          if (!active) {
+            preview?.revoke?.();
+            return;
+          }
+          if (preview?.url) {
+            if (preview.revoke) revokers.push(preview.revoke);
+            setBlobUrls((prev) =>
+              prev[rawP] === preview.url ? prev : { ...prev, [rawP]: preview.url },
+            );
+          }
+        },
+      );
     }
 
     return () => {
       active = false;
-      for (const u of created) {
-        URL.revokeObjectURL(u);
+      for (const revoke of revokers) {
+        revoke();
       }
     };
-  }, [projectTexPath, allPaths]);
+  }, [projectTexPath, pathsKey]);
+
+  const handleReplaceImageClick = () => {
+    if (isTauriRuntime()) {
+      void pickImageFiles(null, false).then(async (paths) => {
+        const chosen = paths[0];
+        if (!chosen) return;
+        if (projectTexPath) {
+          try {
+            const imported = await importProjectImage({
+              projectTexPath,
+              sourceImagePath: chosen,
+              copyToImagesDir: true,
+            });
+            updateAttributes({
+              imagePath: imported.latexPath,
+              label: label || suggestLabelFromImagePath(imported.latexPath),
+            });
+            return;
+          } catch {
+            // fallback to pending preview
+          }
+        }
+        const bytes = await readLocalGraphicBytes(chosen);
+        if (!bytes) return;
+        const fileName = chosen.replace(/\\/g, "/").split("/").pop() ?? "image.png";
+        const blobUrl = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+        const rec = registerPendingVisualImage({
+          fileName,
+          bytes,
+          previewUrl: blobUrl,
+          naturalWidth: 0,
+          naturalHeight: 0,
+          isPdf: /\.pdf$/i.test(fileName),
+        });
+        updateAttributes({ imagePath: rec.src });
+      });
+      return;
+    }
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf";
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const blobUrl = URL.createObjectURL(f);
+      const rec = registerPendingVisualImage({
+        fileName: f.name,
+        bytes,
+        previewUrl: blobUrl,
+        naturalWidth: 0,
+        naturalHeight: 0,
+        isPdf: /\.pdf$/i.test(f.name),
+      });
+      updateAttributes({ imagePath: rec.src });
+    };
+    input.click();
+  };
 
   const switchLayoutMode = (nextMode: WordImageLayoutMode) => {
     if (nextMode === "fixed") {
@@ -1656,6 +1741,13 @@ export function FigureBlockView({ node, updateAttributes, selected }: ReactNodeV
               }
             />
           </label>
+          <button
+            type="button"
+            className="wq-vis-mini-btn is-primary"
+            onClick={handleReplaceImageClick}
+          >
+            {uiLang === "ar" ? "تغيير" : uiLang === "en" ? "Change" : "Changer"}
+          </button>
           <button
             type="button"
             className="wq-vis-mini-btn"
@@ -2606,10 +2698,14 @@ export function RawLatexBlockView({
     );
   }
 
-  // 1. Silent internal directives (theme input, empty page style) — 100% invisible on Word page
+  // 1. Silent internal directives (theme input, page style, counters) — 100% invisible on Word page
   if (
-    /^\\input\s*\{\s*(?:\.wathiqa\/)?wathiqa-theme\.tex\s*\}$/.test(trimmedRaw) ||
-    /^\\thispagestyle\s*\{[^}]+\}$/.test(trimmedRaw)
+    /^\\input\s*\{\s*(?:(?:\.wathiqa\/)?wathiqa-theme\.tex|[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+-theme\.tex)\s*\}$/.test(
+      trimmedRaw,
+    ) ||
+    /^\\(?:this)?pagestyle\s*\{[^}]+\}$/.test(trimmedRaw) ||
+    /^\\setcounter\s*\{[^}]+\}\s*\{[^}]+\}$/.test(trimmedRaw) ||
+    /^\\setlength\s*\{[^}]+\}\s*\{[^}]+\}$/.test(trimmedRaw)
   ) {
     return (
       <NodeViewWrapper
@@ -2620,11 +2716,16 @@ export function RawLatexBlockView({
   }
 
   // 2. Visual Page / Cover Page input -> zero LaTeX code, live miniature with logo!
-  const visualPageMatch = /^\\input\s*\{\s*\.wathiqa\/wathiqa-page-([a-z0-9_-]+)\.tex\s*\}$/i.exec(
+  const legacyVisualMatch = /^\\input\s*\{\s*\.wathiqa\/wathiqa-page-([a-z0-9_-]+)\.tex\s*\}$/i.exec(
     trimmedRaw,
   );
-  if (visualPageMatch) {
-    const slug = visualPageMatch[1] ?? "cover";
+  const perDocVisualMatch =
+    /^\\input\s*\{\s*[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+-(cover|page-[a-z0-9_-]+)\.tex\s*\}$/i.exec(
+      trimmedRaw,
+    );
+  if (legacyVisualMatch || perDocVisualMatch) {
+    const rawSlug = legacyVisualMatch?.[1] ?? perDocVisualMatch?.[1] ?? "cover";
+    const slug = rawSlug.startsWith("page-") ? rawSlug.slice(5) : rawSlug;
     return (
       <VisualPageInlineCard
         slug={slug}
@@ -2677,16 +2778,6 @@ export function RawLatexBlockView({
             >
               <IconMove size={14} />
               <span>Libre</span>
-            </button>
-          )}
-          {onOpenCodeWindow && (
-            <button
-              type="button"
-              className="wq-vis-mini-btn"
-              onClick={onOpenCodeWindow}
-            >
-              <IconCode size={12} />
-              <span>Code LaTeX</span>
             </button>
           )}
           <button
@@ -2853,10 +2944,10 @@ export function SmartBlockView({
         <div className="wq-smart-pagebreak-line" data-interactive-node="1">
           <span className="wq-smart-pagebreak-pill">
             {uiLang === "ar"
-              ? "فاصل صفحة · صفحة جديدة (\\newpage)"
+              ? "فاصل صفحة · صفحة جديدة"
               : uiLang === "en"
-                ? "Page break · New sheet (\\newpage)"
-                : "Saut de page · Nouvelle feuille (\\newpage)"}
+                ? "Page break · New sheet"
+                : "Saut de page · Nouvelle feuille"}
           </span>
           <button
             type="button"
@@ -3220,48 +3311,33 @@ export function SmartBlockView({
   }
 
   if (kind === "toc" || kind === "lof" || kind === "lot") {
+    const unescapeLatexDisplayTitle = (text: string): string =>
+      text
+        .replace(/\\&/g, "&")
+        .replace(/\\%/g, "%")
+        .replace(/\\_/g, "_")
+        .replace(/\\#/g, "#")
+        .replace(/\\\$/g, "$")
+        .replace(/\\\\/g, " ");
+
     const titleNode =
-      kind === "toc" ? (
-        uiLang === "ar" ? (
-          <>
-            فهرس المحتويات · <bdi dir="ltr">\tableofcontents</bdi>
-          </>
-        ) : uiLang === "en" ? (
-          <>
-            Table of contents · <bdi dir="ltr">\tableofcontents</bdi>
-          </>
-        ) : (
-          <>
-            Table des matières · <bdi dir="ltr">\tableofcontents</bdi>
-          </>
-        )
-      ) : kind === "lof" ? (
-        uiLang === "ar" ? (
-          <>
-            قائمة الأشكال · <bdi dir="ltr">\listoffigures</bdi>
-          </>
-        ) : uiLang === "en" ? (
-          <>
-            List of figures · <bdi dir="ltr">\listoffigures</bdi>
-          </>
-        ) : (
-          <>
-            Liste des figures · <bdi dir="ltr">\listoffigures</bdi>
-          </>
-        )
-      ) : uiLang === "ar" ? (
-        <>
-          قائمة الجداول · <bdi dir="ltr">\listoftables</bdi>
-        </>
-      ) : uiLang === "en" ? (
-        <>
-          List of tables · <bdi dir="ltr">\listoftables</bdi>
-        </>
-      ) : (
-        <>
-          Liste des tableaux · <bdi dir="ltr">\listoftables</bdi>
-        </>
-      );
+      kind === "toc"
+        ? uiLang === "ar"
+          ? "فهرس المحتويات"
+          : uiLang === "en"
+            ? "Table of contents"
+            : "Table des matières"
+        : kind === "lof"
+          ? uiLang === "ar"
+            ? "قائمة الأشكال"
+            : uiLang === "en"
+              ? "List of figures"
+              : "Liste des figures"
+          : uiLang === "ar"
+            ? "قائمة الجداول"
+            : uiLang === "en"
+              ? "List of tables"
+              : "Liste des tableaux";
 
     return (
       <NodeViewWrapper
@@ -3302,7 +3378,7 @@ export function SmartBlockView({
                 >
                   <span className="wq-smart-toc-num"><bdi dir="ltr">{h.numberLabel}</bdi></span>
                   <span className="wq-smart-toc-text" dir="auto">
-                    {h.title}
+                    {unescapeLatexDisplayTitle(h.title)}
                   </span>
                   <span className="wq-smart-toc-line"><bdi dir="ltr">L{h.line}</bdi></span>
                 </button>

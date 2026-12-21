@@ -33,7 +33,9 @@ import {
   type WorkspaceViewMode,
 } from "./stores/useUiStore.ts";
 import {
+  getThemeTexRelPath,
   getVisualPageTexRelPath,
+  sanitizeDocStem,
 } from "../packages/transpilers/index.ts";
 import { verifyGeneratedLatex } from "../packages/transpilers/hash/guard.ts";
 import { buildHeadingDecorationDataAttrs } from "./themeClient.ts";
@@ -182,6 +184,7 @@ export function App() {
     setCodeWindowMode,
     setCodeWindowActiveTab,
     setShowPdfViewer,
+    reconcileLayoutForViewport,
     setShowCoverPageStudio,
     openTikzStudio,
     openMathEquationModal,
@@ -232,6 +235,7 @@ export function App() {
       setCodeWindowMode: s.setCodeWindowMode,
       setCodeWindowActiveTab: s.setCodeWindowActiveTab,
       setShowPdfViewer: s.setShowPdfViewer,
+      reconcileLayoutForViewport: s.reconcileLayoutForViewport,
       setShowCoverPageStudio: s.setShowCoverPageStudio,
       openTikzStudio: s.openTikzStudio,
       openMathEquationModal: s.openMathEquationModal,
@@ -270,20 +274,27 @@ export function App() {
   }, [uiScale, pageZoom, sidebarWidth, pdfDrawerWidth]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    if (typeof window === "undefined") {
       return;
     }
-    const mq = window.matchMedia("(max-width: 1080px)");
-    const apply = (matches: boolean) => {
-      if (matches) {
-        setSidebarCollapsed(true);
+    const isVisualWord = effectiveView === "visual-word";
+    reconcileLayoutForViewport(window.innerWidth, isVisualWord);
+    let rafId: number | null = null;
+    const onResize = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        reconcileLayoutForViewport(window.innerWidth, isVisualWord);
+      });
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
       }
     };
-    apply(mq.matches);
-    const onChange = (ev: MediaQueryListEvent) => apply(ev.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, [setSidebarCollapsed]);
+  }, [effectiveView, reconcileLayoutForViewport]);
 
   const handleSidebarResizePointerDown = useCallback(
     (ev: React.PointerEvent<HTMLDivElement>) => {
@@ -598,8 +609,17 @@ export function App() {
     [activeThemeConfig],
   );
 
-  const coverTexRelPath = getVisualPageTexRelPath("cover");
-  const activeCoverTexContent = ephemeralVisualPages[coverTexRelPath] ?? "";
+  const activeDocRef = doc.path || doc.fileName;
+  const activeDocStem = sanitizeDocStem(activeDocRef);
+  const coverTexRelPath = getVisualPageTexRelPath("cover", activeDocRef);
+  const legacyCoverTexRelPath = getVisualPageTexRelPath("cover");
+  const coverFileName = `${activeDocStem}-cover.tex`;
+  const themeTexRelPath = getThemeTexRelPath(activeDocRef);
+  const themeFileName = `${activeDocStem}-theme.tex`;
+  const activeCoverTexContent =
+    ephemeralVisualPages[coverTexRelPath] ??
+    ephemeralVisualPages[legacyCoverTexRelPath] ??
+    "";
   const activeCoverIsCustom = useMemo(() => {
     if (!activeCoverTexContent) return false;
     return (
@@ -626,6 +646,8 @@ export function App() {
 
   useKeyboardShortcuts({
     onSave: actions.handleSave,
+    onSaveAs: actions.handleSaveAs,
+    onOpenFile: actions.handleBrowseOpenFile,
     onCompileFull: compileFull,
   });
 
@@ -637,6 +659,8 @@ export function App() {
     >
       <AppTopBar
         onSave={actions.handleSave}
+        onOpenBrowse={actions.handleBrowseOpenFile}
+        onOpenImagePicker={actions.handlePickAndInsertImage}
         onCancelCompile={compiler.handleCancelCompile}
         onCompileFull={compileFull}
         onCleanAux={compiler.requestCleanAuxPreview}
@@ -803,6 +827,7 @@ export function App() {
             onCreateFromTemplate={actions.handleCreateProDocument}
             onStartBlank={actions.handleNewDocument}
             onOpenFile={actions.handleOpenFile}
+            onBrowseOpenFile={actions.handleBrowseOpenFile}
             onImportDocx={triggerImportDocx}
           />
         ) : effectiveView === "code-split" ? (
@@ -824,7 +849,11 @@ export function App() {
                   docFileName={doc.fileName}
                   docContent={doc.content}
                   themeTexContent={derived.activeThemeTexPreview}
+                  themeFileName={themeFileName}
+                  themeRelPath={themeTexRelPath}
                   coverTexContent={activeCoverTexContent}
+                  coverFileName={coverFileName}
+                  coverRelPath={coverTexRelPath}
                   coverIsCustom={activeCoverIsCustom}
                   activeTab={codeWindowActiveTab}
                   uiLang={uiLang}
@@ -960,7 +989,8 @@ export function App() {
               customTikzHeadings={activeThemeConfig?.customTikzHeadings}
               onOpenTikzHeadingStudio={handleOpenTikzHeadingStudio}
               onEditTikzBlock={handleEditTikzBlock}
-              onOpenImageTool={handleOpenImageTool}
+              onOpenImageTool={actions.handlePickAndInsertImage}
+              onDropImageFiles={(files) => void actions.handleInsertImagesDirect(files)}
               onOpenAdvancedTableTool={handleOpenAdvancedTableTool}
               showMathSymbols={showMathSymbols}
               onToggleMathSymbols={handleToggleMathSymbols}
@@ -1060,7 +1090,11 @@ export function App() {
               docFileName={doc.fileName}
               docContent={doc.content}
               themeTexContent={derived.activeThemeTexPreview}
+              themeFileName={themeFileName}
+              themeRelPath={themeTexRelPath}
               coverTexContent={activeCoverTexContent}
+              coverFileName={coverFileName}
+              coverRelPath={coverTexRelPath}
               coverIsCustom={activeCoverIsCustom}
               activeTab={codeWindowActiveTab}
               uiLang={uiLang}

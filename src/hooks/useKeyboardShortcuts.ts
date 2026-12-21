@@ -3,11 +3,15 @@ import { useUiStore } from "../stores/useUiStore.ts";
 
 export interface UseKeyboardShortcutsParams {
   onSave: () => Promise<void>;
+  onSaveAs?: () => Promise<void>;
+  onOpenFile?: () => Promise<void>;
   onCompileFull: () => Promise<void>;
 }
 
 export function useKeyboardShortcuts({
   onSave,
+  onSaveAs,
+  onOpenFile,
   onCompileFull,
 }: UseKeyboardShortcutsParams): void {
   useEffect(() => {
@@ -54,6 +58,12 @@ export function useKeyboardShortcuts({
         e.preventDefault();
         ui.setShowWelcomeScreen(false);
         ui.setShowGlossaryModal((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && keyLower === "o" && onOpenFile) {
+        e.preventDefault();
+        void onOpenFile();
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && keyLower === "s" && onSaveAs) {
+        e.preventDefault();
+        void onSaveAs();
       } else if ((e.ctrlKey || e.metaKey) && keyLower === "s") {
         e.preventDefault();
         void onSave();
@@ -96,5 +106,5 @@ export function useKeyboardShortcuts({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onCompileFull, onSave]);
+  }, [onCompileFull, onOpenFile, onSave, onSaveAs]);
 }

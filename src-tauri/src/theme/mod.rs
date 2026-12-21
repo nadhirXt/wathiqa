@@ -232,11 +232,28 @@ fn read_optional_utf8(path: &Path) -> Result<Option<String>, ThemeError> {
     Ok(Some(content))
 }
 
-/// Charge `.wathiqa/theme.json` et `wathiqa-theme.tex` du projet courant si présents.
+/// Charge `<stem>/theme.json` et `<stem>/<stem>-theme.tex` du projet courant si présents
+/// (avec repli rétrocompatible sur `.wathiqa/theme.json` et `wathiqa-theme.tex`).
 pub fn load_project_theme(project_tex_path: &str) -> Result<LoadedProjectTheme, ThemeError> {
     let project_dir = resolve_project_dir(project_tex_path)?;
-    let theme_json_path = project_dir.join(".wathiqa").join("theme.json");
-    let theme_tex_path = project_dir.join("wathiqa-theme.tex");
+    let doc_stem = crate::fs::doc_stem_from_tex_path(Path::new(project_tex_path));
+    let new_dir = project_dir.join(&doc_stem);
+    let new_json_path = new_dir.join("theme.json");
+    let new_tex_path = new_dir.join(format!("{doc_stem}-theme.tex"));
+
+    let legacy_json_path = project_dir.join(".wathiqa").join("theme.json");
+    let legacy_tex_path = project_dir.join("wathiqa-theme.tex");
+
+    let theme_json_path = if new_json_path.is_file() || !legacy_json_path.is_file() {
+        new_json_path
+    } else {
+        legacy_json_path
+    };
+    let theme_tex_path = if new_tex_path.is_file() || !legacy_tex_path.is_file() {
+        new_tex_path
+    } else {
+        legacy_tex_path
+    };
     let is_readonly_corpus = is_protected_corpus_path(&theme_tex_path);
 
     let theme_json = read_optional_utf8(&theme_json_path)?;
@@ -252,7 +269,7 @@ pub fn load_project_theme(project_tex_path: &str) -> Result<LoadedProjectTheme, 
     })
 }
 
-/// Écrit `.wathiqa/theme.json` et `wathiqa-theme.tex` atomiquement après vérification
+/// Écrit `<stem>/theme.json` et `<stem>/<stem>-theme.tex` atomiquement après vérification
 /// du garde-fou `corpus/` et de l'empreinte `wathiqa-hash` (Principe 4 / S10).
 pub fn save_project_theme(
     project_tex_path: &str,
@@ -261,10 +278,12 @@ pub fn save_project_theme(
     force_overwrite: bool,
 ) -> Result<SavedProjectTheme, ThemeError> {
     let project_dir = resolve_project_dir(project_tex_path)?;
-    let theme_tex_path = project_dir.join("wathiqa-theme.tex");
-    let theme_json_path = project_dir.join(".wathiqa").join("theme.json");
+    let doc_stem = crate::fs::doc_stem_from_tex_path(Path::new(project_tex_path));
+    let doc_dir = project_dir.join(&doc_stem);
+    let theme_tex_path = doc_dir.join(format!("{doc_stem}-theme.tex"));
+    let theme_json_path = doc_dir.join("theme.json");
 
-    if is_protected_corpus_path(&theme_tex_path) {
+    if is_protected_corpus_path(&project_dir) || is_protected_corpus_path(&theme_tex_path) {
         return Err(ThemeError::ReadOnlyCorpus(
             theme_tex_path.display().to_string(),
         ));
@@ -537,6 +556,8 @@ DejaVu Sans
         let saved = save_project_theme(&main_tex.display().to_string(), json, &tex, false).unwrap();
         assert!(Path::new(&saved.theme_json_path).is_file());
         assert!(Path::new(&saved.theme_tex_path).is_file());
+        assert!(saved.theme_tex_path.ends_with("main/main-theme.tex"));
+        assert!(saved.theme_json_path.ends_with("main/theme.json"));
 
         let loaded = load_project_theme(&main_tex.display().to_string()).unwrap();
         assert!(!loaded.is_readonly_corpus);
@@ -555,8 +576,8 @@ DejaVu Sans
         let signed = make_signed_theme_tex("\\usepackage{xcolor}\n\\definecolor{WathiqaPrimary}{HTML}{003A70}\n");
         save_project_theme(&main_tex.display().to_string(), "{}\n", &signed, false).unwrap();
 
-        // L'utilisateur modifie manuellement un caractère dans wathiqa-theme.tex
-        let theme_tex_path = dir.join("wathiqa-theme.tex");
+        // L'utilisateur modifie manuellement un caractère dans main/main-theme.tex
+        let theme_tex_path = dir.join("main").join("main-theme.tex");
         let manual_content = signed.replace("003A70", "AA0000");
         fs::write(&theme_tex_path, manual_content.as_bytes()).unwrap();
         assert!(!verify_wathiqa_header_untouched(&manual_content));
@@ -588,6 +609,7 @@ DejaVu Sans
         let err = save_project_theme(&corpus_tex.display().to_string(), "{}\n", &signed, true)
             .unwrap_err();
         assert!(matches!(err, ThemeError::ReadOnlyCorpus(_)));
+        assert!(!corpus.join("01-sample").exists());
         assert!(!corpus.join(".wathiqa").exists());
         assert!(!corpus.join("wathiqa-theme.tex").exists());
 

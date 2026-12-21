@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   ensureTheoremDefinitionsInSource,
+  getThemeTexRelPath,
   getVisualPageTexRelPath,
   LATEX_ORIGINAL_MAIN_FONT,
   preparePdfABundle,
@@ -15,7 +16,12 @@ import {
   transpileThemeToLatex,
   transpileVisualPageToLatex,
 } from "../../packages/transpilers/index.ts";
-import { persistPendingImagesInSpec } from "../pendingVisualImages.ts";
+import {
+  getPendingVisualImage,
+  PENDING_VISUAL_IMAGE_PREFIX,
+  persistPendingImagesInSpec,
+} from "../pendingVisualImages.ts";
+import { importProjectImageBytes } from "../fsClient.ts";
 import { saveProjectVisualPage } from "../visualPageClient.ts";
 import {
   cancelTexCompilation,
@@ -507,24 +513,54 @@ export function useCompilerLifecycle({
         const docState = useDocumentStore.getState();
         const ephMap: Record<string, string> = { ...docState.ephemeralVisualPages };
         // Auto-persist any pending memory logos (wathiqa-pending://) before compiling F7
+        let effectiveTargetContent = targetContent;
         if (targetPath && !masterIsReadonlyCorpus && isTauriRuntime()) {
+          if (effectiveTargetContent.includes(PENDING_VISUAL_IMAGE_PREFIX)) {
+            const matches = Array.from(
+              new Set(effectiveTargetContent.match(/wathiqa-pending:\/\/[^\s}\]]+/g) ?? []),
+            );
+            for (const pendingSrc of matches) {
+              const rec = getPendingVisualImage(pendingSrc);
+              if (!rec) continue;
+              try {
+                const imported = await importProjectImageBytes({
+                  projectTexPath: targetPath,
+                  fileName: rec.fileName,
+                  bytes: rec.bytes,
+                });
+                effectiveTargetContent = effectiveTargetContent
+                  .split(pendingSrc)
+                  .join(imported.latexPath);
+              } catch {
+                // non-blocking
+              }
+            }
+            if (effectiveTargetContent !== targetContent) {
+              docState.setDoc((prev) => ({ ...prev, content: effectiveTargetContent }));
+            }
+          }
           for (const rawSpec of Object.values(docState.ephemeralVisualSpecs)) {
             const hasPending = rawSpec.elements.some(
               (el) => el.type === "image" && el.src.startsWith("wathiqa-pending://"),
             );
             if (!hasPending) continue;
-            const rawRelPath = getVisualPageTexRelPath(rawSpec.id);
-            if (ephMap[rawRelPath]?.includes("% wathiqa-custom-cover")) continue;
+            const newRelPath = getVisualPageTexRelPath(rawSpec.id, targetPath);
+            const legacyRelPath = getVisualPageTexRelPath(rawSpec.id);
+            if (
+              ephMap[newRelPath]?.includes("% wathiqa-custom-cover") ||
+              ephMap[legacyRelPath]?.includes("% wathiqa-custom-cover")
+            ) {
+              continue;
+            }
             try {
               const { spec, persistedCount } = await persistPendingImagesInSpec(
                 targetPath,
                 rawSpec,
               );
               if (persistedCount > 0) {
-                const relPath = getVisualPageTexRelPath(spec.id);
                 const generatedLatex = transpileVisualPageToLatex(spec);
-                ephMap[relPath] = generatedLatex;
-                docState.setEphemeralVisualPage(relPath, generatedLatex, spec);
+                ephMap[newRelPath] = generatedLatex;
+                docState.setEphemeralVisualPage(newRelPath, generatedLatex, spec);
                 await saveProjectVisualPage({
                   projectTexPath: targetPath,
                   spec,
@@ -537,9 +573,13 @@ export function useCompilerLifecycle({
           }
         }
         const ephBib = docState.ephemeralBibTex;
+        const perDocThemeRel = getThemeTexRelPath(targetPath || docState.doc.fileName);
         const mergedEph: Record<string, string> = {
           ...ephMap,
           ...extraEphemeralFiles,
+          ...(effectiveEphemeralThemeTex && effectiveEphemeralThemeTex.trim().length > 0
+            ? { [perDocThemeRel]: effectiveEphemeralThemeTex }
+            : {}),
           ...(ephBib && ephBib.trim().length > 0
             ? { "references.bib": ephBib }
             : {}),
@@ -547,7 +587,7 @@ export function useCompilerLifecycle({
         const ephFiles = Object.keys(mergedEph).length > 0 ? mergedEph : null;
         const res = await compileTexDocument({
           path: targetPath || null,
-          content: targetContent,
+          content: effectiveTargetContent,
           engineChoice: compilerState.engineChoice,
           mode,
           cursorLine: targetIsActiveTab

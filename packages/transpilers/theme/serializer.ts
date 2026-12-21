@@ -935,18 +935,28 @@ export function removeInlineThemeFromPreamble(texSource: string): string {
   return nl === "\r\n" ? rebuilt.replace(/\n/g, "\r\n") : rebuilt;
 }
 
+function sanitizeThemeRelPath(raw: string, fallback = "wathiqa-theme.tex"): string {
+  const norm = raw.replace(/\\/g, "/").trim().replace(/^\/+/, "");
+  if (!norm || norm.includes("..")) return fallback;
+  const parts = norm
+    .split("/")
+    .map((seg) => seg.replace(/[^a-zA-Z0-9._-]/g, ""))
+    .filter((seg) => seg.length > 0 && seg !== ".");
+  return parts.length > 0 ? parts.join("/") : fallback;
+}
+
 /**
- * Retire toute directive non commentée `\input{wathiqa-theme.tex}` du préambule.
+ * Retire toute directive non commentée `\input{wathiqa-theme.tex}` ou `\input{<stem>/<stem>-theme.tex}` du préambule.
  */
 export function removeThemeInputFromDocument(
   texSource: string,
   themeFile = "wathiqa-theme.tex",
 ): string {
   const nl = texSource.includes("\r\n") ? "\r\n" : "\n";
-  const cleanName = sanitizeIdentifierName(themeFile, "wathiqa-theme.tex");
+  const cleanName = sanitizeThemeRelPath(themeFile, "wathiqa-theme.tex");
   const escaped = cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const inputLineRe = new RegExp(
-    `^\\s*\\\\input\\{\\s*(?:\\./)?${escaped}\\s*\\}\\s*$`,
+    `^\\s*\\\\input\\{\\s*(?:(?:\\./)?${escaped}|(?:\\.wathiqa/)?wathiqa-theme\\.tex|[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+-theme\\.tex)\\s*\\}\\s*$`,
   );
 
   const lines = texSource.replace(/\r\n/g, "\n").split("\n");
@@ -1014,17 +1024,21 @@ export function ensureThemeInputInDocument(
   themeFile = "wathiqa-theme.tex",
 ): string {
   const withoutInline = removeInlineThemeFromPreamble(texSource);
-  const cleanName = sanitizeIdentifierName(themeFile, "wathiqa-theme.tex");
+  const cleanName = sanitizeThemeRelPath(themeFile, "wathiqa-theme.tex");
   const escaped = cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const nl = withoutInline.includes("\r\n") ? "\r\n" : "\n";
+  const directive = `\\input{${cleanName}}`;
   const alreadyIncluded = new RegExp(`\\\\input\\{\\s*${escaped}\\s*\\}`).test(
     withoutInline,
   );
   if (alreadyIncluded) {
     return withoutInline;
   }
-
-  const nl = withoutInline.includes("\r\n") ? "\r\n" : "\n";
-  const directive = `\\input{${cleanName}}`;
+  const legacyOrOtherRe =
+    /\\input\{\s*(?:(?:\.wathiqa\/)?wathiqa-theme\.tex|[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+-theme\.tex)\s*\}/g;
+  if (legacyOrOtherRe.test(withoutInline)) {
+    return withoutInline.replace(legacyOrOtherRe, directive);
+  }
   const beginDocIdx = findUncommentedBeginDocumentIndex(withoutInline);
   if (beginDocIdx !== -1) {
     const before = withoutInline.slice(0, beginDocIdx);

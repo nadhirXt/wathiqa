@@ -117,18 +117,36 @@ fn verify_wathiqa_hash_untouched(content: &str) -> bool {
     actual.eq_ignore_ascii_case(expected)
 }
 
+fn visual_page_tex_filename(doc_stem: &str, id: &str) -> String {
+    if id == "cover" {
+        format!("{doc_stem}-cover.tex")
+    } else {
+        format!("{doc_stem}-page-{id}.tex")
+    }
+}
+
 pub fn list_project_visual_pages(
     project_tex_path: &str,
 ) -> Result<LoadedProjectVisualPages, VisualPageError> {
     let project_dir = resolve_project_dir(project_tex_path)?;
     let is_readonly = is_protected_corpus_path(&project_dir);
-    let wathiqa_dir = project_dir.join(".wathiqa");
-    let pages_dir = wathiqa_dir.join("pages");
+    let doc_stem = crate::fs::doc_stem_from_tex_path(std::path::Path::new(project_tex_path));
+
+    let doc_support_dir = project_dir.join(&doc_stem);
+    let doc_pages_dir = doc_support_dir.join("pages");
+    let legacy_wathiqa_dir = project_dir.join(".wathiqa");
+    let legacy_pages_dir = legacy_wathiqa_dir.join("pages");
+
+    let (active_base_dir, active_pages_dir, use_new_naming) = if doc_pages_dir.is_dir() {
+        (doc_support_dir, doc_pages_dir, true)
+    } else {
+        (legacy_wathiqa_dir, legacy_pages_dir, false)
+    };
 
     let mut pages = Vec::new();
-    if pages_dir.is_dir() {
-        let entries = fs::read_dir(&pages_dir).map_err(|source| VisualPageError::Io {
-            path: pages_dir.display().to_string(),
+    if active_pages_dir.is_dir() {
+        let entries = fs::read_dir(&active_pages_dir).map_err(|source| VisualPageError::Io {
+            path: active_pages_dir.display().to_string(),
             source,
         })?;
 
@@ -154,7 +172,11 @@ pub fn list_project_visual_pages(
             let Ok(page_json) = fs::read_to_string(&json_path) else {
                 continue;
             };
-            let tex_path = wathiqa_dir.join(format!("wathiqa-page-{id}.tex"));
+            let tex_path = if use_new_naming {
+                active_base_dir.join(visual_page_tex_filename(&doc_stem, &id))
+            } else {
+                active_base_dir.join(format!("wathiqa-page-{id}.tex"))
+            };
             let page_tex = if tex_path.is_file() {
                 fs::read_to_string(&tex_path).ok()
             } else {
@@ -192,15 +214,16 @@ pub fn save_project_visual_page(
         ));
     }
 
-    let wathiqa_dir = project_dir.join(".wathiqa");
-    let pages_dir = wathiqa_dir.join("pages");
+    let doc_stem = crate::fs::doc_stem_from_tex_path(std::path::Path::new(project_tex_path));
+    let doc_dir = project_dir.join(&doc_stem);
+    let pages_dir = doc_dir.join("pages");
     fs::create_dir_all(&pages_dir).map_err(|source| VisualPageError::Io {
         path: pages_dir.display().to_string(),
         source,
     })?;
 
     let json_path = pages_dir.join(format!("{id}.json"));
-    let tex_path = wathiqa_dir.join(format!("wathiqa-page-{id}.tex"));
+    let tex_path = doc_dir.join(visual_page_tex_filename(&doc_stem, &id));
 
     if tex_path.is_file() && !force_overwrite_manual {
         let existing = fs::read_to_string(&tex_path).map_err(|source| VisualPageError::Io {
@@ -237,24 +260,24 @@ pub fn delete_project_visual_page(
         ));
     }
 
-    let wathiqa_dir = project_dir.join(".wathiqa");
-    let json_path = wathiqa_dir.join("pages").join(format!("{id}.json"));
-    let tex_path = wathiqa_dir.join(format!("wathiqa-page-{id}.tex"));
+    let doc_stem = crate::fs::doc_stem_from_tex_path(std::path::Path::new(project_tex_path));
+    let doc_dir = project_dir.join(&doc_stem);
+    let legacy_wathiqa_dir = project_dir.join(".wathiqa");
 
     let mut deleted = false;
-    if json_path.is_file() {
-        fs::remove_file(&json_path).map_err(|source| VisualPageError::Io {
-            path: json_path.display().to_string(),
-            source,
-        })?;
-        deleted = true;
-    }
-    if tex_path.is_file() {
-        fs::remove_file(&tex_path).map_err(|source| VisualPageError::Io {
-            path: tex_path.display().to_string(),
-            source,
-        })?;
-        deleted = true;
+    for path in [
+        doc_dir.join("pages").join(format!("{id}.json")),
+        doc_dir.join(visual_page_tex_filename(&doc_stem, &id)),
+        legacy_wathiqa_dir.join("pages").join(format!("{id}.json")),
+        legacy_wathiqa_dir.join(format!("wathiqa-page-{id}.tex")),
+    ] {
+        if path.is_file() {
+            fs::remove_file(&path).map_err(|source| VisualPageError::Io {
+                path: path.display().to_string(),
+                source,
+            })?;
+            deleted = true;
+        }
     }
     Ok(deleted)
 }
@@ -295,6 +318,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(saved.id, "cover");
+        assert!(saved.page_tex_path.ends_with("main/main-cover.tex"));
+        assert!(saved.page_json_path.ends_with("main/pages/cover.json"));
 
         let listed = list_project_visual_pages(main_tex.to_str().unwrap()).unwrap();
         assert_eq!(listed.pages.len(), 1);

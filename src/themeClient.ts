@@ -671,6 +671,7 @@ export function prepareDocumentForTheme(
     injectionMode?: ThemeInjectionMode;
     texBody?: string;
     customMarginsEnabled?: boolean;
+    themeFile?: string;
   },
 ): string {
   if (!opts.injectInput) {
@@ -684,9 +685,9 @@ export function prepareDocumentForTheme(
     : withoutManagedBidi;
 
   if (opts.injectionMode === "inline_preamble" && opts.texBody !== undefined) {
-    return injectInlineThemeInPreamble(withoutClash, opts.texBody);
+    return injectInlineThemeInPreamble(withoutClash, opts.texBody, opts.themeFile);
   }
-  return ensureThemeInputInDocument(withoutClash);
+  return ensureThemeInputInDocument(withoutClash, opts.themeFile);
 }
 
 function cleanCssFontFamily(raw: string, fallback: string): string {

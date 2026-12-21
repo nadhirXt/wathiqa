@@ -382,6 +382,102 @@ fn export_project_zip(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+#[tauri::command]
+fn read_local_graphic_bytes(path: String) -> Result<tauri::ipc::Response, FsError> {
+    let bytes = fs::read_local_graphic_bytes(Path::new(&path))?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+fn copy_document_support_assets(
+    old_tex_path: String,
+    new_tex_path: String,
+) -> Result<usize, FsError> {
+    fs::copy_document_support_assets(&old_tex_path, &new_tex_path)
+}
+
+#[tauri::command]
+async fn pick_open_tex_file(initial_dir: Option<String>) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dlg = rfd::FileDialog::new().add_filter("LaTeX Documents", &["tex"]);
+        if let Some(dir) = initial_dir.as_deref() {
+            let p = Path::new(dir.trim());
+            if p.is_dir() {
+                dlg = dlg.set_directory(p);
+            }
+        }
+        dlg.pick_file().map(|p| p.display().to_string())
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tauri::command]
+async fn pick_save_tex_file(
+    initial_dir: Option<String>,
+    default_name: Option<String>,
+) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dlg = rfd::FileDialog::new().add_filter("LaTeX Documents", &["tex"]);
+        if let Some(dir) = initial_dir.as_deref() {
+            let p = Path::new(dir.trim());
+            if p.is_dir() {
+                dlg = dlg.set_directory(p);
+            }
+        }
+        if let Some(name) = default_name.as_deref() {
+            let trimmed = name.trim();
+            if !trimmed.is_empty() {
+                let with_ext = if trimmed.to_ascii_lowercase().ends_with(".tex") {
+                    trimmed.to_string()
+                } else {
+                    format!("{trimmed}.tex")
+                };
+                dlg = dlg.set_file_name(&with_ext);
+            }
+        }
+        dlg.save_file().map(|mut p| {
+            if p.extension().is_none() {
+                p.set_extension("tex");
+            }
+            p.display().to_string()
+        })
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tauri::command]
+async fn pick_image_files(initial_dir: Option<String>, multiple: bool) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dlg = rfd::FileDialog::new().add_filter(
+            "Images",
+            &["png", "jpg", "jpeg", "webp", "gif", "svg", "pdf", "eps"],
+        );
+        if let Some(dir) = initial_dir.as_deref() {
+            let p = Path::new(dir.trim());
+            if p.is_dir() {
+                dlg = dlg.set_directory(p);
+            }
+        }
+        if multiple {
+            dlg.pick_files()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|p| p.display().to_string())
+                .collect()
+        } else {
+            dlg.pick_file()
+                .map(|p| vec![p.display().to_string()])
+                .unwrap_or_default()
+        }
+    })
+    .await
+    .unwrap_or_default()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -393,12 +489,13 @@ pub fn run() {
                         let size = monitor.size();
                         let mon_w = size.width as f64 / scale;
                         let mon_h = size.height as f64 / scale;
-                        let target_w = (mon_w * 0.92).clamp(760.0, 1380.0);
-                        let target_h = (mon_h * 0.90).clamp(540.0, 880.0);
+                        let target_w = (mon_w - 40.0).min(1280.0).max(760.0);
+                        let target_h = (mon_h - 60.0).min(800.0).max(540.0);
                         let _ = win.set_size(Size::Logical(LogicalSize::new(target_w, target_h)));
                         let _ = win.center();
                     }
                 }
+                let _ = win.maximize();
             }
             Ok(())
         })
@@ -423,6 +520,11 @@ pub fn run() {
             apply_diagnostic_quick_fix,
             import_project_image,
             import_project_image_bytes,
+            read_local_graphic_bytes,
+            copy_document_support_assets,
+            pick_open_tex_file,
+            pick_save_tex_file,
+            pick_image_files,
             list_system_fonts,
             load_project_theme,
             save_project_theme,

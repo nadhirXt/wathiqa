@@ -161,14 +161,95 @@ export function sanitizeVisualPageId(raw: string, fallback = "cover"): string {
   return cleaned || fallback;
 }
 
-export function getVisualPageTexRelPath(pageId: string): string {
+export function sanitizeDocStem(docPathOrName?: string | null, fallback = "document"): string {
+  if (!docPathOrName || !docPathOrName.trim()) return fallback;
+  const base = docPathOrName.replace(/\\/g, "/").split("/").pop() ?? "";
+  const withoutExt = base.replace(/\.tex$/i, "");
+  const cleaned = withoutExt
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[-_]+|[-_]+$/g, "");
+  return cleaned || fallback;
+}
+
+export function getThemeTexRelPath(docPathOrName?: string | null): string {
+  if (!docPathOrName || !docPathOrName.trim()) return "wathiqa-theme.tex";
+  const stem = sanitizeDocStem(docPathOrName);
+  return `${stem}/${stem}-theme.tex`;
+}
+
+export function getThemeJsonRelPath(docPathOrName?: string | null): string {
+  if (!docPathOrName || !docPathOrName.trim()) return ".wathiqa/theme.json";
+  const stem = sanitizeDocStem(docPathOrName);
+  return `${stem}/theme.json`;
+}
+
+export function getVisualPageTexRelPath(
+  pageId: string,
+  docPathOrName?: string | null,
+): string {
   const safe = sanitizeVisualPageId(pageId);
+  if (docPathOrName && docPathOrName.trim()) {
+    const stem = sanitizeDocStem(docPathOrName);
+    return safe === "cover"
+      ? `${stem}/${stem}-cover.tex`
+      : `${stem}/${stem}-page-${safe}.tex`;
+  }
   return `.wathiqa/wathiqa-page-${safe}.tex`;
 }
 
-export function getVisualPageJsonRelPath(pageId: string): string {
+export function getVisualPageJsonRelPath(
+  pageId: string,
+  docPathOrName?: string | null,
+): string {
   const safe = sanitizeVisualPageId(pageId);
+  if (docPathOrName && docPathOrName.trim()) {
+    const stem = sanitizeDocStem(docPathOrName);
+    return `${stem}/pages/${safe}.json`;
+  }
   return `.wathiqa/pages/${safe}.json`;
+}
+
+/**
+ * Rewrites cover, visual page, theme, and images `\input` / `\includegraphics`
+ * paths inside a `.tex` document to the folder named after `nextDocPathOrName`.
+ * Supports migrating both legacy `.wathiqa/` / `wathiqa-theme.tex` and previous `<old>/` folders.
+ */
+export function rewriteDocumentSupportPaths(
+  texSource: string,
+  nextDocPathOrName: string,
+): string {
+  const nextStem = sanitizeDocStem(nextDocPathOrName);
+  let next = texSource;
+  // Cover input (legacy or previous <old>/<old>-cover.tex)
+  next = next.replace(
+    /\\input\s*\{\s*(?:\.wathiqa\/wathiqa-page-cover\.tex|[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+-cover\.tex)\s*\}/g,
+    `\\input{${nextStem}/${nextStem}-cover.tex}`,
+  );
+  // Additional visual page inputs
+  next = next.replace(
+    /\\input\s*\{\s*(?:\.wathiqa\/wathiqa-page-([a-z0-9_-]+)\.tex|[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+-page-([a-z0-9_-]+)\.tex)\s*\}/gi,
+    (_m, legacyId?: string, newId?: string) => {
+      const id = sanitizeVisualPageId(legacyId ?? newId ?? "page");
+      return id === "cover"
+        ? `\\input{${nextStem}/${nextStem}-cover.tex}`
+        : `\\input{${nextStem}/${nextStem}-page-${id}.tex}`;
+    },
+  );
+  // Theme input (legacy or previous <old>/<old>-theme.tex)
+  next = next.replace(
+    /\\input\s*\{\s*(?:(?:\.wathiqa\/)?wathiqa-theme\.tex|[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+-theme\.tex)\s*\}/g,
+    `\\input{${nextStem}/${nextStem}-theme.tex}`,
+  );
+  // Image paths inside <old>/images/ or images/
+  next = next.replace(
+    /(\\(?:includegraphics|node)(?:\[[^\]]*\])?\{)(?:[a-zA-Z0-9_-]+\/)?images\/([^}]+)\}/g,
+    (_m, prefix: string, file: string) => `${prefix}${nextStem}/images/${file}}`,
+  );
+  return next;
 }
 
 function roundMm(value: number): number {
@@ -607,18 +688,32 @@ export function transpileVisualPageToLatex(spec: VisualPageSpec): string {
 
 /**
  * Ensures required packages (`tikz`, `graphicx`, `xcolor`) are loaded in the preamble
- * and inserts `\input{.wathiqa/wathiqa-page-<id>.tex}` cleanly if not already present.
+ * and inserts `\input{<stem>/<stem>-cover.tex}` (or legacy `.wathiqa/wathiqa-page-<id>.tex` when no docStem).
+ * When `docStem` is provided and an older matching `\input` exists, rewrites it to the new path.
  */
 export function ensureVisualPageInputInDocument(
   texSource: string,
   pageId: string,
-  role: VisualPageRole
+  role: VisualPageRole,
+  docPathOrName?: string | null,
 ): { tex: string; insertedInput: boolean; addedPackages: string[] } {
   const safeId = sanitizeVisualPageId(pageId);
-  const relPath = getVisualPageTexRelPath(safeId);
+  const relPath = getVisualPageTexRelPath(safeId, docPathOrName);
   const inputStmt = `\\input{${relPath}}`;
 
   let next = texSource;
+  if (docPathOrName && docPathOrName.trim()) {
+    const existingRe =
+      safeId === "cover"
+        ? /\\input\s*\{\s*(?:\.wathiqa\/wathiqa-page-cover\.tex|[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+-cover\.tex)\s*\}/g
+        : new RegExp(
+            `\\\\input\\s*\\{\\s*(?:\\.wathiqa\\/wathiqa-page-${safeId}\\.tex|[a-zA-Z0-9_-]+\\/[a-zA-Z0-9_-]+-page-${safeId}\\.tex)\\s*\\}`,
+            "gi",
+          );
+    if (existingRe.test(next)) {
+      next = next.replace(existingRe, inputStmt);
+    }
+  }
   const addedPackages: string[] = [];
 
   const beginDocMatch = /(^|\r?\n)([ \t]*\\begin\{document\})/.exec(next);
