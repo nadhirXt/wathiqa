@@ -3294,14 +3294,35 @@ export function SmartBlockView({
             <input
               ref={dateInputRef}
               type="text"
-              dir={localDate.trim().startsWith("\\") ? "ltr" : "auto"}
+              dir="auto"
               className="wq-smart-meta-input"
-              value={localDate}
-              placeholder="\\today"
+              value={
+                localDate.trim() === "\\today"
+                  ? uiLang === "ar"
+                    ? "اليوم"
+                    : uiLang === "en"
+                      ? "Today"
+                      : "Aujourd'hui"
+                  : localDate
+              }
+              placeholder={
+                uiLang === "ar"
+                  ? "اليوم"
+                  : uiLang === "en"
+                    ? "Today"
+                    : "Aujourd'hui"
+              }
               onChange={(e) => {
                 const nextVal = e.target.value;
+                const persisted = nextVal.trim() === "" ? "\\today" : nextVal;
                 setLocalDate(nextVal);
-                onUpdateTitleMeta?.({ date: nextVal });
+                onUpdateTitleMeta?.({ date: persisted });
+              }}
+              onBlur={() => {
+                if (localDate.trim() === "") {
+                  setLocalDate("\\today");
+                  onUpdateTitleMeta?.({ date: "\\today" });
+                }
               }}
             />
           </div>

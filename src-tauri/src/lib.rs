@@ -489,8 +489,8 @@ pub fn run() {
                         let size = monitor.size();
                         let mon_w = size.width as f64 / scale;
                         let mon_h = size.height as f64 / scale;
-                        let target_w = (mon_w - 40.0).min(1280.0).max(760.0);
-                        let target_h = (mon_h - 60.0).min(800.0).max(540.0);
+                        let target_w = (mon_w - 40.0).clamp(760.0, 1280.0);
+                        let target_h = (mon_h - 60.0).clamp(540.0, 800.0);
                         let _ = win.set_size(Size::Logical(LogicalSize::new(target_w, target_h)));
                         let _ = win.center();
                     }

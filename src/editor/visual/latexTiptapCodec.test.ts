@@ -690,4 +690,54 @@ describe("Codec bidirectionnel sans perte LaTeX ↔ TipTap (T2.10)", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("évite tout \\\\ sur ligne vide (leading/sole/consecutive/trailing hardBreak) et compile sous pdflatex", () => {
+    const baseSrc = "\\documentclass{article}\n\\begin{document}\nBonjour\n\\end{document}\n";
+    const parsed = latexToTiptapDoc(baseSrc);
+    const editedDoc = {
+      ...parsed.doc,
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "hardBreak" }],
+        },
+        {
+          type: "paragraph",
+          content: [
+            { type: "hardBreak" },
+            { type: "text", text: "Ligne 1" },
+            { type: "hardBreak" },
+            { type: "hardBreak" },
+            { type: "text", text: "Ligne 2" },
+            { type: "hardBreak" },
+          ],
+        },
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "A" },
+            { type: "hardBreak" },
+            { type: "text", text: "B" },
+          ],
+        },
+      ],
+    };
+    const out = tiptapDocToLatex(editedDoc, parsed.envelope);
+    assert.ok(out.includes("A\\\\\nB"));
+    assert.ok(out.includes("\\par\\vspace{0.6em}\n"));
+    assert.equal(out.includes("Ligne 2\\\\"), false);
+    assert.equal(/^\s*\\\\/m.test(out), false);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wathiqa-hardbreak-pdflatex-"));
+    try {
+      fs.writeFileSync(path.join(tmpDir, "main.tex"), out, "utf8");
+      execFileSync("pdflatex", ["-interaction=nonstopmode", "-halt-on-error", "main.tex"], {
+        cwd: tmpDir,
+        stdio: "pipe",
+      });
+      assert.ok(fs.statSync(path.join(tmpDir, "main.pdf")).size > 3_000);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -96,6 +96,8 @@ jobs:
             biber \
             latexmk \
             fonts-dejavu \
+            fonts-freefont-otf \
+            fonts-lmodern \
             fonts-hosny-amiri
 
       - name: Setup Node.js

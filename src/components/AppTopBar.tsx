@@ -7,11 +7,8 @@ import { useCompilerStore } from "../stores/useCompilerStore.ts";
 import { useDocumentStore } from "../stores/useDocumentStore.ts";
 import { useUiStore, type WorkspaceViewMode } from "../stores/useUiStore.ts";
 import {
-  IconChevronDown,
   IconCode,
-  IconCoverPage,
   IconFolder,
-  IconImage,
   IconMoreHorizontal,
   IconPalette,
   IconPdf,
@@ -21,8 +18,6 @@ import {
   IconSettings,
   IconSidebar,
   IconSpellcheck,
-  IconTable,
-  IconTikz,
 } from "./UiIcons.tsx";
 
 export interface AppTopBarProps {
@@ -39,7 +34,6 @@ export interface AppTopBarProps {
 export const AppTopBar: React.FC<AppTopBarProps> = memo(({
   onSave,
   onOpenBrowse,
-  onOpenImagePicker,
   onCancelCompile,
   onCompileFull,
   onCleanAux,
@@ -50,17 +44,13 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
     fileName,
     docPath,
     isReadonlyCorpus,
-    hasWathiqaDir,
     isDirty,
-    setDroppedImages,
   } = useDocumentStore(
     useShallow((s) => ({
       fileName: s.doc.fileName,
       docPath: s.doc.path,
       isReadonlyCorpus: s.doc.isReadonlyCorpus,
-      hasWathiqaDir: s.doc.hasWathiqaDir,
       isDirty: s.isDirty,
-      setDroppedImages: s.setDroppedImages,
     })),
   );
 
@@ -80,8 +70,6 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
     workspaceView,
     sidebarCollapsed,
     sidebarTab,
-    showCoverPageStudio,
-    showTikzStudio,
     showCodeWindow,
     showPdfViewer,
     showSpellcheck,
@@ -91,10 +79,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
     setShowWelcomeScreen,
     setShowCommandPalette,
     setShowNewDocWizard,
-    setShowImageTool,
-    setShowTableEditor,
-    setShowCoverPageStudio,
-    openTikzStudio,
+    setShowSaveAs,
     setUiLang,
     setShowCodeWindow,
     setShowPdfViewer,
@@ -111,8 +96,6 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
       workspaceView: s.workspaceView,
       sidebarCollapsed: s.sidebarCollapsed,
       sidebarTab: s.sidebarTab,
-      showCoverPageStudio: s.showCoverPageStudio,
-      showTikzStudio: s.showTikzStudio,
       showCodeWindow: s.showCodeWindow,
       showPdfViewer: s.showPdfViewer,
       showSpellcheck: s.showSpellcheck,
@@ -122,10 +105,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
       setShowWelcomeScreen: s.setShowWelcomeScreen,
       setShowCommandPalette: s.setShowCommandPalette,
       setShowNewDocWizard: s.setShowNewDocWizard,
-      setShowImageTool: s.setShowImageTool,
-      setShowTableEditor: s.setShowTableEditor,
-      setShowCoverPageStudio: s.setShowCoverPageStudio,
-      openTikzStudio: s.openTikzStudio,
+      setShowSaveAs: s.setShowSaveAs,
       setUiLang: s.setUiLang,
       setShowCodeWindow: s.setShowCodeWindow,
       setShowPdfViewer: s.setShowPdfViewer,
@@ -140,19 +120,20 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
 
   const t = UI_TRANSLATIONS[uiLang];
   const isPro = uiMode === "pro";
-  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
-  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+  const shellEscapeActive = !isReadonlyCorpus && allowShellEscape;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!toolsMenuOpen) return;
+    if (!menuOpen) return;
     const onPointerDown = (ev: MouseEvent) => {
-      if (toolsMenuRef.current && !toolsMenuRef.current.contains(ev.target as Node)) {
-        setToolsMenuOpen(false);
+      if (menuRef.current && !menuRef.current.contains(ev.target as Node)) {
+        setMenuOpen(false);
       }
     };
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") {
-        setToolsMenuOpen(false);
+        setMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", onPointerDown);
@@ -161,11 +142,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [toolsMenuOpen]);
-
-  useEffect(() => {
-    if (!isPro) setToolsMenuOpen(false);
-  }, [isPro]);
+  }, [menuOpen]);
 
   const toggleStylePanel = () => {
     setShowWelcomeScreen(false);
@@ -179,9 +156,20 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
     }
   };
 
+  const sectionDocument =
+    uiLang === "ar" ? "المستند" : uiLang === "en" ? "Document" : "Document";
+  const sectionWorkspace =
+    uiLang === "ar" ? "مساحة العمل" : uiLang === "en" ? "Workspace" : "Espace";
+  const sectionLanguage =
+    uiLang === "ar" ? "اللغة" : uiLang === "en" ? "Language" : "Langue";
+  const sectionTools =
+    uiLang === "ar" ? "أدوات TeX" : uiLang === "en" ? "TeX & Tools" : "TeX & Outils";
+  const openLabel =
+    uiLang === "ar" ? "فتح…" : uiLang === "en" ? "Open…" : "Ouvrir…";
+
   return (
     <header className={`wq-topbar ${isPro ? "is-pro" : "is-simple"}`}>
-      {/* Zone 1 : Marque, Sidebar & Identité du document */}
+      {/* Left cluster: Sidebar, Brand, File + Save */}
       <div className="wq-brand">
         <button
           type="button"
@@ -208,8 +196,13 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
           onClick={() => setShowWelcomeScreen(true)}
           title={t.welcomeTitle}
         >
-          <img src="/wathiqa-logo.svg" alt="" className="wq-brand-logo" aria-hidden="true" />
-          <strong>{t.brandName}</strong>
+          <img
+            src="/wathiqa-logo.svg"
+            alt=""
+            className="wq-brand-logo"
+            aria-hidden="true"
+          />
+          <strong className="wq-brand-name">{t.brandName}</strong>
         </button>
 
         <span className="wq-file-pill" dir="ltr" title={docPath || fileName}>
@@ -220,143 +213,19 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
         {isReadonlyCorpus && (
           <span className="wq-badge wq-badge-warn">{t.readonlyCorpusBadge}</span>
         )}
-        {isPro && hasWathiqaDir && (
-          <span className="wq-badge wq-badge-info">{t.wathiqaActiveBadge}</span>
-        )}
+
+        <button
+          type="button"
+          className={`wq-btn wq-btn-icon wq-btn-subtle ${isDirty ? "is-dirty" : ""}`}
+          onClick={() => void onSave()}
+          title={`${isReadonlyCorpus || !docPath ? t.btnSaveAs : t.btnSave} (Ctrl+S)`}
+          aria-label={isReadonlyCorpus || !docPath ? t.btnSaveAs : t.btnSave}
+        >
+          <IconSave size={15} />
+        </button>
       </div>
 
-      {/* Zone 2 : Actions document, Studios (Pro) & Palette Ctrl+K */}
-      <div className="wq-topbar-center">
-        <div className="wq-topbar-group">
-          <button
-            type="button"
-            className="wq-btn"
-            onClick={() =>
-              isPro ? setShowNewDocWizard(true) : setShowWelcomeScreen(true)
-            }
-            title={t.btnNew}
-          >
-            <IconPlus size={16} />
-            <span className="wq-btn-label">{t.btnNew}</span>
-          </button>
-          {onOpenBrowse && (
-            <button
-              type="button"
-              className="wq-btn wq-btn-subtle"
-              onClick={() => void onOpenBrowse()}
-              title={`${t.welcomeOpenTexBtn} (Ctrl+O)`}
-            >
-              <IconFolder size={16} />
-              <span className="wq-btn-label">
-                {uiLang === "ar" ? "فتح" : uiLang === "en" ? "Open" : "Ouvrir"}
-              </span>
-            </button>
-          )}
-          <button
-            type="button"
-            className={`wq-btn wq-btn-subtle ${isDirty ? "is-dirty" : ""}`}
-            onClick={() => void onSave()}
-            title={`${isReadonlyCorpus || !docPath ? t.btnSaveAs : t.btnSave} (Ctrl+S)`}
-          >
-            <IconSave size={16} />
-            <span className="wq-btn-label">
-              {isReadonlyCorpus || !docPath ? t.btnSaveAs : t.btnSave}
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`wq-btn wq-btn-icon wq-btn-subtle ${showSpellcheck ? "active" : ""}`}
-            aria-pressed={showSpellcheck}
-            onClick={() => setShowSpellcheck((v) => !v)}
-            title={t.spellPanelTitle}
-            aria-label={t.spellPanelTitle}
-          >
-            <IconSpellcheck size={16} />
-          </button>
-        </div>
-
-        {isPro && (
-          <div className="wq-studio-capsule" role="group" aria-label="Studios Wathiqa">
-            <button
-              type="button"
-              className="wq-btn"
-              onClick={() => {
-                if (onOpenImagePicker) {
-                  onOpenImagePicker();
-                } else {
-                  setDroppedImages([]);
-                  setShowImageTool(true);
-                }
-              }}
-              title={t.btnImage}
-            >
-              <IconImage size={16} />
-              <span className="wq-btn-label-lg">{t.btnImage}</span>
-            </button>
-
-            <button
-              type="button"
-              className="wq-btn"
-              onClick={() => setShowTableEditor(true)}
-              title={t.btnTable}
-            >
-              <IconTable size={16} />
-              <span className="wq-btn-label-lg">{t.btnTable}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`wq-btn ${showCoverPageStudio ? "active" : ""}`}
-              aria-pressed={showCoverPageStudio}
-              onClick={() => setShowCoverPageStudio(true)}
-              title={t.btnCoverPage}
-            >
-              <IconCoverPage size={16} />
-              <span className="wq-btn-label-lg">{t.btnCoverPage}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`wq-btn ${showTikzStudio ? "active" : ""}`}
-              aria-pressed={showTikzStudio}
-              onClick={() =>
-                openTikzStudio({ headingLevel: null, editTarget: null })
-              }
-              title={t.btnTikz}
-            >
-              <IconTikz size={16} />
-              <span className="wq-btn-label-lg">{t.btnTikz}</span>
-            </button>
-          </div>
-        )}
-
-        <div className="wq-topbar-group">
-          <button
-            type="button"
-            className={`wq-btn ${!sidebarCollapsed && sidebarTab === "theme" ? "active" : ""}`}
-            aria-pressed={!sidebarCollapsed && sidebarTab === "theme"}
-            onClick={toggleStylePanel}
-            title={t.btnDocumentStyle}
-          >
-            <IconPalette size={16} />
-            <span className="wq-btn-label">{t.btnDocumentStyle}</span>
-          </button>
-
-          <button
-            type="button"
-            className="wq-btn wq-cmd-trigger"
-            onClick={() => setShowCommandPalette(true)}
-            title={`${t.btnCommandPalette} (Ctrl+K)`}
-            aria-label={t.btnCommandPalette}
-          >
-            <IconSearch size={16} />
-            <span className="wq-btn-label">{t.btnCommandPalette}</span>
-            <kbd className="wq-kbd">Ctrl+K</kbd>
-          </button>
-        </div>
-      </div>
-
-      {/* Zone 3 : Mode Simple/Pro, Langue, Code & Aperçu PDF */}
+      {/* Right cluster: Simple/Pro, Code, PDF, Menu ⋯ */}
       <div className="wq-actions">
         <div
           className={`wq-ui-mode-switch ${isPro ? "is-pro" : "is-simple"}`}
@@ -382,192 +251,6 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
           </button>
         </div>
 
-        <div
-          className="wq-ui-lang-switch"
-          role="group"
-          aria-label="Langue interface FR / EN / AR"
-        >
-          <button
-            type="button"
-            className={`wq-mode-btn ${uiLang === "fr" ? "active" : ""}`}
-            aria-pressed={uiLang === "fr"}
-            onClick={() => setUiLang("fr")}
-          >
-            FR
-          </button>
-          <button
-            type="button"
-            className={`wq-mode-btn ${uiLang === "en" ? "active" : ""}`}
-            aria-pressed={uiLang === "en"}
-            onClick={() => setUiLang("en")}
-          >
-            EN
-          </button>
-          <button
-            type="button"
-            className={`wq-mode-btn ${uiLang === "ar" ? "active" : ""}`}
-            aria-pressed={uiLang === "ar"}
-            onClick={() => setUiLang("ar")}
-          >
-            عربي
-          </button>
-        </div>
-
-        <span className="wq-topbar-divider" aria-hidden="true" />
-
-        {isPro && (
-          <>
-            <div
-              className="wq-view-switch"
-              role="group"
-              aria-label={t.viewSwitchAriaLabel}
-            >
-              <button
-                type="button"
-                className={`wq-mode-btn ${workspaceView === "visual-word" ? "active" : ""}`}
-                aria-pressed={workspaceView === "visual-word"}
-                onClick={() => {
-                  setShowWelcomeScreen(false);
-                  onSwitchWorkspaceView("visual-word");
-                }}
-              >
-                {t.viewWordFull}
-              </button>
-              <button
-                type="button"
-                className={`wq-mode-btn ${workspaceView === "code-split" ? "active" : ""}`}
-                aria-pressed={workspaceView === "code-split"}
-                onClick={() => {
-                  setShowWelcomeScreen(false);
-                  onSwitchWorkspaceView("code-split");
-                }}
-              >
-                {t.viewCodePdf}
-              </button>
-              <button
-                type="button"
-                className={`wq-mode-btn ${workspaceView === "pdf-full" ? "active" : ""}`}
-                aria-pressed={workspaceView === "pdf-full"}
-                onClick={() => {
-                  setShowWelcomeScreen(false);
-                  onSwitchWorkspaceView("pdf-full");
-                }}
-              >
-                {t.viewPdfFull}
-              </button>
-            </div>
-            <div className="wq-topbar-popover-wrap" ref={toolsMenuRef}>
-              <button
-                type="button"
-                className={`wq-btn wq-btn-subtle ${toolsMenuOpen ? "active" : ""}`}
-                aria-expanded={toolsMenuOpen}
-                aria-haspopup="menu"
-                onClick={() => setToolsMenuOpen((v) => !v)}
-                title={t.toolsMenuBtn}
-              >
-                <IconMoreHorizontal size={16} />
-                <span className="wq-btn-label">{t.toolsMenuBtn}</span>
-                <IconChevronDown size={14} />
-              </button>
-              {toolsMenuOpen && (
-                <div className="wq-topbar-popover-menu" role="menu">
-                  <div className="wq-topbar-popover-engine">
-                    <span>{t.engineSelectorTitle}</span>
-                    <select
-                      className="wq-select wq-engine-select"
-                      value={engineChoice}
-                      aria-label={t.engineSelectorTitle}
-                      onChange={(e) => setEngineChoice(e.target.value as EngineChoice)}
-                    >
-                      <option value="auto">Auto</option>
-                      <option value="pdflatex">pdfLaTeX</option>
-                      <option value="lualatex">LuaLaTeX</option>
-                      <option value="xelatex">XeLaTeX</option>
-                    </select>
-                  </div>
-                  <div className="wq-topbar-popover-sep" role="separator" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="wq-topbar-popover-item"
-                    onClick={() => {
-                      setToolsMenuOpen(false);
-                      void onCleanAux();
-                    }}
-                    title={t.cleanAuxModalTitle}
-                  >
-                    <span>{t.cleanAuxBtn}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="wq-topbar-popover-item"
-                    onClick={() => {
-                      setToolsMenuOpen(false);
-                      setShowHistoryModal(true);
-                    }}
-                    title={t.historyModalTitle}
-                  >
-                    <span>{t.historyBtn}</span>
-                    <kbd className="wq-kbd" dir="ltr">Ctrl+Shift+H</kbd>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="wq-topbar-popover-item"
-                    onClick={() => {
-                      setToolsMenuOpen(false);
-                      setShowCommentsPanel((v) => !v);
-                    }}
-                    title={t.commentsPanelTitle}
-                  >
-                    <span>{t.commentsBtn}</span>
-                    <kbd className="wq-kbd" dir="ltr">Ctrl+Shift+C</kbd>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="wq-topbar-popover-item"
-                    onClick={() => {
-                      setToolsMenuOpen(false);
-                      setShowGlossaryModal(true);
-                    }}
-                    title={t.glossaryModalTitle}
-                  >
-                    <span>{t.glossaryBtn}</span>
-                    <kbd className="wq-kbd" dir="ltr">Ctrl+Shift+G</kbd>
-                  </button>
-                  <div className="wq-topbar-popover-sep" role="separator" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="wq-topbar-popover-item"
-                    onClick={() => {
-                      setToolsMenuOpen(false);
-                      setShowExportBundleModal(true);
-                    }}
-                    title={t.exportZipModalTitle}
-                  >
-                    <span>{t.exportZipBtn}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="wq-topbar-popover-item"
-                    onClick={() => {
-                      setToolsMenuOpen(false);
-                      onExportDocx();
-                    }}
-                    title={t.exportDocxTitle}
-                  >
-                    <span>{t.exportDocxBtn}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </>
-        )}
-
         <button
           type="button"
           className={`wq-btn wq-btn-subtle ${showCodeWindow ? "active" : ""}`}
@@ -576,10 +259,10 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
             setShowWelcomeScreen(false);
             setShowCodeWindow((v) => !v);
           }}
-          title="</> Code LaTeX Expert (Ctrl+Shift+E)"
+          title="</> Code LaTeX (Ctrl+Shift+E)"
         >
-          <IconCode size={16} />
-          <span className="wq-btn-label">Code</span>
+          <IconCode size={15} />
+          <span className="wq-topbar-code-label">Code</span>
         </button>
 
         <button
@@ -599,23 +282,9 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
           }}
           title={`${t.compileAndViewF5} (F5 / F7)`}
         >
-          <IconPdf size={16} />
-          <span>{isCompiling ? t.compilingHeading : t.btnPreviewPdf}</span>
-          <kbd className="wq-kbd">F5</kbd>
+          <IconPdf size={15} />
+          <span>{isCompiling ? t.compilingHeading : "PDF"}</span>
         </button>
-
-        {isPro && (
-          <button
-            type="button"
-            className={`wq-btn wq-btn-icon ${!isReadonlyCorpus && allowShellEscape ? "wq-btn-shell-warn" : ""}`}
-            onClick={() => setShowTexEnvModal(true)}
-            title={t.texEnvBtnTitle}
-            aria-label={t.texEnvBtnTitle}
-          >
-            <IconSettings size={16} />
-            {!isReadonlyCorpus && allowShellEscape ? " -shell-escape" : ""}
-          </button>
-        )}
 
         {isCompiling && (
           <button
@@ -626,6 +295,326 @@ export const AppTopBar: React.FC<AppTopBarProps> = memo(({
             {t.btnStop}
           </button>
         )}
+
+        <div className="wq-topbar-popover-wrap" ref={menuRef}>
+          <button
+            type="button"
+            className={`wq-btn wq-btn-icon wq-btn-subtle wq-menu-trigger ${menuOpen ? "active" : ""}`}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            aria-label={t.toolsMenuBtn}
+            title={
+              shellEscapeActive
+                ? `${t.toolsMenuBtn} (-shell-escape ON)`
+                : t.toolsMenuBtn
+            }
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            <IconMoreHorizontal size={16} />
+            {shellEscapeActive && (
+              <span className="wq-shell-dot" aria-hidden="true" />
+            )}
+          </button>
+
+          {menuOpen && (
+            <div className="wq-topbar-popover-menu" role="menu">
+              <div className="wq-topbar-popover-section-title">
+                {sectionDocument}
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                className="wq-topbar-popover-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  if (isPro) setShowNewDocWizard(true);
+                  else setShowWelcomeScreen(true);
+                }}
+              >
+                <span className="wq-topbar-popover-lbl">
+                  <IconPlus size={14} />
+                  <span>{t.btnNew}</span>
+                </span>
+              </button>
+              {onOpenBrowse && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="wq-topbar-popover-item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void onOpenBrowse();
+                  }}
+                >
+                  <span className="wq-topbar-popover-lbl">
+                    <IconFolder size={14} />
+                    <span>{openLabel}</span>
+                  </span>
+                  <kbd className="wq-kbd" dir="ltr">Ctrl+O</kbd>
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                className="wq-topbar-popover-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setShowSaveAs(true);
+                }}
+              >
+                <span className="wq-topbar-popover-lbl">
+                  <IconSave size={14} />
+                  <span>{t.btnSaveAs}</span>
+                </span>
+              </button>
+
+              <div className="wq-topbar-popover-sep" role="separator" />
+              <div className="wq-topbar-popover-section-title">
+                {sectionWorkspace}
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                className="wq-topbar-popover-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  toggleStylePanel();
+                }}
+              >
+                <span className="wq-topbar-popover-lbl">
+                  <IconPalette size={14} />
+                  <span>{t.btnDocumentStyle}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="wq-topbar-popover-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setShowCommandPalette(true);
+                }}
+              >
+                <span className="wq-topbar-popover-lbl">
+                  <IconSearch size={14} />
+                  <span>{t.btnCommandPalette}</span>
+                </span>
+                <kbd className="wq-kbd" dir="ltr">Ctrl+K</kbd>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="wq-topbar-popover-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setShowSpellcheck((v) => !v);
+                }}
+              >
+                <span className="wq-topbar-popover-lbl">
+                  <IconSpellcheck size={14} />
+                  <span>{t.spellPanelTitle}</span>
+                </span>
+                {showSpellcheck && <span className="wq-menu-check">✓</span>}
+              </button>
+
+              {isPro && (
+                <div className="wq-topbar-popover-row">
+                  <div
+                    className="wq-view-switch wq-view-switch-menu"
+                    role="group"
+                    aria-label={t.viewSwitchAriaLabel}
+                  >
+                    <button
+                      type="button"
+                      className={`wq-mode-btn ${workspaceView === "visual-word" ? "active" : ""}`}
+                      aria-pressed={workspaceView === "visual-word"}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setShowWelcomeScreen(false);
+                        onSwitchWorkspaceView("visual-word");
+                      }}
+                    >
+                      {t.viewWordFull}
+                    </button>
+                    <button
+                      type="button"
+                      className={`wq-mode-btn ${workspaceView === "code-split" ? "active" : ""}`}
+                      aria-pressed={workspaceView === "code-split"}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setShowWelcomeScreen(false);
+                        onSwitchWorkspaceView("code-split");
+                      }}
+                    >
+                      {t.viewCodePdf}
+                    </button>
+                    <button
+                      type="button"
+                      className={`wq-mode-btn ${workspaceView === "pdf-full" ? "active" : ""}`}
+                      aria-pressed={workspaceView === "pdf-full"}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setShowWelcomeScreen(false);
+                        onSwitchWorkspaceView("pdf-full");
+                      }}
+                    >
+                      {t.viewPdfFull}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="wq-topbar-popover-sep" role="separator" />
+              <div className="wq-topbar-popover-section-title">
+                {sectionLanguage}
+              </div>
+              <div className="wq-topbar-popover-row">
+                <div
+                  className="wq-ui-lang-switch wq-ui-lang-switch-menu"
+                  role="group"
+                  aria-label="Langue interface FR / EN / AR"
+                >
+                  <button
+                    type="button"
+                    className={`wq-mode-btn ${uiLang === "fr" ? "active" : ""}`}
+                    aria-pressed={uiLang === "fr"}
+                    onClick={() => setUiLang("fr")}
+                  >
+                    FR
+                  </button>
+                  <button
+                    type="button"
+                    className={`wq-mode-btn ${uiLang === "en" ? "active" : ""}`}
+                    aria-pressed={uiLang === "en"}
+                    onClick={() => setUiLang("en")}
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    className={`wq-mode-btn ${uiLang === "ar" ? "active" : ""}`}
+                    aria-pressed={uiLang === "ar"}
+                    onClick={() => setUiLang("ar")}
+                  >
+                    عربي
+                  </button>
+                </div>
+              </div>
+
+              {isPro && (
+                <>
+                  <div className="wq-topbar-popover-sep" role="separator" />
+                  <div className="wq-topbar-popover-section-title">
+                    {sectionTools}
+                  </div>
+                  <div className="wq-topbar-popover-engine">
+                    <span>{t.engineSelectorTitle}</span>
+                    <select
+                      className="wq-select wq-engine-select"
+                      value={engineChoice}
+                      aria-label={t.engineSelectorTitle}
+                      onChange={(e) =>
+                        setEngineChoice(e.target.value as EngineChoice)
+                      }
+                    >
+                      <option value="auto">Auto</option>
+                      <option value="pdflatex">pdfLaTeX</option>
+                      <option value="lualatex">LuaLaTeX</option>
+                      <option value="xelatex">XeLaTeX</option>
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowTexEnvModal(true);
+                    }}
+                  >
+                    <span className="wq-topbar-popover-lbl">
+                      <IconSettings size={14} />
+                      <span>{t.texEnvBtnTitle}</span>
+                    </span>
+                    {shellEscapeActive && (
+                      <span className="wq-shell-pill">-shell-escape</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void onCleanAux();
+                    }}
+                  >
+                    <span>{t.cleanAuxBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowHistoryModal(true);
+                    }}
+                  >
+                    <span>{t.historyBtn}</span>
+                    <kbd className="wq-kbd" dir="ltr">Ctrl+Shift+H</kbd>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowCommentsPanel((v) => !v);
+                    }}
+                  >
+                    <span>{t.commentsBtn}</span>
+                    <kbd className="wq-kbd" dir="ltr">Ctrl+Shift+C</kbd>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowGlossaryModal(true);
+                    }}
+                  >
+                    <span>{t.glossaryBtn}</span>
+                    <kbd className="wq-kbd" dir="ltr">Ctrl+Shift+G</kbd>
+                  </button>
+                  <div className="wq-topbar-popover-sep" role="separator" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowExportBundleModal(true);
+                    }}
+                  >
+                    <span>{t.exportZipBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onExportDocx();
+                    }}
+                  >
+                    <span>{t.exportDocxBtn}</span>
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

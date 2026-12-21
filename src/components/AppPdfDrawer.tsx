@@ -1,4 +1,4 @@
-import React, { lazy, memo, type MutableRefObject, Suspense, useMemo } from "react";
+import React, { lazy, memo, type MutableRefObject, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { parseFiguresInSource } from "../../packages/transpilers/index.ts";
 import type { QuickFix } from "../diagnosticsClient.ts";
@@ -8,6 +8,7 @@ import { useCompilerStore } from "../stores/useCompilerStore.ts";
 import { useDocumentStore } from "../stores/useDocumentStore.ts";
 import { useUiStore } from "../stores/useUiStore.ts";
 import {
+  IconChevronDown,
   IconClose,
   IconDownload,
   IconPdf,
@@ -87,11 +88,35 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
     [docContent, isVisible],
   );
 
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (exportRef.current && !exportRef.current.contains(ev.target as Node)) {
+        setExportOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setExportOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [exportOpen]);
+
   if (!isVisible) {
     return null;
   }
 
   const t = UI_TRANSLATIONS[uiLang];
+  const engineName = lastCompile?.engine ?? "LuaLaTeX";
+  const exportLabel =
+    uiLang === "ar" ? "تصدير" : uiLang === "en" ? "Export" : "Export";
 
   return (
     <section
@@ -109,56 +134,104 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
         />
       )}
       <div className="wq-pdf-drawer-bar">
-        <strong className="wq-pdf-drawer-title" title={t.previewHeading}>
-          <IconPdf size={15} />
-          <span>
-            PDF (<span dir="ltr">{lastCompile?.engine ?? "LuaLaTeX"}</span>)
-          </span>
+        <strong className="wq-pdf-drawer-title" title={`${t.previewHeading} (${engineName})`}>
+          <IconPdf size={14} />
+          <span>PDF</span>
+          {isCompiling ? (
+            <span className="wq-pdf-status-badge is-busy">…</span>
+          ) : lastCompile ? (
+            <span
+              className={`wq-pdf-status-badge ${lastCompile.status === "success" ? "is-ok" : "is-err"}`}
+              title={engineName}
+            >
+              {lastCompile.status === "success"
+                ? `${(lastCompile.durationMs / 1000).toFixed(2)}s`
+                : t.texError}
+            </span>
+          ) : null}
         </strong>
         <div className="wq-pdf-drawer-actions">
           <button
             type="button"
             className="wq-codewin-btn"
             onClick={() => void onCompileFull()}
+            title="Recompiler (F5)"
           >
-            <IconRefresh size={13} />
+            <IconRefresh size={12} />
             <span>Recompiler</span>
           </button>
-          <button
-            type="button"
-            className="wq-codewin-btn is-primary"
-            onClick={() => void onExportPdfDownload()}
-          >
-            <IconDownload size={13} />
-            <span>Exporter .pdf</span>
-          </button>
-          <button
-            type="button"
-            className="wq-codewin-btn"
-            onClick={() => void onExportPdfA()}
-            title={t.exportPdfATitle}
-          >
-            <IconDownload size={13} />
-            <span>{t.exportPdfABtn}</span>
-          </button>
-          {onExportDocx && (
+          <div className="wq-pdf-export-wrap" ref={exportRef}>
             <button
               type="button"
-              className="wq-codewin-btn"
-              onClick={onExportDocx}
-              title={t.exportDocxTitle}
+              className="wq-codewin-btn is-primary"
+              aria-expanded={exportOpen}
+              aria-haspopup="menu"
+              onClick={() => setExportOpen((v) => !v)}
             >
-              <IconDownload size={13} />
-              <span>{t.exportDocxBtn}</span>
+              <IconDownload size={12} />
+              <span>{exportLabel}</span>
+              <IconChevronDown size={12} />
             </button>
-          )}
+            {exportOpen && (
+              <div className="wq-pdf-export-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="wq-topbar-popover-item"
+                  onClick={() => {
+                    setExportOpen(false);
+                    void onExportPdfDownload();
+                  }}
+                >
+                  <span>Exporter .pdf</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="wq-topbar-popover-item"
+                  onClick={() => {
+                    setExportOpen(false);
+                    void onExportPdfA();
+                  }}
+                >
+                  <span>{t.exportPdfABtn}</span>
+                </button>
+                {onExportDocx && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wq-topbar-popover-item"
+                    onClick={() => {
+                      setExportOpen(false);
+                      onExportDocx();
+                    }}
+                  >
+                    <span>{t.exportDocxBtn}</span>
+                  </button>
+                )}
+                <div className="wq-topbar-popover-sep" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="wq-topbar-popover-item"
+                  onClick={() => {
+                    setExportOpen(false);
+                    pdfPreviewRef.current?.printPdf();
+                  }}
+                >
+                  <span>{t.pdfPrintBtn}</span>
+                </button>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             aria-pressed={pdfViewerFullscreen}
             className="wq-codewin-btn"
             onClick={() => setPdfViewerFullscreen((v) => !v)}
+            title={pdfViewerFullscreen ? "Réduire" : "Plein écran"}
           >
-            {pdfViewerFullscreen ? "Réduire" : "Plein écran"}
+            {pdfViewerFullscreen ? "↙" : "↗"}
           </button>
           <button
             type="button"

@@ -130,22 +130,38 @@
 
 .wq-pdf-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 8px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-light);
-  font-size: 12px;
+  font-size: 11.5px;
   gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wq-pdf-toolbar::-webkit-scrollbar {
+  display: none;
 }
 
 .wq-pdf-toolbar-group {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.wq-btn-inline.is-diag-warn {
+  background: var(--danger-bg-soft);
+  border-color: var(--danger-border);
+  color: var(--danger-soft);
+  font-weight: 600;
 }
 
 .wq-pdf-page-nav {

@@ -2275,23 +2275,55 @@ function serializeInlineNodesToLatex(nodes: readonly TiptapJsonNode[] | undefine
     return "";
   }
   let out = "";
+  let hasLineContent = false;
+  let hasParagraphContent = false;
 
-  for (const node of nodes) {
+  for (let idx = 0; idx < nodes.length; idx++) {
+    const node = nodes[idx]!;
     if (node.type === "hardBreak") {
+      let hasFollowingContent = false;
+      for (let j = idx + 1; j < nodes.length; j++) {
+        const next = nodes[j]!;
+        if (next.type === "hardBreak") continue;
+        if (next.type === "text" && (next.text ?? "").length === 0) continue;
+        hasFollowingContent = true;
+        break;
+      }
+      if (!hasFollowingContent) {
+        continue;
+      }
+      if (!hasLineContent) {
+        if (hasParagraphContent) {
+          out += "\\par\\vspace{0.6em}\n";
+        }
+        continue;
+      }
       out += "\\\\\n";
+      hasLineContent = false;
       continue;
     }
     if (node.type === "inlineMath") {
       const raw = typeof node.attrs?.rawLatex === "string" ? node.attrs.rawLatex : "$x$";
       out += raw;
+      hasLineContent = true;
+      hasParagraphContent = true;
       continue;
     }
     if (node.type === "inlineLatexRaw") {
       const raw = typeof node.attrs?.rawLatex === "string" ? node.attrs.rawLatex : "";
       out += raw;
+      if (raw.trim().length > 0) {
+        hasLineContent = true;
+        hasParagraphContent = true;
+      }
       continue;
     }
     if (node.type === "text") {
+      const textVal = node.text ?? "";
+      if (textVal.trim().length > 0) {
+        hasLineContent = true;
+        hasParagraphContent = true;
+      }
       const marks = node.marks ?? [];
       const isCodeMark = marks.some((m) => m.type === "code");
       let chunk = isCodeMark

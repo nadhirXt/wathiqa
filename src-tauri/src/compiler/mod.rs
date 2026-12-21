@@ -1093,18 +1093,41 @@ struct PreparedWorkspace {
 
 fn sync_ephemeral_theme_in_dir(
     target_dir: &Path,
+    doc_stem: Option<&str>,
     ephemeral_theme_tex: Option<&str>,
 ) -> Result<bool, CompilerError> {
-    let target = target_dir.join("wathiqa-theme.tex");
+    let legacy_target = target_dir.join("wathiqa-theme.tex");
+    let stem_target = doc_stem
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| target_dir.join(s).join(format!("{s}-theme.tex")));
+
     if let Some(theme_tex) = ephemeral_theme_tex.filter(|s| !s.trim().is_empty()) {
-        fs::write(&target, theme_tex.as_bytes()).map_err(|source| CompilerError::Io {
-            path: target.display().to_string(),
+        fs::write(&legacy_target, theme_tex.as_bytes()).map_err(|source| CompilerError::Io {
+            path: legacy_target.display().to_string(),
             source,
         })?;
+        if let Some(ref st_path) = stem_target {
+            if let Some(parent) = st_path.parent() {
+                fs::create_dir_all(parent).map_err(|source| CompilerError::Io {
+                    path: parent.display().to_string(),
+                    source,
+                })?;
+            }
+            fs::write(st_path, theme_tex.as_bytes()).map_err(|source| CompilerError::Io {
+                path: st_path.display().to_string(),
+                source,
+            })?;
+        }
         return Ok(true);
     }
-    if target.is_file() {
-        let _ = fs::remove_file(&target);
+    if legacy_target.is_file() {
+        let _ = fs::remove_file(&legacy_target);
+    }
+    if let Some(ref st_path) = stem_target {
+        if st_path.is_file() {
+            let _ = fs::remove_file(st_path);
+        }
     }
     Ok(false)
 }
@@ -1211,7 +1234,8 @@ fn prepare_workspace(
                 path: staged_tex_path.display().to_string(),
                 source,
             })?;
-            sync_ephemeral_theme_in_dir(&out_dir, ephemeral_theme_tex)?;
+            let doc_stem = crate::fs::doc_stem_from_tex_path(Path::new(&orig_stem));
+            sync_ephemeral_theme_in_dir(&out_dir, Some(&doc_stem), ephemeral_theme_tex)?;
             sync_ephemeral_files_in_dir(&out_dir, ephemeral_files)?;
             return Ok(PreparedWorkspace {
                 cwd: out_dir.clone(),
@@ -1240,12 +1264,29 @@ fn prepare_workspace(
             source,
         })?;
         let doc_stem = crate::fs::doc_stem_from_tex_path(Path::new(&orig_stem));
-        let has_disk_theme = parent.join(&doc_stem).join(format!("{doc_stem}-theme.tex")).is_file()
-            || parent.join("wathiqa-theme.tex").is_file();
-        let wrote_eph_theme = !has_disk_theme
-            && sync_ephemeral_theme_in_dir(&out_dir, ephemeral_theme_tex)?;
+        let new_theme_on_disk = parent.join(&doc_stem).join(format!("{doc_stem}-theme.tex"));
+        let legacy_theme_on_disk = parent.join("wathiqa-theme.tex");
+        let has_disk_theme = new_theme_on_disk.is_file() || legacy_theme_on_disk.is_file();
+        let mut wrote_eph_theme = !has_disk_theme
+            && sync_ephemeral_theme_in_dir(&out_dir, Some(&doc_stem), ephemeral_theme_tex)?;
         if !wrote_eph_theme {
-            sync_ephemeral_theme_in_dir(&out_dir, None)?;
+            sync_ephemeral_theme_in_dir(&out_dir, Some(&doc_stem), None)?;
+            let needs_stem_fallback = content.contains(&format!("{doc_stem}/{doc_stem}-theme.tex"))
+                && !new_theme_on_disk.is_file()
+                && legacy_theme_on_disk.is_file();
+            if needs_stem_fallback {
+                let st_dir = out_dir.join(&doc_stem);
+                fs::create_dir_all(&st_dir).map_err(|source| CompilerError::Io {
+                    path: st_dir.display().to_string(),
+                    source,
+                })?;
+                let st_file = st_dir.join(format!("{doc_stem}-theme.tex"));
+                fs::copy(&legacy_theme_on_disk, &st_file).map_err(|source| CompilerError::Io {
+                    path: st_file.display().to_string(),
+                    source,
+                })?;
+                wrote_eph_theme = true;
+            }
         }
         let wrote_eph_files = sync_ephemeral_files_in_dir(&out_dir, ephemeral_files)?;
         let extra_texinputs_dir = if wrote_eph_theme || wrote_eph_files {
@@ -1281,12 +1322,46 @@ fn prepare_workspace(
     } else {
         "sans-titre".to_string()
     };
+    let mut preamble_sig_input = extract_preamble(content).unwrap_or("").as_bytes().to_vec();
+    if let Some(eph) = ephemeral_theme_tex.filter(|s| !s.trim().is_empty()) {
+        preamble_sig_input.extend_from_slice(b"\n%WATHIQA-THEME\n");
+        preamble_sig_input.extend_from_slice(eph.as_bytes());
+    }
+    let preamble_hash = sha256_bytes(&preamble_sig_input);
+    let preamble_sig_path = out_dir.join(format!("{stem}.preamble.sha"));
+    let prev_hash = fs::read_to_string(&preamble_sig_path).ok();
+    if prev_hash.as_deref().map(str::trim) != Some(preamble_hash.as_str()) {
+        const STALE_EXTS: &[&str] = &[
+            "aux",
+            "toc",
+            "lof",
+            "lot",
+            "out",
+            "nav",
+            "snm",
+            "vrb",
+            "fls",
+            "fdb_latexmk",
+            "bbl",
+            "bcf",
+            "run.xml",
+            "idx",
+            "ind",
+        ];
+        for ext in STALE_EXTS {
+            let p = out_dir.join(format!("{stem}.{ext}"));
+            if p.is_file() {
+                let _ = fs::remove_file(&p);
+            }
+        }
+        let _ = fs::write(&preamble_sig_path, preamble_hash.as_bytes());
+    }
     let staged_tex_path = out_dir.join(format!("{stem}.tex"));
     fs::write(&staged_tex_path, content.as_bytes()).map_err(|source| CompilerError::Io {
         path: staged_tex_path.display().to_string(),
         source,
     })?;
-    sync_ephemeral_theme_in_dir(&out_dir, ephemeral_theme_tex)?;
+    sync_ephemeral_theme_in_dir(&out_dir, None, ephemeral_theme_tex)?;
     sync_ephemeral_files_in_dir(&out_dir, ephemeral_files)?;
     Ok(PreparedWorkspace {
         cwd: out_dir.clone(),
@@ -2598,5 +2673,90 @@ Lent
             .join("corpus");
         let err = clean_aux_files(&corpus_dir, None, true).unwrap_err();
         assert!(matches!(err, CompilerError::ForbiddenCleanTarget(_)));
+    }
+
+    #[test]
+    fn prepare_workspace_stages_stem_theme_and_cover_in_fresh_folder() {
+        let dir = std::env::temp_dir().join(format!(
+            "wathiqa-stage-stem-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let tex_path = dir.join("document-pro.tex");
+        let tex_content = "\\documentclass{report}\n\\input{document-pro/document-pro-theme.tex}\n\\begin{document}\n\\input{document-pro/document-pro-cover.tex}\nHello\n\\end{document}\n";
+        fs::write(&tex_path, tex_content).unwrap();
+
+        let mut eph_files = std::collections::HashMap::new();
+        eph_files.insert(
+            "document-pro/document-pro-cover.tex".to_string(),
+            "% cover\n".to_string(),
+        );
+        let prep = prepare_workspace(
+            Some(tex_path.to_str().unwrap()),
+            tex_content,
+            false,
+            Some("% theme\n"),
+            Some(&eph_files),
+            false,
+            None,
+        )
+        .unwrap();
+
+        assert!(prep.extra_texinputs_dir.is_some());
+        assert!(prep.out_dir.join("wathiqa-theme.tex").is_file());
+        assert!(prep
+            .out_dir
+            .join("document-pro")
+            .join("document-pro-theme.tex")
+            .is_file());
+        assert!(prep
+            .out_dir
+            .join("document-pro")
+            .join("document-pro-cover.tex")
+            .is_file());
+
+        // Legacy fallback copy when only wathiqa-theme.tex exists on disk
+        fs::write(dir.join("wathiqa-theme.tex"), "% legacy theme\n").unwrap();
+        let prep_fb = prepare_workspace(
+            Some(tex_path.to_str().unwrap()),
+            tex_content,
+            false,
+            None,
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        assert!(prep_fb.extra_texinputs_dir.is_some());
+        assert!(prep_fb
+            .out_dir
+            .join("document-pro")
+            .join("document-pro-theme.tex")
+            .is_file());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unsaved_draft_cleans_stale_aux_when_preamble_changes() {
+        let out_dir = std::env::temp_dir()
+            .join("wathiqa-live-build")
+            .join("unsaved")
+            .join("build");
+        fs::create_dir_all(&out_dir).unwrap();
+        let aux_path = out_dir.join("sans-titre.aux");
+        let sig_path = out_dir.join("sans-titre.preamble.sha");
+        fs::write(&aux_path, "\\pgfsyspdfmark{pgfid1}{1}{1}\n").unwrap();
+        fs::write(&sig_path, "stale-old-preamble-hash").unwrap();
+
+        let tex_content = "\\documentclass{article}\n\\begin{document}\nHello\n\\end{document}\n";
+        let prep = prepare_workspace(None, tex_content, false, None, None, false, None).unwrap();
+        assert_eq!(prep.stem, "sans-titre");
+        assert!(!aux_path.exists());
+        let saved_sig = fs::read_to_string(&sig_path).unwrap();
+        assert_ne!(saved_sig.trim(), "stale-old-preamble-hash");
     }
 }

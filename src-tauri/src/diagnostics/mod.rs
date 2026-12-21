@@ -499,24 +499,45 @@ fn classify_error(
         });
     }
 
-    // Règle 3 : Image introuvable (`File 'img.png' not found` / `Unable to load picture`)
+    // Règle 3 : Fichier LaTeX ou image introuvable (`File 'X' not found` / `Unable to load picture`)
     if (err_msg.contains("pdftex.def Error: File") && err_msg.contains("not found"))
         || err_msg.contains("Unable to load picture or PDF file")
         || (err_msg.contains("LaTeX Error: File `") && err_msg.contains("' not found"))
     {
-        let img = extract_between(err_msg, "File `", "' not found")
+        let missing = extract_between(err_msg, "File `", "' not found")
             .or_else(|| extract_between(err_msg, "file '", "'"))
-            .unwrap_or("image");
+            .unwrap_or("fichier");
+        let lower = missing.to_ascii_lowercase();
+        let is_tex_file = [
+            ".tex", ".sty", ".cls", ".bib", ".bst", ".def", ".cfg", ".clo", ".fd",
+        ]
+        .iter()
+        .any(|ext| lower.ends_with(ext));
+        if is_tex_file {
+            return Some(LatexDiagnostic {
+                code: "MISSING_TEX_FILE".to_string(),
+                severity: DiagnosticSeverity::Error,
+                line: line_opt,
+                raw_message: err_msg.to_string(),
+                title_fr: format!("Fichier LaTeX introuvable : {missing}"),
+                explanation_fr: "Vérifiez que ce fichier existe à ce chemin relatif ou réappliquez le thème / la page de garde depuis Wathiqa.".to_string(),
+                title_en: format!("LaTeX file not found: {missing}"),
+                explanation_en: "Verify that this file exists at the relative path from your `.tex` document, or re-apply the theme / cover page in Wathiqa.".to_string(),
+                title_ar: format!("ملف LaTeX غير موجود: {missing}"),
+                explanation_ar: "تحقّق من وجود هذا الملف في المسار النسبي لمستند `.tex`، أو أعد تطبيق السمة / صفحة الغلاف من وثيقة.".to_string(),
+                fix: None,
+            });
+        }
         return Some(LatexDiagnostic {
             code: "MISSING_IMAGE".to_string(),
             severity: DiagnosticSeverity::Error,
             line: line_opt,
             raw_message: err_msg.to_string(),
-            title_fr: format!("Image introuvable : {img}"),
+            title_fr: format!("Image introuvable : {missing}"),
             explanation_fr: "Vérifiez le chemin et l'extension du fichier image par rapport au dossier de votre document `.tex`.".to_string(),
-            title_en: format!("Image file not found: {img}"),
+            title_en: format!("Image file not found: {missing}"),
             explanation_en: "Verify that the image file exists at this relative path from your `.tex` document.".to_string(),
-            title_ar: format!("ملف الصورة غير موجود: {img}"),
+            title_ar: format!("ملف الصورة غير موجود: {missing}"),
             explanation_ar: "تحقّق من مسار ملف الصورة وامتداده بالنسبة لمجلد مستند `.tex`.".to_string(),
             fix: None,
         });
@@ -1426,5 +1447,20 @@ Missing character: There is no ش (U+0634) in font [lmroman12-regular]:mapping=t
         assert!(has_arabic_letters(&diags[0].title_ar));
         assert!(has_arabic_letters(&diags[0].explanation_ar));
         assert!(diags[0].fix.is_some());
+    }
+
+    #[test]
+    fn distinguishes_missing_tex_file_from_missing_image() {
+        let tex_log = "! LaTeX Error: File `document-pro/document-pro-theme.tex' not found.\nl.26 \\input{document-pro/document-pro-theme.tex}\n";
+        let tex_diags = parse_latex_log(tex_log, "\\documentclass{report}\n\\input{document-pro/document-pro-theme.tex}\n");
+        assert_eq!(tex_diags[0].code, "MISSING_TEX_FILE");
+        assert!(tex_diags[0].title_en.contains("LaTeX file not found"));
+        assert!(tex_diags[0].title_fr.contains("Fichier LaTeX introuvable"));
+        assert!(has_arabic_letters(&tex_diags[0].title_ar));
+
+        let img_log = "! LaTeX Error: File `logo.png' not found.\nl.5 \\includegraphics{logo.png}\n";
+        let img_diags = parse_latex_log(img_log, "\\documentclass{article}\n\\includegraphics{logo.png}\n");
+        assert_eq!(img_diags[0].code, "MISSING_IMAGE");
+        assert!(img_diags[0].title_en.contains("Image file not found"));
     }
 }

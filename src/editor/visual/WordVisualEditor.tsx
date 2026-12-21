@@ -2130,12 +2130,33 @@ export const WordVisualEditor = memo(
                     ref={headerDateRef}
                     type="text"
                     className="wq-word-doc-meta-input"
-                    value={headerDate}
-                    placeholder="\\today"
+                    value={
+                      headerDate.trim() === "\\today"
+                        ? uiLang === "ar"
+                          ? "اليوم"
+                          : uiLang === "en"
+                            ? "Today"
+                            : "Aujourd'hui"
+                        : headerDate
+                    }
+                    placeholder={
+                      uiLang === "ar"
+                        ? "اليوم"
+                        : uiLang === "en"
+                          ? "Today"
+                          : "Aujourd'hui"
+                    }
                     onChange={(e) => {
                       const nextVal = e.target.value;
+                      const persisted = nextVal.trim() === "" ? "\\today" : nextVal;
                       setHeaderDate(nextVal);
-                      onUpdateTitleMeta({ date: nextVal });
+                      onUpdateTitleMeta({ date: persisted });
+                    }}
+                    onBlur={() => {
+                      if (headerDate.trim() === "") {
+                        setHeaderDate("\\today");
+                        onUpdateTitleMeta({ date: "\\today" });
+                      }
                     }}
                   />
                 </div>

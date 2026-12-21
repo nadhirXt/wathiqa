@@ -646,6 +646,53 @@ export function useDocumentActions({
             themeNotice = String(themeErr);
           }
         }
+        const expectedThemeRel = getThemeTexRelPath(res.path);
+        const docReferencesExpectedTheme =
+          contentToSave.includes(`\\input{${expectedThemeRel}}`) ||
+          contentToSave.includes(`\\input{./${expectedThemeRel}}`);
+        if (
+          isTauriRuntime() &&
+          !persistedEphemeral &&
+          docReferencesExpectedTheme
+        ) {
+          try {
+            const activeCfg = themeStore.activeThemeConfig;
+            const fallbackCfg =
+              activeCfg ??
+              (() => {
+                const cls = detectDocumentClassInfo(contentToSave).docClass;
+                const base = createThemePreset(
+                  cls === "book"
+                    ? "book-academic"
+                    : cls === "report"
+                      ? "thesis"
+                      : cls === "beamer"
+                        ? "beamer"
+                        : "latex-classic",
+                );
+                return {
+                  ...base,
+                  documentKind:
+                    cls === "book" || cls === "report" || cls === "beamer"
+                      ? cls
+                      : "article",
+                };
+              })();
+            const transpiled = transpileThemeToLatex(fallbackCfg);
+            await saveProjectTheme({
+              projectTexPath: res.path,
+              themeJson: serializeThemeConfig(fallbackCfg),
+              themeTex: transpiled.texWithHeader,
+              forceOverwrite: false,
+            });
+            persistedEphemeral = true;
+          } catch (fallbackErr) {
+            const msg = String(fallbackErr);
+            if (!msg.includes("wathiqa-hash")) {
+              themeNotice = themeNotice ?? msg;
+            }
+          }
+        }
         docStore.setDoc((prev) => ({
           ...prev,
           path: res.path,

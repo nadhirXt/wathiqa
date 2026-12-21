@@ -450,6 +450,7 @@ function PdfPageCanvas({
 
 export interface PdfPreviewHandle {
   highlightAndCenterRect: (rect: PdfSyncRect) => void;
+  printPdf: () => void;
 }
 
 interface PdfPreviewPaneProps {
@@ -547,6 +548,33 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
       }
     }, [pages.length]);
 
+    const handlePrintPdf = useCallback(() => {
+      const bytes = currentPdfBytesRef.current;
+      if (!bytes || bytes.byteLength === 0) return;
+      const blob = new Blob(
+        [bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer],
+        { type: "application/pdf" },
+      );
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, "_blank", "noopener");
+      if (!win) {
+        const iframe = document.createElement("iframe");
+        iframe.style.position = "fixed";
+        iframe.style.width = "0";
+        iframe.style.height = "0";
+        iframe.style.border = "none";
+        iframe.src = url;
+        iframe.onload = () => {
+          iframe.contentWindow?.print();
+          window.setTimeout(() => {
+            iframe.remove();
+            URL.revokeObjectURL(url);
+          }, 5000);
+        };
+        document.body.appendChild(iframe);
+      }
+    }, []);
+
     useImperativeHandle(
       ref,
       () => ({
@@ -579,8 +607,9 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
             setHighlightRect(null);
           }, 2000);
         },
+        printPdf: handlePrintPdf,
       }),
-      [scale],
+      [handlePrintPdf, scale],
     );
 
     const takeScrollSnapshot = useCallback((): ScrollSnapshot | null => {
@@ -922,33 +951,6 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
       );
     }, []);
 
-    const handlePrintPdf = useCallback(() => {
-      const bytes = currentPdfBytesRef.current;
-      if (!bytes || bytes.byteLength === 0) return;
-      const blob = new Blob(
-        [bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer],
-        { type: "application/pdf" },
-      );
-      const url = URL.createObjectURL(blob);
-      const win = window.open(url, "_blank", "noopener");
-      if (!win) {
-        const iframe = document.createElement("iframe");
-        iframe.style.position = "fixed";
-        iframe.style.width = "0";
-        iframe.style.height = "0";
-        iframe.style.border = "none";
-        iframe.src = url;
-        iframe.onload = () => {
-          iframe.contentWindow?.print();
-          window.setTimeout(() => {
-            iframe.remove();
-            URL.revokeObjectURL(url);
-          }, 5000);
-        };
-        document.body.appendChild(iframe);
-      }
-    }, []);
-
     const commitPageInput = () => {
       const parsed = Number.parseInt(pageInputDraft, 10);
       if (Number.isFinite(parsed)) {
@@ -1012,8 +1014,9 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
               onClick={() => setShowSidebar((v) => !v)}
               disabled={pages.length === 0}
               title={t.pdfSidebarTitle}
+              aria-label={t.pdfSidebarBtn}
             >
-              ☰ {t.pdfSidebarBtn}
+              ☰
             </button>
 
             <div className="wq-pdf-page-nav" dir="ltr">
@@ -1059,19 +1062,6 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
               </button>
             </div>
 
-            {isCompiling && (
-              <span className="wq-pdf-live-pill">{t.recompiling}</span>
-            )}
-            {!isCompiling && compileResult && (
-              <span
-                className={`wq-status-pill ${compileResult.status === "success" ? "ok" : "err"}`}
-                title="Mode d'accélération et durée de la dernière compilation"
-              >
-                {compileResult.status === "success"
-                  ? `${formatAccelerationLabel(compileResult)} · ${(compileResult.durationMs / 1000).toFixed(2)} s`
-                  : t.texError}
-              </span>
-            )}
             {!isCompiling &&
               compileResult?.acceleration === "active_section" && (
                 <button
@@ -1086,25 +1076,6 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
           </div>
 
           <div className="wq-pdf-toolbar-group">
-            <button
-              type="button"
-              className={`wq-btn-inline ${showFindBar ? "active" : ""}`}
-              aria-pressed={showFindBar}
-              disabled={pages.length === 0}
-              onClick={() => {
-                setShowFindBar((prev) => {
-                  const next = !prev;
-                  if (next) {
-                    window.requestAnimationFrame(() => findInputRef.current?.focus());
-                  }
-                  return next;
-                });
-              }}
-              title={`${t.pdfFindBtn} (Ctrl+F)`}
-            >
-              🔍
-            </button>
-
             <button
               type="button"
               className="wq-btn-inline"
@@ -1150,20 +1121,11 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
             <button
               type="button"
               className={`wq-btn-inline ${fitWidthMode ? "active" : ""}`}
-              onClick={handleFitWidth}
+              onClick={() => (fitWidthMode ? handleFitPage() : handleFitWidth())}
               disabled={pages.length === 0}
-              title="Ajuster à la largeur du panneau"
+              title={fitWidthMode ? t.pdfFitPageTitle : "Ajuster à la largeur du panneau"}
             >
-              {t.fitWidth}
-            </button>
-            <button
-              type="button"
-              className="wq-btn-inline"
-              onClick={handleFitPage}
-              disabled={pages.length === 0}
-              title={t.pdfFitPageTitle}
-            >
-              {t.pdfFitPageBtn}
+              Fit
             </button>
             <button
               type="button"
@@ -1173,7 +1135,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
               disabled={pages.length < 2}
               title={t.pdfSpreadTitle}
             >
-              {twoPageSpread ? t.pdfSpreadDouble : t.pdfSpreadSingle}
+              {twoPageSpread ? "2p" : "1p"}
             </button>
             <button
               type="button"
@@ -1195,23 +1157,39 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
             </button>
             <button
               type="button"
-              className="wq-btn-inline"
-              onClick={handlePrintPdf}
+              className={`wq-btn-inline ${showFindBar ? "active" : ""}`}
+              aria-pressed={showFindBar}
               disabled={pages.length === 0}
-              title={t.pdfPrintBtn}
+              onClick={() => {
+                setShowFindBar((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    window.requestAnimationFrame(() => findInputRef.current?.focus());
+                  }
+                  return next;
+                });
+              }}
+              title={`${t.pdfFindBtn} (Ctrl+F)`}
             >
-              {t.pdfPrintBtn}
+              🔍
             </button>
             {compileResult && (
               <button
                 type="button"
-                className={`wq-btn-inline ${showLogDrawer ? "active" : ""}`}
+                className={`wq-btn-inline ${showLogDrawer ? "active" : ""} ${
+                  compileResult.diagnostics.length > 0 ? "is-diag-warn" : ""
+                }`}
                 onClick={() => setShowLogDrawer((v) => !v)}
+                title={
+                  compileResult.diagnostics.length > 0
+                    ? formatUiMessage(t.diagnosticsBtn, {
+                        count: compileResult.diagnostics.length,
+                      })
+                    : t.logBtn
+                }
               >
                 {compileResult.diagnostics.length > 0
-                  ? formatUiMessage(t.diagnosticsBtn, {
-                      count: compileResult.diagnostics.length,
-                    })
+                  ? `⚠ ${compileResult.diagnostics.length}`
                   : t.logBtn}
               </button>
             )}
