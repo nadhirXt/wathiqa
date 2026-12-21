@@ -123,6 +123,7 @@ export interface VisualEditorContextValue {
   onUpdateTitleMeta?: (meta: { title?: string; author?: string; date?: string }) => void;
   onJumpToLine?: (line: number) => void;
   onOpenCoverPageStudio?: () => void;
+  onEditCoverCode?: () => void;
   onOpenCodeWindow?: () => void;
   onOpenBibManager?: () => void;
   onAddAppendixItem?: () => void;
@@ -2239,12 +2240,14 @@ function VisualPageInlineCard({
   uiLang,
   projectTexPath,
   onOpenCoverPageStudio,
+  onEditCoverCode,
 }: {
   slug: string;
   selected: boolean;
   uiLang: UiLang;
   projectTexPath: string | null;
   onOpenCoverPageStudio?: () => void;
+  onEditCoverCode?: () => void;
 }) {
   const isCover = slug === "cover";
   const ephemeralSpec = useDocumentStore((s) =>
@@ -2320,19 +2323,35 @@ function VisualPageInlineCard({
             {activeSpec.elements.length} {uiLang === "en" ? "elements" : uiLang === "ar" ? "عناصر" : "éléments"}
           </span>
         )}
-        {onOpenCoverPageStudio && (
-          <div>
-            <button
-              type="button"
-              className="wq-vis-mini-btn is-primary"
-              onClick={onOpenCoverPageStudio}
-            >
-              {uiLang === "ar"
-                ? "تعديل التصميم"
-                : uiLang === "en"
-                  ? "Edit cover design"
-                  : "Modifier la page de garde"}
-            </button>
+        {(onOpenCoverPageStudio || onEditCoverCode) && (
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {onOpenCoverPageStudio && (
+              <button
+                type="button"
+                className="wq-vis-mini-btn is-primary"
+                onClick={onOpenCoverPageStudio}
+              >
+                {uiLang === "ar"
+                  ? "تعديل التصميم"
+                  : uiLang === "en"
+                    ? "Edit cover design"
+                    : "Modifier la page de garde"}
+              </button>
+            )}
+            {onEditCoverCode && isCover && (
+              <button
+                type="button"
+                className="wq-vis-mini-btn"
+                onClick={onEditCoverCode}
+                title=".wathiqa/wathiqa-page-cover.tex"
+              >
+                {uiLang === "ar"
+                  ? "كود .tex"
+                  : uiLang === "en"
+                    ? "Edit .tex"
+                    : "Code .tex"}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -2350,6 +2369,7 @@ export function RawLatexBlockView({
     projectTexPath,
     uiLang,
     onOpenCoverPageStudio,
+    onEditCoverCode,
     onOpenCodeWindow,
     onEnsurePackages,
     pageContainerRef,
@@ -2612,6 +2632,7 @@ export function RawLatexBlockView({
         uiLang={uiLang}
         projectTexPath={projectTexPath}
         onOpenCoverPageStudio={onOpenCoverPageStudio}
+        onEditCoverCode={onEditCoverCode}
       />
     );
   }

@@ -130,20 +130,207 @@
 
 .wq-pdf-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 12px;
+  padding: 6px 10px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-light);
   font-size: 12px;
-  gap: 8px;
+  gap: 6px;
 }
 
 .wq-pdf-toolbar-group {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.wq-pdf-page-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.wq-pdf-page-input {
+  width: 40px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  color: var(--text-light);
+  font-size: 12px;
+  text-align: center;
+}
+
+.wq-pdf-zoom-select {
+  height: 24px;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  color: var(--text-light);
+  font-size: 11.5px;
+}
+
+.wq-pdf-findbar {
+  display: flex;
   align-items: center;
   gap: 6px;
+  padding: 5px 10px;
+  background: var(--bg-app);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.wq-pdf-find-input {
+  flex: 1;
+  min-width: 120px;
+  max-width: 280px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-panel);
+  color: var(--text-light);
+  font-size: 12px;
+}
+
+.wq-pdf-find-count {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  min-width: 52px;
+  text-align: center;
+}
+
+.wq-pdf-workspace {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.wq-pdf-sidebar {
+  width: 176px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border-inline-end: 1px solid var(--border-subtle);
+  min-height: 0;
+}
+
+.wq-pdf-sidebar-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.wq-pdf-sidebar-tab {
+  flex: 1;
+  padding: 6px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.wq-pdf-sidebar-tab.is-active {
+  color: var(--text-light);
+  border-bottom-color: var(--accent-primary);
+}
+
+.wq-pdf-sidebar-body {
+  flex: 1;
+  overflow: auto;
+  padding: 8px;
+}
+
+.wq-pdf-thumbs-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.wq-pdf-thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.wq-pdf-thumb.is-active {
+  border-color: var(--accent-primary);
+  background: rgba(36, 72, 128, 0.14);
+}
+
+.wq-pdf-thumb-canvas {
+  display: block;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  max-width: 140px;
+  height: auto;
+}
+
+.wq-pdf-thumb-num {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.wq-pdf-outline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.wq-pdf-outline-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-light);
+  font-size: 11.5px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.wq-pdf-outline-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.wq-pdf-outline-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wq-pdf-outline-pg {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.wq-pdf-outline-empty {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  margin: 4px;
 }
 
 .wq-pdf-page-indicator {
@@ -184,6 +371,13 @@
   gap: 14px;
 }
 
+.wq-pdf-pages-stack.is-spread {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 14px;
+  align-items: start;
+}
+
 .wq-pdf-page-slot {
   position: relative;
   background: var(--bg-editor);
@@ -193,6 +387,40 @@
 
 .wq-pdf-canvas {
   display: block;
+}
+
+/* Selectable & copyable PDF.js text layer */
+.wq-pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  user-select: text;
+  pointer-events: auto;
+}
+
+.wq-pdf-text-layer span,
+.wq-pdf-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.wq-pdf-text-layer ::selection {
+  background: rgba(36, 72, 128, 0.28);
+}
+
+.wq-pdf-text-layer span.wq-pdf-search-hit {
+  background: rgba(250, 204, 21, 0.42);
+  border-radius: 2px;
+}
+
+.wq-pdf-text-layer span.wq-pdf-search-hit.is-current {
+  background: rgba(234, 88, 12, 0.55);
+  box-shadow: 0 0 0 1px rgba(234, 88, 12, 0.85);
 }
 
 /* Surlignage temporaire SyncTeX sur le PDF (Code -> PDF) */

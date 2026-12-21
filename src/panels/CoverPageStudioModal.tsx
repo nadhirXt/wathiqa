@@ -68,6 +68,7 @@ import {
   registerPendingVisualImage,
 } from "../pendingVisualImages.ts";
 import { verifyGeneratedLatex } from "../../packages/transpilers/hash/guard.ts";
+import { CodeMirrorPane } from "../editor/CodeMirrorPane.tsx";
 import { getUiDirection, type UiLang } from "../i18n/translations.ts";
 import { useUiStore } from "../stores/useUiStore.ts";
 import {
@@ -88,6 +89,7 @@ export interface CoverPageStudioModalProps {
   initialEphemeralPages?: Record<string, string>;
   initialEphemeralSpecs?: Record<string, VisualPageSpec>;
   onOpenCoverTexInTab?: (absPath: string) => void;
+  onOpenCoverCodeTab?: () => void;
   onApplyDocumentTex: (
     nextTex: string,
     statusMessage: string,
@@ -118,6 +120,7 @@ export const CoverPageStudioModal: React.FC<CoverPageStudioModalProps> = ({
   initialEphemeralPages,
   initialEphemeralSpecs,
   onOpenCoverTexInTab,
+  onOpenCoverCodeTab,
   onApplyDocumentTex,
   onClose,
 }) => {
@@ -1086,18 +1089,24 @@ export const CoverPageStudioModal: React.FC<CoverPageStudioModalProps> = ({
             </span>
           )}
 
-          {projectTexPath && onOpenCoverTexInTab && (
+          {(onOpenCoverCodeTab || (projectTexPath && onOpenCoverTexInTab)) && (
             <button
               type="button"
               className="wq-studio-btn"
               onClick={() => {
-                const relPath = getVisualPageTexRelPath(activePage.id);
-                onOpenCoverTexInTab(`${parentDirOf(projectTexPath)}/${relPath}`);
+                if (onOpenCoverCodeTab) {
+                  onOpenCoverCodeTab();
+                  return;
+                }
+                if (projectTexPath && onOpenCoverTexInTab) {
+                  const relPath = getVisualPageTexRelPath(activePage.id);
+                  onOpenCoverTexInTab(`${parentDirOf(projectTexPath)}/${relPath}`);
+                }
               }}
-              title="Ouvrir .wathiqa/wathiqa-page-cover.tex dans l'éditeur Code principal"
+              title="Éditer .wathiqa/wathiqa-page-cover.tex dans l'éditeur Code principal"
             >
               <IconFileText size={14} />
-              <span>Ouvrir .tex</span>
+              <span>Éditer .tex</span>
             </button>
           )}
 
@@ -1192,19 +1201,27 @@ export const CoverPageStudioModal: React.FC<CoverPageStudioModalProps> = ({
               </button>
             </div>
           </div>
-          <textarea
+          <div
             className="wq-studio-code-editor"
-            dir="ltr"
-            spellCheck={false}
-            value={customRawLatex}
-            onChange={(e) => setCustomRawLatex(e.target.value)}
+            style={{ padding: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}
             onKeyDown={(e) => {
               if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
                 e.preventDefault();
+                e.stopPropagation();
                 void handleSaveCustomLatex();
               }
             }}
-          />
+          >
+            <CodeMirrorPane
+              docSessionId={activePage.id.length * 97 + 7}
+              value={customRawLatex}
+              mode="code"
+              uiLang={uiLang}
+              onChange={(next) => setCustomRawLatex(next)}
+              onCursorChange={() => {}}
+              onForwardSync={() => {}}
+            />
+          </div>
         </div>
       ) : (
       <div className="wq-studio-body">

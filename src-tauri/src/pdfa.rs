@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -57,7 +56,7 @@ fn try_ghostscript_pdfa(input_pdf: &Path, output_pdf: &Path) -> Result<(), Strin
     } else {
         "gs"
     };
-    let output = Command::new(gs_bin)
+    let output = crate::texenv::new_hidden_command(gs_bin)
         .args([
             "-dPDFA=2",
             "-dBATCH",
@@ -115,7 +114,7 @@ pub fn export_pdfa(req: &PdfAExportRequest) -> PdfAExportResult {
     }
 
     let engine_bin = resolve_engine_bin(&req.engine, req.custom_bin_dir.as_deref());
-    let mut cmd = Command::new(&engine_bin);
+    let mut cmd = crate::texenv::new_hidden_command(&engine_bin);
     cmd.current_dir(&work_dir)
         .args(["-interaction=nonstopmode", "-halt-on-error", "archive.tex"]);
 

@@ -158,6 +158,12 @@ pub fn apply_no_window_flag(cmd: &mut Command) {
     let _ = cmd;
 }
 
+pub fn new_hidden_command<S: AsRef<std::ffi::OsStr>>(program: S) -> Command {
+    let mut cmd = Command::new(program);
+    apply_no_window_flag(&mut cmd);
+    cmd
+}
+
 fn push_unique_dir(out: &mut Vec<PathBuf>, seen: &mut HashSet<String>, path: PathBuf) {
     let norm = path.to_string_lossy().trim().to_string();
     if norm.is_empty() {
@@ -624,7 +630,7 @@ fn query_kpsewhich_roots(kpse_path: &Path, custom_bin_dir: Option<&str>) -> Vec<
     let aug_path = build_augmented_path(custom_bin_dir);
 
     for var_name in ["TEXMFDIST", "TEXMFLOCAL", "TEXMFHOME"] {
-        let mut cmd = Command::new(kpse_path);
+        let mut cmd = new_hidden_command(kpse_path);
         cmd.arg(format!("--var-value={var_name}"))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -632,7 +638,6 @@ fn query_kpsewhich_roots(kpse_path: &Path, custom_bin_dir: Option<&str>) -> Vec<
         if !aug_path.is_empty() {
             cmd.env("PATH", &aug_path);
         }
-        apply_no_window_flag(&mut cmd);
 
         if let Ok(out) = cmd.output() {
             if out.status.success() {
@@ -811,7 +816,7 @@ fn run_pkg_mgr_command(
     args: &[String],
     custom_bin_dir: Option<&str>,
 ) -> Result<(bool, String), String> {
-    let mut cmd = Command::new(tool_path);
+    let mut cmd = new_hidden_command(tool_path);
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -820,7 +825,6 @@ fn run_pkg_mgr_command(
     if !aug.is_empty() {
         cmd.env("PATH", aug);
     }
-    apply_no_window_flag(&mut cmd);
 
     let out = cmd
         .output()
@@ -1488,5 +1492,14 @@ README.txt
         assert_eq!(assets.bib_entries[0].key, "wathiqa2026");
 
         let _ = fs::remove_dir_all(&proj);
+    }
+
+    #[test]
+    fn new_hidden_command_builds_command_with_program_and_args() {
+        let mut cmd = new_hidden_command("echo");
+        cmd.arg("wathiqa");
+        assert_eq!(cmd.get_program(), "echo");
+        let args: Vec<_> = cmd.get_args().collect();
+        assert_eq!(args, vec!["wathiqa"]);
     }
 }

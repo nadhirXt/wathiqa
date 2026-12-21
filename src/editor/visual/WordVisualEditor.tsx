@@ -160,6 +160,7 @@ export interface WordVisualEditorProps {
   onJumpToLine?: (line: number) => void;
   onSwitchToCodeMode?: () => void;
   onOpenCoverPageStudio?: () => void;
+  onEditCoverCode?: () => void;
   customTikzHeadings?: CustomTikzHeadingsMap;
   onOpenTikzHeadingStudio?: (level: TikzHeadingLevel) => void;
   onEditTikzBlock?: (
@@ -297,6 +298,7 @@ export const WordVisualEditor = memo(
     onJumpToLine,
     onSwitchToCodeMode,
     onOpenCoverPageStudio,
+    onEditCoverCode,
     customTikzHeadings,
     onOpenTikzHeadingStudio,
     onEditTikzBlock,
@@ -1475,6 +1477,7 @@ export const WordVisualEditor = memo(
       onUpdateTitleMeta,
       onJumpToLine,
       onOpenCoverPageStudio,
+      onEditCoverCode,
       onOpenCodeWindow: onSwitchToCodeMode,
       onOpenBibManager: () => useUiStore.getState().setShowBibManager(true),
       onAddAppendixItem: addNextAppendixHeading,
@@ -1499,6 +1502,7 @@ export const WordVisualEditor = memo(
       onEnsurePackages,
       onJumpToLine,
       onOpenCoverPageStudio,
+      onEditCoverCode,
       onOpenMathEquationModal,
       onSwitchToCodeMode,
       onUpdateTitleMeta,

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { IconClose, IconCode, IconSearch } from "../components/UiIcons.tsx";
+import { IconClose, IconCode, IconCoverPage, IconSave, IconSearch } from "../components/UiIcons.tsx";
 import {
   CodeMirrorPane,
   type CodeMirrorHandle,
@@ -9,7 +9,7 @@ import type { LatexCompletionProviderData } from "../editor/intellisense/latexCo
 import type { UiLang } from "../i18n/translations.ts";
 
 export type CodeWindowLayoutMode = "drawer" | "floating" | "embedded";
-export type CodeWindowActiveTab = "document" | "theme";
+export type CodeWindowActiveTab = "document" | "cover" | "theme";
 
 export interface LatexCodeWindowProps {
   editorRef: React.RefObject<CodeMirrorHandle | null>;
@@ -17,15 +17,36 @@ export interface LatexCodeWindowProps {
   docFileName: string;
   docContent: string;
   themeTexContent: string;
+  coverTexContent?: string;
+  coverIsCustom?: boolean;
+  activeTab?: CodeWindowActiveTab;
   uiLang: UiLang;
   layoutMode: CodeWindowLayoutMode;
   completionData: Omit<LatexCompletionProviderData, "uiLang">;
+  onChangeActiveTab?: (tab: CodeWindowActiveTab) => void;
   onChangeLayoutMode: (mode: CodeWindowLayoutMode) => void;
   onChangeDocContent: (nextContent: string) => void;
+  onChangeCoverContent?: (nextLatex: string) => void;
+  onSaveCoverContent?: () => void;
+  onOpenCoverStudio?: () => void;
+  onResetCoverToStudio?: () => void;
   onCursorChange: (status: CursorStatus) => void;
   onForwardSync: () => void;
   onClose: () => void;
 }
+
+const DEFAULT_COVER_STARTER = `% wathiqa-custom-cover
+\\begin{titlepage}
+  \\centering
+  \\vspace*{2cm}
+  {\\Huge \\bfseries Titre du document \\par}
+  \\vspace{1cm}
+  {\\Large Sous-titre \\par}
+  \\vfill
+  {\\large Auteur \\par}
+  {\\large \\today \\par}
+\\end{titlepage}
+`;
 
 export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
   editorRef,
@@ -33,17 +54,31 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
   docFileName,
   docContent,
   themeTexContent,
+  coverTexContent,
+  coverIsCustom = false,
+  activeTab: controlledTab,
   uiLang,
   layoutMode,
   completionData,
+  onChangeActiveTab,
   onChangeLayoutMode,
   onChangeDocContent,
+  onChangeCoverContent,
+  onSaveCoverContent,
+  onOpenCoverStudio,
+  onResetCoverToStudio,
   onCursorChange,
   onForwardSync,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<CodeWindowActiveTab>("document");
-  const [drawerWidth, setDrawerWidth] = useState<number>(500);
+  const [internalTab, setInternalTab] = useState<CodeWindowActiveTab>("document");
+  const activeTab = controlledTab ?? internalTab;
+  const setActiveTab = (tab: CodeWindowActiveTab) => {
+    setInternalTab(tab);
+    onChangeActiveTab?.(tab);
+  };
+  const coverEditorRef = useRef<CodeMirrorHandle | null>(null);
+  const [drawerWidth, setDrawerWidth] = useState<number>(520);
   const [floatRect, setFloatRect] = useState({ x: 140, y: 76, w: 680, h: 540 });
   const dragRef = useRef<{
     kind: "drawer-resize" | "float-move" | "float-resize";
@@ -88,6 +123,11 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
     };
   }, []);
 
+  const effectiveCoverText =
+    coverTexContent && coverTexContent.length > 0
+      ? coverTexContent
+      : DEFAULT_COVER_STARTER;
+
   const headerBar = (
     <div
       className={`wq-codewin-header${layoutMode === "floating" ? " is-floating" : ""}`}
@@ -120,6 +160,36 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "cover"}
+          className={`wq-codewin-tab ${activeTab === "cover" ? "active" : ""}`}
+          onClick={() => setActiveTab("cover")}
+          title=".wathiqa/wathiqa-page-cover.tex"
+        >
+          <IconCoverPage size={13} />
+          <span>wathiqa-page-cover.tex</span>
+          {coverIsCustom && (
+            <span
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: "50%",
+                background: "var(--brand-gold, #d4a23a)",
+                display: "inline-block",
+                marginInlineStart: 4,
+              }}
+              title={
+                uiLang === "ar"
+                  ? "معدّل يدوياً"
+                  : uiLang === "en"
+                    ? "Custom LaTeX"
+                    : "Personnalisée"
+              }
+            />
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "theme"}
           className={`wq-codewin-tab ${activeTab === "theme" ? "active" : ""}`}
           onClick={() => setActiveTab("theme")}
@@ -129,11 +199,15 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
       </div>
 
       <div className="wq-codewin-actions">
-        {activeTab === "document" && (
+        {(activeTab === "document" || activeTab === "cover") && (
           <button
             type="button"
             className="wq-codewin-btn is-icon"
-            onClick={() => editorRef.current?.openSearch()}
+            onClick={() =>
+              activeTab === "cover"
+                ? coverEditorRef.current?.openSearch()
+                : editorRef.current?.openSearch()
+            }
             title="Rechercher dans le code (Ctrl+F)"
             aria-label="Rechercher dans le code"
           >
@@ -173,6 +247,25 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
     </div>
   );
 
+  const coverSaveLabel =
+    uiLang === "ar"
+      ? "حفظ وتجميع"
+      : uiLang === "en"
+        ? "Save & Compile"
+        : "Enregistrer & Compiler";
+  const coverStudioLabel =
+    uiLang === "ar"
+      ? "الاستوديو المرئي"
+      : uiLang === "en"
+        ? "Visual Studio"
+        : "Atelier visuel";
+  const coverResetLabel =
+    uiLang === "ar"
+      ? "إعادة الضبط من المرئي"
+      : uiLang === "en"
+        ? "Reset from visual"
+        : "Réinitialiser";
+
   const bodyContent = (
     <div className="wq-codewin-body">
       {activeTab === "document" ? (
@@ -187,6 +280,85 @@ export const LatexCodeWindow: React.FC<LatexCodeWindowProps> = ({
           onCursorChange={onCursorChange}
           onForwardSync={onForwardSync}
         />
+      ) : activeTab === "cover" ? (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            height: "100%",
+            minHeight: 0,
+          }}
+        >
+          <div
+            className="wq-codewin-theme-note"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              flexWrap: "wrap",
+            }}
+          >
+            <span dir="ltr" style={{ fontSize: 11.5 }}>
+              <code>.wathiqa/wathiqa-page-cover.tex</code>
+              {coverIsCustom ? " · custom" : ""}
+            </span>
+            <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+              {onSaveCoverContent && (
+                <button
+                  type="button"
+                  className="wq-codewin-btn is-primary"
+                  onClick={onSaveCoverContent}
+                >
+                  <IconSave size={12} />
+                  <span>{coverSaveLabel}</span>
+                </button>
+              )}
+              {onOpenCoverStudio && (
+                <button
+                  type="button"
+                  className="wq-codewin-btn"
+                  onClick={onOpenCoverStudio}
+                >
+                  <IconCoverPage size={12} />
+                  <span>{coverStudioLabel}</span>
+                </button>
+              )}
+              {onResetCoverToStudio && (
+                <button
+                  type="button"
+                  className="wq-codewin-btn"
+                  onClick={onResetCoverToStudio}
+                  title={coverResetLabel}
+                >
+                  {coverResetLabel}
+                </button>
+              )}
+            </div>
+          </div>
+          <div
+            style={{ flex: 1, minHeight: 0 }}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && onSaveCoverContent) {
+                e.preventDefault();
+                e.stopPropagation();
+                onSaveCoverContent();
+              }
+            }}
+          >
+            <CodeMirrorPane
+              ref={coverEditorRef}
+              docSessionId={docSessionId * 1000 + 99}
+              value={effectiveCoverText}
+              mode="code"
+              uiLang={uiLang}
+              completionData={completionData}
+              onChange={(next) => onChangeCoverContent?.(next)}
+              onCursorChange={() => {}}
+              onForwardSync={onForwardSync}
+            />
+          </div>
+        </div>
       ) : (
         <div className="wq-codewin-theme-readonly" dir="ltr">
           <div className="wq-codewin-theme-note">

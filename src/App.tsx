@@ -32,6 +32,10 @@ import {
   useUiStore,
   type WorkspaceViewMode,
 } from "./stores/useUiStore.ts";
+import {
+  getVisualPageTexRelPath,
+} from "../packages/transpilers/index.ts";
+import { verifyGeneratedLatex } from "../packages/transpilers/hash/guard.ts";
 import { buildHeadingDecorationDataAttrs } from "./themeClient.ts";
 
 export type { WorkspaceViewMode };
@@ -101,6 +105,7 @@ export function App() {
     arabicDigits,
     currentDir,
     externalConflicts,
+    ephemeralVisualPages,
     setDoc,
     setCursor,
     setDroppedImages,
@@ -115,6 +120,7 @@ export function App() {
       arabicDigits: s.arabicDigits,
       currentDir: s.currentDir,
       externalConflicts: s.externalConflicts,
+      ephemeralVisualPages: s.ephemeralVisualPages,
       setDoc: s.setDoc,
       setCursor: s.setCursor,
       setDroppedImages: s.setDroppedImages,
@@ -154,6 +160,7 @@ export function App() {
     autosaveEnabled,
     showCodeWindow,
     codeWindowMode,
+    codeWindowActiveTab,
     showPdfViewer,
     isDraggingFiles,
     setCodeSplitRatio,
@@ -173,6 +180,7 @@ export function App() {
     setStatusMsg,
     setShowCodeWindow,
     setCodeWindowMode,
+    setCodeWindowActiveTab,
     setShowPdfViewer,
     setShowCoverPageStudio,
     openTikzStudio,
@@ -202,6 +210,7 @@ export function App() {
       autosaveEnabled: s.autosaveEnabled,
       showCodeWindow: s.showCodeWindow,
       codeWindowMode: s.codeWindowMode,
+      codeWindowActiveTab: s.codeWindowActiveTab,
       showPdfViewer: s.showPdfViewer,
       isDraggingFiles: s.isDraggingFiles,
       setCodeSplitRatio: s.setCodeSplitRatio,
@@ -221,6 +230,7 @@ export function App() {
       setStatusMsg: s.setStatusMsg,
       setShowCodeWindow: s.setShowCodeWindow,
       setCodeWindowMode: s.setCodeWindowMode,
+      setCodeWindowActiveTab: s.setCodeWindowActiveTab,
       setShowPdfViewer: s.setShowPdfViewer,
       setShowCoverPageStudio: s.setShowCoverPageStudio,
       openTikzStudio: s.openTikzStudio,
@@ -588,6 +598,32 @@ export function App() {
     [activeThemeConfig],
   );
 
+  const coverTexRelPath = getVisualPageTexRelPath("cover");
+  const activeCoverTexContent = ephemeralVisualPages[coverTexRelPath] ?? "";
+  const activeCoverIsCustom = useMemo(() => {
+    if (!activeCoverTexContent) return false;
+    return (
+      activeCoverTexContent.includes("% wathiqa-custom-cover") ||
+      !verifyGeneratedLatex(activeCoverTexContent).isUntouched
+    );
+  }, [activeCoverTexContent]);
+
+  useEffect(() => {
+    if (
+      (showCodeWindow || effectiveView === "code-split") &&
+      codeWindowActiveTab === "cover" &&
+      !activeCoverTexContent
+    ) {
+      void actions.loadCoverTexForCurrentDoc();
+    }
+  }, [
+    actions,
+    activeCoverTexContent,
+    codeWindowActiveTab,
+    effectiveView,
+    showCodeWindow,
+  ]);
+
   useKeyboardShortcuts({
     onSave: actions.handleSave,
     onCompileFull: compileFull,
@@ -731,6 +767,7 @@ export function App() {
           setShowCoverPageStudio(false);
           void actions.handleOpenFile(absPath);
         }}
+        onOpenCoverCodeTab={actions.handleOpenCoverCodeEditor}
       />
 
       <main
@@ -787,13 +824,21 @@ export function App() {
                   docFileName={doc.fileName}
                   docContent={doc.content}
                   themeTexContent={derived.activeThemeTexPreview}
+                  coverTexContent={activeCoverTexContent}
+                  coverIsCustom={activeCoverIsCustom}
+                  activeTab={codeWindowActiveTab}
                   uiLang={uiLang}
                   layoutMode="embedded"
                   completionData={derived.completionData}
+                  onChangeActiveTab={setCodeWindowActiveTab}
                   onChangeLayoutMode={setCodeWindowMode}
                   onChangeDocContent={(nextContent) =>
                     setDoc((prev) => ({ ...prev, content: nextContent }))
                   }
+                  onChangeCoverContent={actions.handleUpdateCoverTexDraft}
+                  onSaveCoverContent={() => void actions.handleSaveCoverTexCustom()}
+                  onOpenCoverStudio={() => setShowCoverPageStudio(true)}
+                  onResetCoverToStudio={() => void actions.handleResetCoverTexToVisual()}
                   onCursorChange={setCursor}
                   onForwardSync={() => void compiler.handleForwardSyncLine()}
                   onClose={() => compiler.switchWorkspaceView("visual-word")}
@@ -911,6 +956,7 @@ export function App() {
               onJumpToLine={handleVisualJumpToLine}
               onSwitchToCodeMode={handleSwitchToCodeMode}
               onOpenCoverPageStudio={handleOpenCoverPageStudio}
+              onEditCoverCode={actions.handleOpenCoverCodeEditor}
               customTikzHeadings={activeThemeConfig?.customTikzHeadings}
               onOpenTikzHeadingStudio={handleOpenTikzHeadingStudio}
               onEditTikzBlock={handleEditTikzBlock}
@@ -1014,13 +1060,21 @@ export function App() {
               docFileName={doc.fileName}
               docContent={doc.content}
               themeTexContent={derived.activeThemeTexPreview}
+              coverTexContent={activeCoverTexContent}
+              coverIsCustom={activeCoverIsCustom}
+              activeTab={codeWindowActiveTab}
               uiLang={uiLang}
               layoutMode={codeWindowMode}
               completionData={derived.completionData}
+              onChangeActiveTab={setCodeWindowActiveTab}
               onChangeLayoutMode={setCodeWindowMode}
               onChangeDocContent={(nextContent) =>
                 setDoc((prev) => ({ ...prev, content: nextContent }))
               }
+              onChangeCoverContent={actions.handleUpdateCoverTexDraft}
+              onSaveCoverContent={() => void actions.handleSaveCoverTexCustom()}
+              onOpenCoverStudio={() => setShowCoverPageStudio(true)}
+              onResetCoverToStudio={() => void actions.handleResetCoverTexToVisual()}
               onCursorChange={setCursor}
               onForwardSync={() => void compiler.handleForwardSyncLine()}
               onClose={() => setShowCodeWindow(false)}

@@ -1365,7 +1365,7 @@ fn resolved_tool_or_bare(name: &str, prep: &PreparedWorkspace) -> PathBuf {
 }
 
 fn build_latexmk_command(engine: TexEngine, prep: &PreparedWorkspace) -> Command {
-    let mut cmd = Command::new(resolved_tool_or_bare("latexmk", prep));
+    let mut cmd = texenv::new_hidden_command(resolved_tool_or_bare("latexmk", prep));
     cmd.current_dir(&prep.cwd)
         .arg(engine.latexmk_flag())
         .arg("-synctex=1")
@@ -1382,7 +1382,7 @@ fn build_latexmk_command(engine: TexEngine, prep: &PreparedWorkspace) -> Command
 }
 
 fn build_mylatexformat_ini_command(prep: &PreparedWorkspace, fmt_jobname: &str) -> Command {
-    let mut cmd = Command::new(resolved_tool_or_bare("pdftex", prep));
+    let mut cmd = texenv::new_hidden_command(resolved_tool_or_bare("pdftex", prep));
     cmd.current_dir(&prep.cwd)
         .arg("-ini")
         .arg("-interaction=nonstopmode")
@@ -1397,7 +1397,7 @@ fn build_mylatexformat_ini_command(prep: &PreparedWorkspace, fmt_jobname: &str) 
 }
 
 fn build_pdflatex_fmt_command(prep: &PreparedWorkspace, fmt_base: &Path) -> Command {
-    let mut cmd = Command::new(resolved_tool_or_bare("pdflatex", prep));
+    let mut cmd = texenv::new_hidden_command(resolved_tool_or_bare("pdflatex", prep));
     cmd.current_dir(&prep.cwd)
         .arg(format!("-fmt={}", fmt_base.display()))
         .arg("-synctex=1")
@@ -1411,7 +1411,7 @@ fn build_pdflatex_fmt_command(prep: &PreparedWorkspace, fmt_base: &Path) -> Comm
 }
 
 fn build_single_pass_engine_command(engine: TexEngine, prep: &PreparedWorkspace) -> Command {
-    let mut cmd = Command::new(resolved_tool_or_bare(engine.binary_name(), prep));
+    let mut cmd = texenv::new_hidden_command(resolved_tool_or_bare(engine.binary_name(), prep));
     cmd.current_dir(&prep.cwd)
         .arg("-synctex=1")
         .arg("-interaction=nonstopmode")
@@ -1428,7 +1428,7 @@ fn build_single_pass_engine_command(engine: TexEngine, prep: &PreparedWorkspace)
 
 fn build_biber_command(prep: &PreparedWorkspace) -> Option<Command> {
     let bin = texenv::resolve_tool("biber", prep.custom_tex_bin_dir.as_deref())?;
-    let mut cmd = Command::new(bin);
+    let mut cmd = texenv::new_hidden_command(bin);
     cmd.current_dir(&prep.cwd)
         .arg("--input-directory")
         .arg(&prep.out_dir)
@@ -1441,7 +1441,7 @@ fn build_biber_command(prep: &PreparedWorkspace) -> Option<Command> {
 
 fn build_bibtex_command(prep: &PreparedWorkspace) -> Option<Command> {
     let bin = texenv::resolve_tool("bibtex", prep.custom_tex_bin_dir.as_deref())?;
-    let mut cmd = Command::new(bin);
+    let mut cmd = texenv::new_hidden_command(bin);
     cmd.current_dir(&prep.out_dir).arg(&prep.stem);
     configure_tex_environment(&mut cmd, prep);
     Some(cmd)
@@ -1449,7 +1449,7 @@ fn build_bibtex_command(prep: &PreparedWorkspace) -> Option<Command> {
 
 fn build_makeindex_command(prep: &PreparedWorkspace) -> Option<Command> {
     let bin = texenv::resolve_tool("makeindex", prep.custom_tex_bin_dir.as_deref())?;
-    let mut cmd = Command::new(bin);
+    let mut cmd = texenv::new_hidden_command(bin);
     cmd.current_dir(&prep.out_dir)
         .arg(format!("{}.idx", prep.stem));
     configure_tex_environment(&mut cmd, prep);
@@ -1784,7 +1784,7 @@ fn kill_process_tree(pid: u32) {
     }
     #[cfg(windows)]
     {
-        let _ = Command::new("taskkill")
+        let _ = crate::texenv::new_hidden_command("taskkill")
             .args(["/F", "/T", "/PID", &pid.to_string()])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -1899,7 +1899,9 @@ pub fn compile_tikz_standalone(standalone_tex: &str) -> Result<TikzStandaloneRes
         source,
     })?;
 
-    let mut cmd = Command::new("pdflatex");
+    let pdflatex_bin = texenv::resolve_tool("pdflatex", None)
+        .unwrap_or_else(|| PathBuf::from("pdflatex"));
+    let mut cmd = texenv::new_hidden_command(pdflatex_bin);
     cmd.current_dir(&work_dir)
         .args([
             "-interaction=nonstopmode",

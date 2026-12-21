@@ -12,7 +12,10 @@ import {
   UI_TRANSLATIONS,
   type UiLang,
 } from "../i18n/index.ts";
-import type { CodeWindowLayoutMode } from "../panels/LatexCodeWindow.tsx";
+import type {
+  CodeWindowActiveTab,
+  CodeWindowLayoutMode,
+} from "../panels/LatexCodeWindow.tsx";
 
 export type WorkspaceViewMode = "visual-word" | "pdf-full" | "code-split";
 export type UiExperienceMode = "simple" | "pro";
@@ -293,6 +296,7 @@ export interface UiStoreState {
   mathEquationEditTarget: MathEquationEditTarget | null;
   showCodeWindow: boolean;
   codeWindowMode: CodeWindowLayoutMode;
+  codeWindowActiveTab: CodeWindowActiveTab;
   showPdfViewer: boolean;
   pdfViewerFullscreen: boolean;
   tikzInitialHeadingLevel: TikzHeadingLevel | null;
@@ -346,6 +350,7 @@ export interface UiStoreState {
   closeMathEquationModal: () => void;
   setShowCodeWindow: (show: boolean | ((prev: boolean) => boolean)) => void;
   setCodeWindowMode: (mode: CodeWindowLayoutMode) => void;
+  setCodeWindowActiveTab: (tab: CodeWindowActiveTab) => void;
   setShowPdfViewer: (show: boolean | ((prev: boolean) => boolean)) => void;
   setPdfViewerFullscreen: (full: boolean | ((prev: boolean) => boolean)) => void;
   openTikzStudio: (opts?: {
@@ -403,6 +408,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   mathEquationEditTarget: null,
   showCodeWindow: false,
   codeWindowMode: "drawer",
+  codeWindowActiveTab: "document",
   showPdfViewer: false,
   pdfViewerFullscreen: false,
   tikzInitialHeadingLevel: null,
@@ -580,6 +586,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
         typeof show === "function" ? show(state.showCodeWindow) : show,
     })),
   setCodeWindowMode: (codeWindowMode) => set({ codeWindowMode }),
+  setCodeWindowActiveTab: (codeWindowActiveTab) => set({ codeWindowActiveTab }),
   setShowPdfViewer: (show) =>
     set((state) => ({
       showPdfViewer:

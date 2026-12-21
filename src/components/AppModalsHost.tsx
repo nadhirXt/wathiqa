@@ -144,6 +144,7 @@ export interface AppModalsHostProps {
     requiredPackages: string[];
   }) => void;
   onOpenCoverTexInTab?: (absPath: string) => void;
+  onOpenCoverCodeTab?: () => void;
 }
 
 export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
@@ -166,6 +167,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
   onInsertEquation,
   onInsertAlgorithm,
   onOpenCoverTexInTab,
+  onOpenCoverCodeTab,
 }) => {
   const {
     uiLang,
@@ -455,6 +457,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = memo(({
             initialEphemeralPages={ephemeralVisualPages}
             initialEphemeralSpecs={ephemeralVisualSpecs}
             onOpenCoverTexInTab={onOpenCoverTexInTab}
+            onOpenCoverCodeTab={onOpenCoverCodeTab}
             onApplyDocumentTex={onApplyCoverPageTex}
             onClose={() => setShowCoverPageStudio(false)}
           />

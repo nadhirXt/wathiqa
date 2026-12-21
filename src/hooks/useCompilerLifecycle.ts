@@ -513,6 +513,8 @@ export function useCompilerLifecycle({
               (el) => el.type === "image" && el.src.startsWith("wathiqa-pending://"),
             );
             if (!hasPending) continue;
+            const rawRelPath = getVisualPageTexRelPath(rawSpec.id);
+            if (ephMap[rawRelPath]?.includes("% wathiqa-custom-cover")) continue;
             try {
               const { spec, persistedCount } = await persistPendingImagesInSpec(
                 targetPath,

@@ -546,4 +546,25 @@ export interface UiMessages {
   pdfDarkModeBtn: string;
   pdfDarkModeTitle: string;
   pdfPrintBtn: string;
+  pdfSidebarBtn: string;
+  pdfSidebarTitle: string;
+  pdfThumbnailsTab: string;
+  pdfOutlineTab: string;
+  pdfOutlineEmpty: string;
+  pdfFindBtn: string;
+  pdfFindPlaceholder: string;
+  pdfFindPrev: string;
+  pdfFindNext: string;
+  pdfFindNoResults: string;
+  pdfRotateTitle: string;
+  pdfSpreadSingle: string;
+  pdfSpreadDouble: string;
+  pdfSpreadTitle: string;
+  pdfThemeLight: string;
+  pdfThemeSepia: string;
+  pdfThemeDark: string;
+  pdfThemeTitle: string;
+  pdfPrevPage: string;
+  pdfNextPage: string;
+  pdfPageInputTitle: string;
 }

@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
@@ -139,7 +138,7 @@ pub fn extract_math_fonts_from_families(all_fonts: &[String]) -> Vec<String> {
 }
 
 fn query_fc_list(pattern: &str) -> Option<Vec<String>> {
-    let out = Command::new("fc-list")
+    let out = crate::texenv::new_hidden_command("fc-list")
         .args([pattern, "family"])
         .output()
         .ok()?;

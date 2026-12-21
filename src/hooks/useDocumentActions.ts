@@ -11,9 +11,12 @@ import {
   type BibEntry,
   type BibStyleId,
   createThemePreset,
+  createVisualPageTemplate,
   ensureBibliographyInSource,
   ensureLatexPackages,
+  ensureVisualPageInputInDocument,
   exportLatexToDocx,
+  getVisualPageTexRelPath,
   importDocxToLatex,
   injectEssentialAcademicPackages,
   LATEX_ORIGINAL_MAIN_FONT,
@@ -24,11 +27,13 @@ import {
   type TikzNumberingDecorationConfig,
   type TocTargetId,
   transpileThemeToLatex,
+  transpileVisualPageToLatex,
   updateIncludegraphicsWidthAtLine,
   type VisualPageSpec,
   type WathiqaFigureSpec,
   type WathiqaThemeConfig,
 } from "../../packages/transpilers/index.ts";
+import { verifyGeneratedLatex } from "../../packages/transpilers/hash/guard.ts";
 import type { CodeMirrorHandle } from "../editor/CodeMirrorPane.tsx";
 import {
   basenameOf,
@@ -507,17 +512,48 @@ export function useDocumentActions({
           res.path.replace(/\\/g, "/").split("/").pop() ?? doc.fileName;
         let persistedEphemeral = false;
         if (isTauriRuntime()) {
+          const handledRelPaths = new Set<string>();
           for (const rawSpec of Object.values(docStore.ephemeralVisualSpecs)) {
+            const relPath = getVisualPageTexRelPath(rawSpec.id);
+            handledRelPaths.add(relPath);
+            const ephTex = docStore.ephemeralVisualPages[relPath];
+            const isCustom =
+              typeof ephTex === "string" &&
+              (ephTex.includes("% wathiqa-custom-cover") ||
+                !verifyGeneratedLatex(ephTex).isUntouched);
             try {
               const { spec } = await persistPendingImagesInSpec(res.path, rawSpec);
-              await saveProjectVisualPage({
-                projectTexPath: res.path,
-                spec,
-                forceOverwriteManual: false,
-              });
+              if (isCustom && typeof ephTex === "string") {
+                await saveTexDocument({
+                  path: `${parentDirectoryOf(res.path)}/${relPath}`,
+                  content: ephTex,
+                  lineEnding: "LF",
+                  hasBom: false,
+                });
+              } else {
+                await saveProjectVisualPage({
+                  projectTexPath: res.path,
+                  spec,
+                  forceOverwriteManual: false,
+                });
+              }
               persistedEphemeral = true;
             } catch {
               // Ignore if manually modified
+            }
+          }
+          for (const [relPath, rawTex] of Object.entries(docStore.ephemeralVisualPages)) {
+            if (handledRelPaths.has(relPath) || !rawTex.trim()) continue;
+            try {
+              await saveTexDocument({
+                path: `${parentDirectoryOf(res.path)}/${relPath}`,
+                content: rawTex,
+                lineEnding: "LF",
+                hasBom: false,
+              });
+              persistedEphemeral = true;
+            } catch {
+              // Non-blocking fallback
             }
           }
           docStore.clearEphemeralVisualSpecs();
@@ -1857,6 +1893,134 @@ export function useDocumentActions({
     [compiler],
   );
 
+  const loadCoverTexForCurrentDoc = useCallback(async () => {
+    const docStore = useDocumentStore.getState();
+    const relPath = getVisualPageTexRelPath("cover");
+    const existingEph = docStore.ephemeralVisualPages[relPath];
+    if (existingEph && existingEph.trim().length > 0) return existingEph;
+
+    const currentPath = docStore.doc.path;
+    if (isTauriRuntime() && currentPath) {
+      try {
+        const absPath = `${parentDirectoryOf(currentPath)}/${relPath}`;
+        const loaded = await openTexDocument(absPath);
+        docStore.setEphemeralVisualPage(relPath, loaded.content);
+        return loaded.content;
+      } catch {
+        // File does not exist yet on disk
+      }
+    }
+
+    const spec =
+      docStore.ephemeralVisualSpecs["cover"] ??
+      createVisualPageTemplate("pfe-dual-logo");
+    const generated = transpileVisualPageToLatex(spec);
+    docStore.setEphemeralVisualPage(relPath, generated, spec);
+    return generated;
+  }, []);
+
+  const handleUpdateCoverTexDraft = useCallback((nextLatex: string) => {
+    const docStore = useDocumentStore.getState();
+    const relPath = getVisualPageTexRelPath("cover");
+    const existingSpec = docStore.ephemeralVisualSpecs["cover"];
+    docStore.setEphemeralVisualPage(relPath, nextLatex, existingSpec);
+  }, []);
+
+  const handleSaveCoverTexCustom = useCallback(
+    async (explicitLatex?: string) => {
+      const docStore = useDocumentStore.getState();
+      const ui = useUiStore.getState();
+      const relPath = getVisualPageTexRelPath("cover");
+      const raw = explicitLatex ?? docStore.ephemeralVisualPages[relPath] ?? "";
+      if (!raw.trim()) return;
+
+      const header =
+        "% wathiqa-custom-cover (mode libre — non écrasé automatiquement par le Studio)\n";
+      const finalLatex = raw.startsWith("% wathiqa-custom-cover")
+        ? raw
+        : `${header}${raw}`;
+
+      const currentDoc = docStore.doc;
+      if (isTauriRuntime() && currentDoc.path && !currentDoc.isReadonlyCorpus) {
+        try {
+          const absPath = `${parentDirectoryOf(currentDoc.path)}/${relPath}`;
+          await saveTexDocument({
+            path: absPath,
+            content: finalLatex,
+            lineEnding: "LF",
+            hasBom: false,
+          });
+        } catch (err) {
+          ui.setErrorMsg(String(err));
+          return;
+        }
+      }
+
+      const existingSpec = docStore.ephemeralVisualSpecs["cover"];
+      docStore.setEphemeralVisualPage(relPath, finalLatex, existingSpec);
+
+      const { tex, insertedInput } = ensureVisualPageInputInDocument(
+        currentDoc.content,
+        "cover",
+        "cover",
+      );
+      if (insertedInput) {
+        docStore.setDoc((prev) => ({ ...prev, content: tex }));
+      }
+      ui.setStatusMsg(
+        insertedInput
+          ? `Page de garde personnalisée enregistrée & \\input{${relPath}} inséré.`
+          : `Page de garde personnalisée (${relPath}) enregistrée.`,
+      );
+      void compiler.runCompilation("full", {
+        path: currentDoc.path,
+        content: insertedInput ? tex : currentDoc.content,
+      });
+    },
+    [compiler],
+  );
+
+  const handleResetCoverTexToVisual = useCallback(async () => {
+    const docStore = useDocumentStore.getState();
+    const ui = useUiStore.getState();
+    const relPath = getVisualPageTexRelPath("cover");
+    const spec =
+      docStore.ephemeralVisualSpecs["cover"] ??
+      createVisualPageTemplate("pfe-dual-logo");
+    const generated = transpileVisualPageToLatex(spec);
+    const currentDoc = docStore.doc;
+
+    if (isTauriRuntime() && currentDoc.path && !currentDoc.isReadonlyCorpus) {
+      try {
+        await saveProjectVisualPage({
+          projectTexPath: currentDoc.path,
+          spec,
+          forceOverwriteManual: true,
+        });
+      } catch (err) {
+        ui.setErrorMsg(String(err));
+        return;
+      }
+    }
+
+    docStore.setEphemeralVisualPage(relPath, generated, spec);
+    ui.setStatusMsg(`Page de garde réinitialisée depuis le Studio visuel (${relPath}).`);
+    void compiler.runCompilation("full", {
+      path: currentDoc.path,
+      content: currentDoc.content,
+    });
+  }, [compiler]);
+
+  const handleOpenCoverCodeEditor = useCallback(() => {
+    const ui = useUiStore.getState();
+    void loadCoverTexForCurrentDoc();
+    ui.setShowCoverPageStudio(false);
+    ui.setCodeWindowActiveTab("cover");
+    if (ui.workspaceView !== "code-split") {
+      ui.setShowCodeWindow(true);
+    }
+  }, [loadCoverTexForCurrentDoc]);
+
   const handleImportDocxFile = useCallback(
     async (file: File) => {
       const ui = useUiStore.getState();
@@ -2031,10 +2195,20 @@ export function useDocumentActions({
       handleUpdateTikzNumbering,
       handleInsertTikzDiagram,
       handleApplyCoverPageTex,
+      loadCoverTexForCurrentDoc,
+      handleUpdateCoverTexDraft,
+      handleSaveCoverTexCustom,
+      handleResetCoverTexToVisual,
+      handleOpenCoverCodeEditor,
     }),
     [
       handleAppliedTheme,
       handleApplyCoverPageTex,
+      handleOpenCoverCodeEditor,
+      handleResetCoverTexToVisual,
+      handleSaveCoverTexCustom,
+      handleUpdateCoverTexDraft,
+      loadCoverTexForCurrentDoc,
       handleApplyQuickPreset,
       handleApplyRecoveryDraft,
       handleAssignTikzHeading,

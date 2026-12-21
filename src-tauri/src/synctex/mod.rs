@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -112,7 +112,9 @@ pub fn forward_sync(req: &ForwardSyncRequest) -> Result<PdfSyncRect, SyncTexErro
     let line = req.line.max(1);
 
     let input_arg = format!("{line}:{col}:{}", staged_tex.display());
-    let output = Command::new("synctex")
+    let synctex_bin = crate::texenv::resolve_tool("synctex", None)
+        .unwrap_or_else(|| PathBuf::from("synctex"));
+    let output = crate::texenv::new_hidden_command(synctex_bin)
         .arg("view")
         .arg("-i")
         .arg(&input_arg)
@@ -137,7 +139,9 @@ pub fn backward_sync(req: &BackwardSyncRequest) -> Result<SourceSyncLocation, Sy
     let y = req.y_pt.max(0.0);
 
     let out_arg = format!("{page}:{x:.2}:{y:.2}:{}", built_pdf.display());
-    let output = Command::new("synctex")
+    let synctex_bin = crate::texenv::resolve_tool("synctex", None)
+        .unwrap_or_else(|| PathBuf::from("synctex"));
+    let output = crate::texenv::new_hidden_command(synctex_bin)
         .arg("edit")
         .arg("-o")
         .arg(&out_arg)
