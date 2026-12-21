@@ -6,16 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Added
-- GitHub Actions CI workflow (`.github/workflows/ci.yml`) running frontend build, SHA-256 corpus check, Rust `clippy`, unit tests with TeX Live, and `cargo test`.
-- Dependabot configuration (`.github/dependabot.yml`) for npm, Cargo, and GitHub Actions.
-- Community templates: bug report and feature request YAML forms, PR template, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and `SECURITY.md`.
-- Visual repository assets (`docs/assets/hero-banner.svg`, `docs/assets/architecture-flow.svg`) and redesigned `README.md` with comparison table and download quick links.
-- Automated `SHA256SUMS.txt` generation and version consistency check in the Release workflow.
+## [0.1.1] — 2026-12-21
 
-### Changed
+### Added
+- Upgraded cross-platform PDF viewer (Windows, Linux, macOS): lazy `IntersectionObserver` rendering, selectable/copyable `pdfjsLib.TextLayer` (keeping double-click SyncTeX), in-PDF Find bar (`Ctrl/Cmd+F` with match counter and highlights), collapsible sidebar (lazy thumbnails + clickable bookmarks outline), page jumper, zoom presets, `ResizeObserver` Fit Width, 2-page spread, 90° rotation, and Light / Sepia / Dark reading themes.
+- Editable `wathiqa-page-cover.tex` everywhere: dedicated CodeMirror tab in the Code window (with `Save & Compile`, `Visual Studio`, and `Reset from visual`), CodeMirror inside Cover Page Studio expert mode, `Code .tex` shortcut on the inline cover card, and persistent custom cover support on unsaved drafts and saved projects.
+- GitHub Actions CI workflow (`.github/workflows/ci.yml`), Dependabot (`.github/dependabot.yml`), community templates, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, visual README banners, and automated `SHA256SUMS.txt` generation in the Release workflow.
+
+### Fixed
+- Eliminated flashing terminal windows on Windows by routing all production subprocess spawns (`fc-list`, `synctex`, `pdflatex`, `latexmk`, `biber`, `bibtex`, `makeindex`, `taskkill`, `gs`/`gswin64c`) through `texenv::new_hidden_command` (`CREATE_NO_WINDOW`).
+- Prevented saving or compiling from overwriting manually customized `% wathiqa-custom-cover` cover files.
+- Hardened `.github/workflows/release.yml` to check version consistency, reuse a single release ID across all 4 OS runners, and auto-publish tag pushes without duplicate or empty drafts.
+
+### Security
 - Enforced Content Security Policy (CSP) in `src-tauri/tauri.conf.json`.
-- Hardened `.github/workflows/release.yml` to create/reuse a single release ID across all 4 OS runners and auto-publish tag releases without duplicate or empty drafts.
 
 ## [0.1.0] — 2026-12-20
 
