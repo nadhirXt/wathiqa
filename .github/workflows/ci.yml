@@ -146,8 +146,8 @@ jobs:
       - name: Typecheck and build frontend
         run: npm run build
 
-      - name: Run unit tests
-        run: npm run test:unit
+      - name: Run pure unit tests (Windows, no TeX Live)
+        run: npm run test:unit:notex
 
       - name: Verify reference corpus integrity (SHA-256)
         run: npm run test:corpus
