@@ -195,7 +195,7 @@ pub fn read_tex_file(path: &Path) -> Result<TexDocument, FsError> {
     let line_ending = detect_line_ending(without_bom);
     let content = without_bom.replace("\r\n", "\n");
 
-    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let canonical = crate::os_profile::canonicalize_clean_or_orig(path);
     let wathiqa_dir = find_wathiqa_dir(&canonical);
     let is_readonly_corpus = is_protected_corpus_path(&canonical);
     let file_name = canonical
@@ -238,7 +238,7 @@ pub fn write_tex_file_atomic(
     has_bom: bool,
 ) -> Result<SaveResult, FsError> {
     let check_target = if path.exists() {
-        fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+        crate::os_profile::canonicalize_clean_or_orig(path)
     } else {
         path.to_path_buf()
     };
@@ -312,7 +312,7 @@ pub fn write_tex_file_atomic(
         let _ = dir_file.sync_all();
     }
 
-    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let canonical = crate::os_profile::canonicalize_clean_or_orig(path);
     Ok(SaveResult {
         path: canonical.display().to_string(),
         sha256,
@@ -514,11 +514,11 @@ pub fn import_image_to_project(
         return Err(FsError::NotFound(source_image_path.display().to_string()));
     }
     let src_canonical =
-        fs::canonicalize(source_image_path).unwrap_or_else(|_| source_image_path.to_path_buf());
+        crate::os_profile::canonicalize_clean_or_orig(source_image_path);
 
     let tex_opt = project_tex_path.map(str::trim).filter(|s| !s.is_empty());
     if let Some(tex_str) = tex_opt {
-        let tex_path = fs::canonicalize(tex_str).unwrap_or_else(|_| PathBuf::from(tex_str));
+        let tex_path = crate::os_profile::canonicalize_clean_or_orig(Path::new(tex_str));
         if let Some(proj_dir) = tex_path.parent() {
             if copy_to_images_dir && !is_protected_corpus_path(&tex_path) {
                 let raw_name = src_canonical
@@ -588,7 +588,7 @@ pub fn import_image_bytes_to_project(
         .filter(|s| !s.is_empty())
         .ok_or_else(|| FsError::InvalidPath("Enregistrez le document .tex avant d'importer sur disque".to_string()))?;
 
-    let tex_path = fs::canonicalize(tex_str).unwrap_or_else(|_| PathBuf::from(tex_str));
+    let tex_path = crate::os_profile::canonicalize_clean_or_orig(Path::new(tex_str));
     if is_protected_corpus_path(&tex_path) {
         return Err(FsError::ReadOnlyCorpus(tex_path.display().to_string()));
     }
@@ -774,11 +774,11 @@ pub fn read_project_image_bytes(
         .ok_or_else(|| FsError::InvalidPath("Chemin du document .tex manquant".to_string()))?;
 
     let tex_path = Path::new(tex_str);
-    let canonical_tex = fs::canonicalize(tex_path).unwrap_or_else(|_| tex_path.to_path_buf());
+    let canonical_tex = crate::os_profile::canonicalize_clean_or_orig(tex_path);
     let project_dir = canonical_tex
         .parent()
         .ok_or_else(|| FsError::InvalidPath(tex_str.to_string()))?;
-    let canonical_project_dir = fs::canonicalize(project_dir).map_err(|source| FsError::Io {
+    let canonical_project_dir = crate::os_profile::canonicalize_clean(project_dir).map_err(|source| FsError::Io {
         path: project_dir.display().to_string(),
         source,
     })?;
@@ -801,7 +801,7 @@ pub fn read_project_image_bytes(
 
     let mut chosen_canonical: Option<PathBuf> = None;
     for candidate in candidates {
-        if let Ok(canon) = fs::canonicalize(&candidate) {
+        if let Ok(canon) = crate::os_profile::canonicalize_clean(&candidate) {
             if canon.is_file() {
                 chosen_canonical = Some(canon);
                 break;
@@ -1029,7 +1029,7 @@ pub fn search_project_files(
             files_scanned: 0,
         });
     }
-    let root = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let root = crate::os_profile::canonicalize_clean_or_orig(dir);
     let needle = if case_sensitive {
         query.to_string()
     } else {

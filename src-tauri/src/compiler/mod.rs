@@ -6,7 +6,7 @@
 //!     strictement préservés par masquage `%`) -> `< 2 s`.
 //! - Annulation immédiate de tout l'arbre de processus dès qu'une nouvelle frappe ou compilation arrive.
 
-use crate::diagnostics::{parse_latex_log, LatexDiagnostic};
+use crate::diagnostics::{parse_latex_log, DiagnosticSeverity, LatexDiagnostic};
 use crate::fs::{is_protected_corpus_path, sha256_bytes};
 use crate::texenv;
 use serde::{Deserialize, Serialize};
@@ -112,6 +112,7 @@ pub enum AccelerationUsed {
 #[serde(rename_all = "lowercase")]
 pub enum CompileStatus {
     Success,
+    Partial,
     Error,
     Cancelled,
 }
@@ -583,7 +584,10 @@ impl CompilerManager {
         }
 
         let env_info = texenv::detect_tex_environment(req.custom_tex_bin_dir.as_deref());
-        if !req.prefer_native_multipass && env_info.can_use_latexmk {
+        let use_native = req.prefer_native_multipass
+            || crate::os_profile::prefer_native_multipass_default()
+            || !env_info.can_use_latexmk;
+        if !use_native {
             self.compile_full_latexmk(job_id, &cancelled, started, engine, engine_source, &req)
         } else {
             self.compile_full_native_multipass(
@@ -677,7 +681,10 @@ impl CompilerManager {
             ));
         };
 
-        if !last_out.status.success() {
+        let built_pdf_pass1 = prep.out_dir.join(format!("{}.pdf", prep.stem));
+        let aux_path = prep.out_dir.join(format!("{}.aux", prep.stem));
+        if !last_out.status.success() && !is_valid_pdf_file(&built_pdf_pass1) && !aux_path.is_file()
+        {
             return finalize_output(
                 job_id,
                 started,
@@ -696,7 +703,6 @@ impl CompilerManager {
         let tools_needed = detect_aux_tools_needed(&req.content);
         let mut ran_aux = false;
         let bcf_path = prep.out_dir.join(format!("{}.bcf", prep.stem));
-        let aux_path = prep.out_dir.join(format!("{}.aux", prep.stem));
         let idx_path = prep.out_dir.join(format!("{}.idx", prep.stem));
 
         let bcf_non_empty = bcf_path.is_file()
@@ -778,7 +784,7 @@ impl CompilerManager {
                 ));
             };
             last_out = next_out;
-            if !last_out.status.success() {
+            if !last_out.status.success() && !is_valid_pdf_file(&built_pdf_pass1) {
                 break;
             }
         }
@@ -905,7 +911,10 @@ impl CompilerManager {
 
         // Repli transparent si le document n'a pas de préambule standard
         let env_info = texenv::detect_tex_environment(req.custom_tex_bin_dir.as_deref());
-        if !req.prefer_native_multipass && env_info.can_use_latexmk {
+        let use_native = req.prefer_native_multipass
+            || crate::os_profile::prefer_native_multipass_default()
+            || !env_info.can_use_latexmk;
+        if !use_native {
             self.compile_full_latexmk(
                 job_id,
                 cancelled,
@@ -1015,13 +1024,12 @@ fn finalize_output(
 
     let combined_log = read_lossy_log(&built_log, &out.stdout, &out.stderr);
     let log_excerpt = extract_log_excerpt(&combined_log, 35);
-    let diagnostics = parse_latex_log(&combined_log, original_source);
+    let mut diagnostics = prep.staged_diagnostics.clone();
+    diagnostics.extend(parse_latex_log(&combined_log, original_source));
 
-    let pdf_ok = out.status.success()
-        && built_pdf.is_file()
-        && fs::metadata(&built_pdf).map(|m| m.len() > 0).unwrap_or(false);
+    let valid_pdf = is_valid_pdf_file(&built_pdf);
 
-    if pdf_ok {
+    if valid_pdf {
         let final_pdf = if mirror_to_project {
             if let Some(ref project_pdf) = prep.mirror_pdf_to {
                 let _ = copy_atomic(&built_pdf, project_pdf);
@@ -1038,9 +1046,14 @@ fn finalize_output(
         };
 
         let pdf_size_bytes = fs::metadata(&final_pdf).ok().map(|m| m.len());
+        let status = if out.status.success() {
+            CompileStatus::Success
+        } else {
+            CompileStatus::Partial
+        };
         Ok(CompileResult {
             job_id,
-            status: CompileStatus::Success,
+            status,
             engine,
             engine_source,
             mode,
@@ -1078,6 +1091,222 @@ fn finalize_output(
     }
 }
 
+fn is_valid_pdf_file(path: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() < 128 {
+        return false;
+    }
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut header = [0u8; 5];
+    if file.read_exact(&mut header).is_err() || &header != b"%PDF-" {
+        return false;
+    }
+    let tail_len = meta.len().min(1024) as usize;
+    if file.seek(SeekFrom::End(-(tail_len as i64))).is_err() {
+        return false;
+    }
+    let mut tail = vec![0u8; tail_len];
+    if file.read_exact(&mut tail).is_err() {
+        return false;
+    }
+    tail.windows(5).any(|w| w == b"%%EOF")
+}
+
+fn is_empty_line_break_only(trimmed: &str) -> bool {
+    let Some(after) = trimmed.strip_prefix(r"\\") else {
+        return false;
+    };
+    let rest = after.trim_start();
+    let rest = rest.strip_prefix('*').map(str::trim_start).unwrap_or(rest);
+    if rest.is_empty() {
+        return true;
+    }
+    if let Some(after_open) = rest.strip_prefix('[') {
+        if let Some(close_idx) = after_open.find(']') {
+            return after_open[close_idx + 1..].trim().is_empty();
+        }
+    }
+    false
+}
+
+fn is_paragraph_reset_command(trimmed: &str) -> bool {
+    const PREFIXES: &[&str] = &[
+        r"\par",
+        r"\chapter",
+        r"\section",
+        r"\subsection",
+        r"\subsubsection",
+        r"\paragraph",
+        r"\subparagraph",
+        r"\part",
+        r"\maketitle",
+        r"\tableofcontents",
+        r"\listoffigures",
+        r"\listoftables",
+        r"\newpage",
+        r"\clearpage",
+        r"\cleardoublepage",
+        r"\pagebreak",
+        r"\begin{",
+        r"\end{",
+        r"\item",
+        r"\vspace",
+        r"\bigskip",
+        r"\medskip",
+        r"\smallskip",
+        r"\hrule",
+        r"\noindent",
+    ];
+    PREFIXES.iter().any(|p| {
+        if let Some(after) = trimmed.strip_prefix(p) {
+            if p.ends_with('{') {
+                return true;
+            }
+            matches!(
+                after.chars().next(),
+                None | Some(' ' | '\t' | '{' | '[' | '*' | '\\')
+            )
+        } else {
+            false
+        }
+    })
+}
+
+fn extract_env_name(trimmed: &str, prefix: &str) -> Option<String> {
+    let after = trimmed.strip_prefix(prefix)?;
+    let end = after.find('}')?;
+    let name = after[..end].trim();
+    if name.is_empty() {
+        None
+    } else {
+        Some(name.to_string())
+    }
+}
+
+fn is_raw_break_env(name: &str) -> bool {
+    matches!(
+        name,
+        "verbatim"
+            | "verbatim*"
+            | "lstlisting"
+            | "minted"
+            | "tikzpicture"
+            | "tabular"
+            | "tabular*"
+            | "tabularx"
+            | "longtable"
+            | "array"
+            | "align"
+            | "align*"
+            | "gather"
+            | "gather*"
+            | "multline"
+            | "multline*"
+            | "flalign"
+            | "flalign*"
+            | "eqnarray"
+            | "eqnarray*"
+            | "split"
+            | "cases"
+            | "dcases"
+            | "matrix"
+            | "pmatrix"
+            | "bmatrix"
+            | "Bmatrix"
+            | "vmatrix"
+            | "Vmatrix"
+            | "smallmatrix"
+            | "tabbing"
+    )
+}
+
+/// Nettoie de façon non destructive (uniquement sur la copie temporaire de build)
+/// les sauts de ligne `\\` placés sur une ligne vide hors paragraphe/tableau/maths.
+/// Préserve strictement le nombre de lignes pour SyncTeX et les numéros d'erreur.
+pub fn sanitize_staged_latex_preserving_lines(source: &str) -> (String, Vec<LatexDiagnostic>) {
+    let mut out_lines: Vec<String> = Vec::new();
+    let mut diags: Vec<LatexDiagnostic> = Vec::new();
+    let mut in_document = false;
+    let mut in_paragraph = false;
+    let mut env_stack: Vec<String> = Vec::new();
+
+    for (idx, raw_line) in source.split('\n').enumerate() {
+        let line_no = idx + 1;
+        let line_no_cr = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+        let clean = strip_tex_comment(line_no_cr);
+        let trimmed = clean.trim();
+
+        if !in_document {
+            if trimmed.contains(r"\begin{document}") {
+                in_document = true;
+                in_paragraph = false;
+            }
+            out_lines.push(line_no_cr.to_string());
+            continue;
+        }
+
+        if let Some(env_name) = extract_env_name(trimmed, r"\begin{") {
+            if is_raw_break_env(&env_name) {
+                env_stack.push(env_name);
+            }
+            in_paragraph = false;
+            out_lines.push(line_no_cr.to_string());
+            continue;
+        }
+
+        if let Some(env_name) = extract_env_name(trimmed, r"\end{") {
+            if let Some(pos) = env_stack.iter().rposition(|e| e == &env_name) {
+                env_stack.truncate(pos);
+            }
+            if env_name == "document" {
+                in_document = false;
+            }
+            in_paragraph = false;
+            out_lines.push(line_no_cr.to_string());
+            continue;
+        }
+
+        if !env_stack.is_empty() {
+            out_lines.push(line_no_cr.to_string());
+            continue;
+        }
+
+        if trimmed.is_empty() {
+            in_paragraph = false;
+            out_lines.push(line_no_cr.to_string());
+            continue;
+        }
+
+        if !in_paragraph && is_empty_line_break_only(trimmed) {
+            out_lines.push(r"\par % [wathiqa-resilient: skipped empty-line \\]".to_string());
+            diags.push(LatexDiagnostic {
+                code: "WATHIQA_SKIPPED_EMPTY_BREAK".to_string(),
+                severity: DiagnosticSeverity::Warning,
+                line: Some(line_no),
+                raw_message: trimmed.to_string(),
+                title_fr: "Saut de ligne `\\\\` vide ignoré automatiquement".to_string(),
+                explanation_fr: "Un `\\\\` isolé hors paragraphe a été neutralisé sur l'aperçu PDF pour éviter le blocage. Utilisez une ligne vide ou `\\vspace{1em}`.".to_string(),
+                title_en: "Empty-line `\\\\` skipped automatically".to_string(),
+                explanation_en: "A standalone `\\\\` outside a paragraph was skipped for live PDF preview so compilation succeeded. Use a blank line or `\\vspace{1em}`.".to_string(),
+                title_ar: "تم تجاوز سطر `\\\\` الفارغ تلقائياً".to_string(),
+                explanation_ar: "تم تجاهل `\\\\` خارج الفقرة في المعاينة الحية حتى ينجح إنشاء ملف PDF. استخدم سطراً فارغاً أو `\\vspace{1em}`.".to_string(),
+                fix: None,
+            });
+            continue;
+        }
+
+        in_paragraph = !is_paragraph_reset_command(trimmed);
+        out_lines.push(line_no_cr.to_string());
+    }
+
+    (out_lines.join("\n"), diags)
+}
+
 struct PreparedWorkspace {
     cwd: PathBuf,
     cache_dir: PathBuf,
@@ -1089,6 +1318,7 @@ struct PreparedWorkspace {
     is_protected_corpus: bool,
     allow_shell_escape: bool,
     custom_tex_bin_dir: Option<String>,
+    staged_diagnostics: Vec<LatexDiagnostic>,
 }
 
 fn sync_ephemeral_theme_in_dir(
@@ -1151,6 +1381,15 @@ fn sanitize_job_stem(raw_stem: &str) -> String {
     }
 }
 
+fn clear_staged_pdf_artifacts(out_dir: &Path, stem: &str) {
+    for ext in ["pdf", "synctex.gz"] {
+        let p = out_dir.join(format!("{stem}.{ext}"));
+        if p.is_file() {
+            let _ = fs::remove_file(&p);
+        }
+    }
+}
+
 fn sync_ephemeral_files_in_dir(
     target_dir: &Path,
     ephemeral_files: Option<&std::collections::HashMap<String, String>>,
@@ -1201,7 +1440,8 @@ fn prepare_workspace(
 
     if let Some(raw_p) = cleaned_opt {
         let src_path = PathBuf::from(raw_p);
-        let canonical = fs::canonicalize(&src_path).unwrap_or(src_path);
+        let canonical = crate::os_profile::canonicalize_clean_or_orig(&src_path);
+        let (sanitized_content, staged_diagnostics) = sanitize_staged_latex_preserving_lines(content);
         let orig_stem = canonical
             .file_stem()
             .and_then(|s| s.to_str())
@@ -1230,10 +1470,11 @@ fn prepare_workspace(
                 source,
             })?;
             let staged_tex_path = out_dir.join(format!("{safe_stem}.tex"));
-            fs::write(&staged_tex_path, content.as_bytes()).map_err(|source| CompilerError::Io {
+            fs::write(&staged_tex_path, sanitized_content.as_bytes()).map_err(|source| CompilerError::Io {
                 path: staged_tex_path.display().to_string(),
                 source,
             })?;
+            clear_staged_pdf_artifacts(&out_dir, &safe_stem);
             let doc_stem = crate::fs::doc_stem_from_tex_path(Path::new(&orig_stem));
             sync_ephemeral_theme_in_dir(&out_dir, Some(&doc_stem), ephemeral_theme_tex)?;
             sync_ephemeral_files_in_dir(&out_dir, ephemeral_files)?;
@@ -1248,6 +1489,7 @@ fn prepare_workspace(
                 is_protected_corpus: true,
                 allow_shell_escape: false,
                 custom_tex_bin_dir: clean_custom_bin,
+                staged_diagnostics,
             });
         }
 
@@ -1259,10 +1501,11 @@ fn prepare_workspace(
             source,
         })?;
         let staged_tex_path = out_dir.join(format!("{safe_stem}.tex"));
-        fs::write(&staged_tex_path, content.as_bytes()).map_err(|source| CompilerError::Io {
+        fs::write(&staged_tex_path, sanitized_content.as_bytes()).map_err(|source| CompilerError::Io {
             path: staged_tex_path.display().to_string(),
             source,
         })?;
+        clear_staged_pdf_artifacts(&out_dir, &safe_stem);
         let doc_stem = crate::fs::doc_stem_from_tex_path(Path::new(&orig_stem));
         let new_theme_on_disk = parent.join(&doc_stem).join(format!("{doc_stem}-theme.tex"));
         let legacy_theme_on_disk = parent.join("wathiqa-theme.tex");
@@ -1306,6 +1549,7 @@ fn prepare_workspace(
             is_protected_corpus: false,
             allow_shell_escape,
             custom_tex_bin_dir: clean_custom_bin,
+            staged_diagnostics,
         });
     }
 
@@ -1356,11 +1600,13 @@ fn prepare_workspace(
         }
         let _ = fs::write(&preamble_sig_path, preamble_hash.as_bytes());
     }
+    let (sanitized_content, staged_diagnostics) = sanitize_staged_latex_preserving_lines(content);
     let staged_tex_path = out_dir.join(format!("{stem}.tex"));
-    fs::write(&staged_tex_path, content.as_bytes()).map_err(|source| CompilerError::Io {
+    fs::write(&staged_tex_path, sanitized_content.as_bytes()).map_err(|source| CompilerError::Io {
         path: staged_tex_path.display().to_string(),
         source,
     })?;
+    clear_staged_pdf_artifacts(&out_dir, &stem);
     sync_ephemeral_theme_in_dir(&out_dir, None, ephemeral_theme_tex)?;
     sync_ephemeral_files_in_dir(&out_dir, ephemeral_files)?;
     Ok(PreparedWorkspace {
@@ -1374,6 +1620,7 @@ fn prepare_workspace(
         is_protected_corpus: false,
         allow_shell_escape,
         custom_tex_bin_dir: clean_custom_bin,
+        staged_diagnostics,
     })
 }
 
@@ -1381,7 +1628,10 @@ fn prepend_kpathsea_env(cmd: &mut Command, var_name: &str, dirs: &[&Path]) {
     let sep = if cfg!(windows) { ";" } else { ":" };
     let mut value = format!(".{sep}");
     for dir in dirs {
-        value.push_str(&format!("{}{sep}", dir.display()));
+        value.push_str(&format!(
+            "{}{sep}",
+            crate::os_profile::format_path_for_tex_cli(dir)
+        ));
     }
     if let Ok(existing) = std::env::var(var_name) {
         if !existing.is_empty() {
@@ -1410,12 +1660,10 @@ fn configure_tex_environment(cmd: &mut Command, prep: &PreparedWorkspace) {
         cmd.env("PATH", aug_path);
     }
 
-    if let Some(bundled) = crate::tinytex::discover_bundled_tinytex() {
-        let engine_path = texenv::resolve_tool(
-            "pdflatex",
-            prep.custom_tex_bin_dir.as_deref(),
-        )
+    let engine_path = texenv::resolve_tool("pdflatex", prep.custom_tex_bin_dir.as_deref())
         .or_else(|| texenv::resolve_tool("lualatex", prep.custom_tex_bin_dir.as_deref()));
+
+    if let Some(bundled) = crate::tinytex::discover_bundled_tinytex() {
         let using_tinytex = engine_path
             .as_deref()
             .and_then(|p| p.to_str())
@@ -1428,21 +1676,11 @@ fn configure_tex_environment(cmd: &mut Command, prep: &PreparedWorkspace) {
         }
     }
 
-    if let Ok(home) = std::env::var("HOME") {
-        if std::env::var_os("TEXMFVAR").is_none() && !is_dir_writable(Path::new(&home)) {
-            let fallback_var = std::env::temp_dir().join("wathiqa-texmfvar");
-            let _ = fs::create_dir_all(&fallback_var);
-            cmd.env("TEXMFVAR", fallback_var);
-        }
-    }
-
-    texenv::apply_no_window_flag(cmd);
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
+    let is_miktex = engine_path
+        .as_deref()
+        .map(|p| p.to_string_lossy().to_ascii_lowercase().contains("miktex"))
+        .unwrap_or(false);
+    crate::os_profile::configure_os_tex_env(cmd, is_miktex);
 }
 
 fn resolved_tool_or_bare(name: &str, prep: &PreparedWorkspace) -> PathBuf {
@@ -1456,13 +1694,15 @@ fn build_latexmk_command(engine: TexEngine, prep: &PreparedWorkspace) -> Command
         .arg(engine.latexmk_flag())
         .arg("-synctex=1")
         .arg("-interaction=nonstopmode")
-        .arg("-halt-on-error")
         .arg("-file-line-error");
     if prep.allow_shell_escape && !prep.is_protected_corpus {
         cmd.arg("-shell-escape");
     }
-    cmd.arg(format!("-outdir={}", prep.out_dir.display()))
-        .arg(&prep.staged_tex_path);
+    cmd.arg(format!(
+        "-outdir={}",
+        crate::os_profile::format_path_for_tex_cli(&prep.out_dir)
+    ))
+    .arg(crate::os_profile::format_path_for_tex_cli(&prep.staged_tex_path));
     configure_tex_environment(&mut cmd, prep);
     cmd
 }
@@ -1473,11 +1713,14 @@ fn build_mylatexformat_ini_command(prep: &PreparedWorkspace, fmt_jobname: &str) 
         .arg("-ini")
         .arg("-interaction=nonstopmode")
         .arg("-halt-on-error")
-        .arg(format!("-output-directory={}", prep.cache_dir.display()))
+        .arg(format!(
+            "-output-directory={}",
+            crate::os_profile::format_path_for_tex_cli(&prep.cache_dir)
+        ))
         .arg(format!("-jobname={fmt_jobname}"))
         .arg("&pdflatex")
         .arg("mylatexformat.ltx")
-        .arg(&prep.staged_tex_path);
+        .arg(crate::os_profile::format_path_for_tex_cli(&prep.staged_tex_path));
     configure_tex_environment(&mut cmd, prep);
     cmd
 }
@@ -1485,13 +1728,18 @@ fn build_mylatexformat_ini_command(prep: &PreparedWorkspace, fmt_jobname: &str) 
 fn build_pdflatex_fmt_command(prep: &PreparedWorkspace, fmt_base: &Path) -> Command {
     let mut cmd = texenv::new_hidden_command(resolved_tool_or_bare("pdflatex", prep));
     cmd.current_dir(&prep.cwd)
-        .arg(format!("-fmt={}", fmt_base.display()))
+        .arg(format!(
+            "-fmt={}",
+            crate::os_profile::format_path_for_tex_cli(fmt_base)
+        ))
         .arg("-synctex=1")
         .arg("-interaction=nonstopmode")
-        .arg("-halt-on-error")
         .arg("-file-line-error")
-        .arg(format!("-output-directory={}", prep.out_dir.display()))
-        .arg(&prep.staged_tex_path);
+        .arg(format!(
+            "-output-directory={}",
+            crate::os_profile::format_path_for_tex_cli(&prep.out_dir)
+        ))
+        .arg(crate::os_profile::format_path_for_tex_cli(&prep.staged_tex_path));
     configure_tex_environment(&mut cmd, prep);
     cmd
 }
@@ -1501,13 +1749,15 @@ fn build_single_pass_engine_command(engine: TexEngine, prep: &PreparedWorkspace)
     cmd.current_dir(&prep.cwd)
         .arg("-synctex=1")
         .arg("-interaction=nonstopmode")
-        .arg("-halt-on-error")
         .arg("-file-line-error");
     if prep.allow_shell_escape && !prep.is_protected_corpus {
         cmd.arg("-shell-escape");
     }
-    cmd.arg(format!("-output-directory={}", prep.out_dir.display()))
-        .arg(&prep.staged_tex_path);
+    cmd.arg(format!(
+        "-output-directory={}",
+        crate::os_profile::format_path_for_tex_cli(&prep.out_dir)
+    ))
+    .arg(crate::os_profile::format_path_for_tex_cli(&prep.staged_tex_path));
     configure_tex_environment(&mut cmd, prep);
     cmd
 }
@@ -1517,9 +1767,9 @@ fn build_biber_command(prep: &PreparedWorkspace) -> Option<Command> {
     let mut cmd = texenv::new_hidden_command(bin);
     cmd.current_dir(&prep.cwd)
         .arg("--input-directory")
-        .arg(&prep.out_dir)
+        .arg(crate::os_profile::format_path_for_tex_cli(&prep.out_dir))
         .arg("--output-directory")
-        .arg(&prep.out_dir)
+        .arg(crate::os_profile::format_path_for_tex_cli(&prep.out_dir))
         .arg(&prep.stem);
     configure_tex_environment(&mut cmd, prep);
     Some(cmd)
@@ -1713,7 +1963,7 @@ fn collect_cleanable_in_dir(
         if !sym_meta.file_type().is_file() {
             continue;
         }
-        let Ok(canon_entry) = fs::canonicalize(&entry_path) else {
+        let Ok(canon_entry) = crate::os_profile::canonicalize_clean(&entry_path) else {
             continue;
         };
         if !canon_entry.starts_with(root_dir) {
@@ -1759,7 +2009,7 @@ pub fn clean_aux_files(
             project_dir.display().to_string(),
         ));
     }
-    let canonical = fs::canonicalize(project_dir).map_err(|source| CompilerError::Io {
+    let canonical = crate::os_profile::canonicalize_clean(project_dir).map_err(|source| CompilerError::Io {
         path: project_dir.display().to_string(),
         source,
     })?;
@@ -1847,17 +2097,6 @@ pub fn read_compile_log_file(log_path: &Path) -> Result<String, CompilerError> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn is_dir_writable(dir: &Path) -> bool {
-    let probe = dir.join(format!(".wathiqa-probe-{}", std::process::id()));
-    match fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
-        Ok(_) => {
-            let _ = fs::remove_file(&probe);
-            true
-        }
-        Err(_) => false,
-    }
-}
-
 fn kill_process_tree(pid: u32) {
     #[cfg(unix)]
     {
@@ -1886,7 +2125,13 @@ fn copy_atomic(src: &Path, dst: &Path) -> std::io::Result<()> {
             std::process::id()
         ));
         fs::copy(src, &tmp)?;
-        fs::rename(&tmp, dst)?;
+        if fs::rename(&tmp, dst).is_err() {
+            let _ = fs::remove_file(&tmp);
+            if fs::copy(src, dst).is_err() {
+                std::thread::sleep(std::time::Duration::from_millis(40));
+                fs::copy(src, dst)?;
+            }
+        }
     }
     Ok(())
 }
@@ -2758,5 +3003,86 @@ Lent
         assert!(!aux_path.exists());
         let saved_sig = fs::read_to_string(&sig_path).unwrap();
         assert_ne!(saved_sig.trim(), "stale-old-preamble-hash");
+    }
+
+    #[test]
+    fn resilient_sanitizer_skips_empty_line_double_backslash_and_compiles_pdf() {
+        let source = [
+            r"\documentclass{article}",
+            r"\begin{document}",
+            r"Premier paragraphe.",
+            r"",
+            r"\\",
+            r"Deuxième paragraphe.",
+            r"\end{document}",
+            "",
+        ]
+        .join("\n");
+
+        let (sanitized, diags) = sanitize_staged_latex_preserving_lines(&source);
+        assert_eq!(sanitized.split('\n').count(), source.split('\n').count());
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].code, "WATHIQA_SKIPPED_EMPTY_BREAK");
+        assert_eq!(diags[0].line, Some(5));
+
+        let res = CompilerManager::new()
+            .compile(CompileRequest {
+                path: None,
+                content: source,
+                engine_choice: EngineChoice::PdfLatex,
+                mode: CompileMode::Full,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(res.status, CompileStatus::Success, "{}", res.log_excerpt);
+        assert!(res.pdf_path.is_some());
+        assert!(res
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "WATHIQA_SKIPPED_EMPTY_BREAK"));
+    }
+
+    #[test]
+    fn resilient_compiler_returns_partial_pdf_on_nonfatal_undefined_macro() {
+        let source = [
+            r"\documentclass{article}",
+            r"\begin{document}",
+            r"Texte avant.",
+            r"\wathiqaNonExistentMacroXYZ",
+            r"Texte après.",
+            r"\end{document}",
+            "",
+        ]
+        .join("\n");
+
+        let res = CompilerManager::new()
+            .compile(CompileRequest {
+                path: None,
+                content: source,
+                engine_choice: EngineChoice::PdfLatex,
+                mode: CompileMode::Full,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(res.status, CompileStatus::Partial, "{}", res.log_excerpt);
+        assert!(res.pdf_path.is_some());
+        assert!(res.pdf_size_bytes.unwrap_or(0) > 500);
+        assert!(!res.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn resilient_compiler_still_errors_when_no_pdf_produced() {
+        let source = "Pas de documentclass du tout ici.\n";
+        let res = CompilerManager::new()
+            .compile(CompileRequest {
+                path: None,
+                content: source.to_string(),
+                engine_choice: EngineChoice::PdfLatex,
+                mode: CompileMode::Full,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(res.status, CompileStatus::Error);
+        assert!(res.pdf_path.is_none());
     }
 }

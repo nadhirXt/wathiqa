@@ -900,6 +900,11 @@
   color: var(--success-text);
   border: 1px solid var(--success-border);
 }
+.wq-pdf-status-badge.is-warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border: 1px solid var(--warn-border);
+}
 .wq-pdf-status-badge.is-err {
   background: var(--danger-bg-soft);
   color: var(--danger-soft);
@@ -909,6 +914,30 @@
   background: var(--info-bg);
   color: var(--info-text);
   border: 1px solid var(--info-border);
+}
+.wq-status-dot.is-warn {
+  background: var(--warn-text);
+}
+.wq-pdf-compiling-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 20;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--accent-primary, #3b82f6) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: wq-pdf-shimmer 1.1s ease-in-out infinite;
+}
+@keyframes wq-pdf-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 .wq-diag-icon-btn { display: inline-flex; align-items: center; gap: 5px; }

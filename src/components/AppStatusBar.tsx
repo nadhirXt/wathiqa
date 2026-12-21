@@ -195,8 +195,23 @@ export const AppStatusBar: React.FC = memo(() => {
                 isAr ? "تحديث PDF…" : isEn ? "Updating PDF…" : "Mise à jour du PDF…"
               ) : lastCompile?.pdfPath ? (
                 <>
-                  <span className="wq-status-dot" aria-hidden="true" />
-                  <span>{isAr ? "PDF محدث" : isEn ? "PDF up to date" : "PDF à jour"}</span>
+                  <span
+                    className={`wq-status-dot ${lastCompile.status === "partial" ? "is-warn" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {lastCompile.status === "partial"
+                      ? isAr
+                        ? `PDF مع ${lastCompile.diagnostics.length} تنبيه`
+                        : isEn
+                          ? `PDF · ${lastCompile.diagnostics.length} warning(s)`
+                          : `PDF · ${lastCompile.diagnostics.length} avertissement(s)`
+                      : isAr
+                        ? "PDF محدث"
+                        : isEn
+                          ? "PDF up to date"
+                          : "PDF à jour"}
+                  </span>
                 </>
               ) : null}
             </span>

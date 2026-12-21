@@ -218,7 +218,7 @@ fn resolve_project_dir(project_tex_path: &str) -> Result<PathBuf, ThemeError> {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .ok_or_else(|| ThemeError::InvalidProjectPath(project_tex_path.to_string()))?;
-    Ok(fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf()))
+    Ok(crate::os_profile::canonicalize_clean_or_orig(parent))
 }
 
 fn read_optional_utf8(path: &Path) -> Result<Option<String>, ThemeError> {

@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.5] — 2026-12-21
+
+### Added
+- Dedicated per-OS profile layer (`src-tauri/src/os_profile.rs` and `src/osProfile.ts`) centralizing Windows, macOS, and Linux path and TeX environment handling.
+- Overleaf-style resilient compiler (`CompileStatus::Partial`) with a non-destructive staged sanitizer that skips bare empty-line `\\` breaks while preserving exact line numbers and leaving user `.tex` files untouched.
+- Zero-flash live PDF UX: adaptive debounce (`450ms` for `pdflatex`, `850ms` for `lualatex`/`xelatex`), theme-change auto-recompile, amber warning badge (`⚠ N`), 2px top shimmer bar while compiling, and one-shot desktop auto-open PDF pane (`>= 1040px`).
+- Automated `windows-check` CI job (`windows-latest`) in `.github/workflows/ci.yml` covering frontend build, unit tests, corpus integrity, `cargo check`, `clippy`, and Windows-critical Rust unit tests.
+
+### Fixed
+- Stripped Windows verbatim `\\?\` / `\\?\UNC\` prefixes across all 22 `fs::canonicalize` call sites so TeX engines, Kpathsea, SyncTeX, and frontend paths work reliably on Windows.
+- Normalized Kpathsea and TeX CLI paths (`TEXINPUTS`, `BIBINPUTS`, `BSTINPUTS`, `-output-directory`, `-fmt`) to forward slashes (`/`) on Windows.
+- Defaulted Windows full builds to the native Rust multi-pass orchestrator (`CREATE_NO_WINDOW`) to avoid Perl/`latexmk` fragility, added `TEXMFVAR`/`LUATEXCACHE` temp fallback and `MIKTEX_AUTOINSTALL=yes` non-interactive handling, and hardened `copy_atomic` against Windows file locks.
+- Removed `-halt-on-error` from live and full TeX runs (kept only for `.fmt` cache initialization) and cleared stale staged PDF/SyncTeX artifacts before each compile so non-fatal errors still produce live PDFs while hard failures report cleanly.
+
 ## [0.1.4] — 2026-12-21
 
 ### Added

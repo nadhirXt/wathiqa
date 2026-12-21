@@ -1129,7 +1129,8 @@ mod tests {
                 ..Default::default()
             })
             .unwrap();
-        assert_eq!(res1.status, CompileStatus::Error);
+        assert_eq!(res1.status, CompileStatus::Partial);
+        assert!(res1.pdf_path.is_some());
         let log1 = std::fs::read_to_string(res1.log_path.unwrap()).unwrap();
         let diags1 = parse_latex_log(&log1, broken_pkg);
         assert!(!diags1.is_empty());

@@ -126,3 +126,50 @@ jobs:
 
       - name: Run Rust backend tests
         run: cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+
+  windows-check:
+    name: Windows Build, Unit & Rust Lib Tests
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Typecheck and build frontend
+        run: npm run build
+
+      - name: Run unit tests
+        run: npm run test:unit
+
+      - name: Verify reference corpus integrity (SHA-256)
+        run: npm run test:corpus
+
+      - name: Install Rust stable with clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Check Rust targets (Windows)
+        run: cargo check --manifest-path src-tauri/Cargo.toml --all-targets
+
+      - name: Run clippy (Windows)
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
+
+      - name: Run Windows-critical Rust unit tests
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --lib os_profile
+          cargo test --manifest-path src-tauri/Cargo.toml --lib fs::tests
+          cargo test --manifest-path src-tauri/Cargo.toml --lib texenv::tests

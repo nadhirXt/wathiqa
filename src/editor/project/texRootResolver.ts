@@ -1,3 +1,5 @@
+import { stripWindowsVerbatimPrefix } from "../../osProfile.ts";
+
 /**
  * Résolution déterministe du document maître LaTeX (`% !TEX root = ...`) et utilitaires
  * de chemins POSIX/Windows purs TypeScript (sans dépendance `node:path`).
@@ -50,7 +52,7 @@ function isAbsoluteFsPath(p: string): boolean {
  * Normalise un chemin (`\` -> `/`, résolution de `.` et `..`, retrait du `/` final sauf racine).
  */
 export function normalizeFsPath(rawPath: string): string {
-  const trimmed = rawPath.trim();
+  const trimmed = stripWindowsVerbatimPrefix(rawPath.trim());
   if (!trimmed) return "";
 
   const slashed = trimmed.replace(/\\/g, "/");

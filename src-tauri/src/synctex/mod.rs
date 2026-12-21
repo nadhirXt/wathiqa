@@ -3,7 +3,6 @@
 //! - `backward_sync` (Clic PDF page + `(x_pt, y_pt)` -> fichier `.tex` + numéro de ligne).
 
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use thiserror::Error;
@@ -155,8 +154,8 @@ pub fn backward_sync(req: &BackwardSyncRequest) -> Result<SourceSyncLocation, Sy
     let (raw_input, line, col) = parse_synctex_edit_output(&stdout).ok_or(SyncTexError::NoMatch)?;
 
     let matched_path = PathBuf::from(&raw_input);
-    let canonical_matched = fs::canonicalize(&matched_path).unwrap_or(matched_path);
-    let canonical_staged = fs::canonicalize(&staged_tex).unwrap_or(staged_tex);
+    let canonical_matched = crate::os_profile::canonicalize_clean_or_orig(&matched_path);
+    let canonical_staged = crate::os_profile::canonicalize_clean_or_orig(&staged_tex);
 
     if canonical_matched == canonical_staged {
         let resolved_user = req
@@ -176,7 +175,7 @@ pub fn backward_sync(req: &BackwardSyncRequest) -> Result<SourceSyncLocation, Sy
             .user_tex_path
             .as_deref()
             .filter(|s| !s.trim().is_empty())
-            .and_then(|u| fs::canonicalize(u).ok())
+            .and_then(|u| crate::os_profile::canonicalize_clean(Path::new(u)).ok())
             .map(|cu| cu == canonical_matched)
             .unwrap_or(false);
         Ok(SourceSyncLocation {
@@ -337,6 +336,7 @@ pub fn parse_synctex_edit_output(stdout: &str) -> Option<(String, usize, usize)>
 mod tests {
     use super::*;
     use crate::compiler::{CompileMode, CompileRequest, CompilerManager, EngineChoice};
+    use std::fs;
 
     #[test]
     fn roundtrip_forward_and_backward_synctex_on_real_compiled_document() {

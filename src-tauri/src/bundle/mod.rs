@@ -164,7 +164,7 @@ fn safe_resolve_in_project(
     if sym.file_type().is_symlink() || !sym.file_type().is_file() {
         return None;
     }
-    let canon = fs::canonicalize(&candidate).ok()?;
+    let canon = crate::os_profile::canonicalize_clean(&candidate).ok()?;
     if !canon.starts_with(project_dir) {
         return None;
     }
@@ -213,7 +213,7 @@ fn collect_bundle(
     if !master_tex_path.is_file() {
         return Err(BundleError::NotFound(master_tex_path.display().to_string()));
     }
-    let canon_master = fs::canonicalize(master_tex_path).map_err(|source| BundleError::Io {
+    let canon_master = crate::os_profile::canonicalize_clean(master_tex_path).map_err(|source| BundleError::Io {
         path: master_tex_path.display().to_string(),
         source,
     })?;

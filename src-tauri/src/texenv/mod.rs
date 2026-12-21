@@ -703,7 +703,7 @@ fn discover_texmf_roots(custom_bin_dir: Option<&str>) -> Vec<PathBuf> {
         if !cand.is_dir() {
             continue;
         }
-        let canon = fs::canonicalize(&cand).unwrap_or(cand);
+        let canon = crate::os_profile::canonicalize_clean_or_orig(&cand);
         let key = canon.display().to_string();
         if seen.insert(key) {
             out.push(canon);

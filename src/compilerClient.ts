@@ -15,7 +15,7 @@ export type AccelerationUsed =
   | "precompiled_fmt"
   | "active_section"
   | "single_pass";
-export type CompileStatus = "success" | "error" | "cancelled";
+export type CompileStatus = "success" | "partial" | "error" | "cancelled";
 
 export interface CompileRequest {
   path: string | null;
@@ -47,7 +47,12 @@ export interface CompileResult {
   diagnostics: LatexDiagnostic[];
 }
 
-export const LIVE_DEBOUNCE_MS = 320;
+export const LIVE_DEBOUNCE_MS = 450;
+export const LIVE_DEBOUNCE_UNICODE_MS = 850;
+
+export function getLiveDebounceMs(engine: TexEngine): number {
+  return engine === "pdflatex" ? LIVE_DEBOUNCE_MS : LIVE_DEBOUNCE_UNICODE_MS;
+}
 
 export function formatAccelerationLabel(res: Pick<CompileResult, "acceleration" | "activeSectionTitle">): string {
   switch (res.acceleration) {

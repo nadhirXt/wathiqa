@@ -66,7 +66,7 @@ fn resolve_comments_file(project_tex_path: &Path) -> Result<(PathBuf, PathBuf), 
         return Err(CommentsError::InvalidPath("chemin vide".to_string()));
     }
     let canonical = if project_tex_path.exists() {
-        fs::canonicalize(project_tex_path).unwrap_or_else(|_| project_tex_path.to_path_buf())
+        crate::os_profile::canonicalize_clean_or_orig(project_tex_path)
     } else {
         project_tex_path.to_path_buf()
     };

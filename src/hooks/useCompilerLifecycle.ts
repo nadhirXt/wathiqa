@@ -32,7 +32,7 @@ import {
   type EngineChoice,
   exportPdfADocument,
   formatAccelerationLabel,
-  LIVE_DEBOUNCE_MS,
+  getLiveDebounceMs,
   previewDetectedEngine,
 } from "../compilerClient.ts";
 import { applyQuickFixToSource, type QuickFix } from "../diagnosticsClient.ts";
@@ -149,6 +149,7 @@ export function useCompilerLifecycle({
 }: UseCompilerLifecycleParams): CompilerLifecycleApi {
   const compileReqSeqRef = useRef<number>(0);
   const skipNextLiveDebounceRef = useRef<boolean>(true);
+  const hasAutoOpenedPdfRef = useRef<boolean>(false);
   const lastCompiledSnapshotRef = useRef<CompileSnapshot | null>(null);
   const inFlightSnapshotRef = useRef<CompileSnapshot | null>(null);
   const activeThemePackagesRef = useRef<readonly string[]>([]);
@@ -158,8 +159,14 @@ export function useCompilerLifecycle({
 
   const docContent = useDocumentStore((s) => s.doc.content);
   const activeThemeConfig = useThemeStore((s) => s.activeThemeConfig);
+  const ephemeralThemeTex = useThemeStore(
+    (s) => s.ephemeralTheme?.themeTex ?? null,
+  );
   const customTexBinDir = useCompilerStore((s) => s.customTexBinDir);
+  const engineChoice = useCompilerStore((s) => s.engineChoice);
   const livePreviewEnabled = useCompilerStore((s) => s.livePreviewEnabled);
+  const showWelcomeScreen = useUiStore((s) => s.showWelcomeScreen);
+  const texEnvInfo = useCompilerStore((s) => s.texEnvInfo);
 
   useEffect(() => {
     if (!activeThemeConfig) {
@@ -618,6 +625,14 @@ export function useCompilerLifecycle({
                 ? `${missingDocClassNotice} (${formatAccelerationLabel(res)} · ${(res.durationMs / 1000).toFixed(2)} s)`
                 : `${formatAccelerationLabel(res)} prêt en ${(res.durationMs / 1000).toFixed(2)} s (${res.engine}${targetLabel})`,
             );
+        } else if (res.status === "partial") {
+          lastCompiledSnapshotRef.current = compileSnapshot;
+          const warnCount = res.diagnostics.length;
+          useUiStore
+            .getState()
+            .setStatusMsg(
+              `${formatAccelerationLabel(res)} · ${warnCount} avertissement(s) (${(res.durationMs / 1000).toFixed(2)} s · ${res.engine}${targetLabel})`,
+            );
         } else {
           useUiStore
             .getState()
@@ -647,14 +662,52 @@ export function useCompilerLifecycle({
       skipNextLiveDebounceRef.current = false;
       return;
     }
-    if (!livePreviewEnabled || !isTauriRuntime()) {
+    if (!livePreviewEnabled || !isTauriRuntime() || showWelcomeScreen) {
       return;
     }
+    const detectedEngine =
+      engineChoice === "auto"
+        ? previewDetectedEngine(docContent)
+        : engineChoice;
+    const delayMs = getLiveDebounceMs(detectedEngine);
     const timer = window.setTimeout(() => {
       void runCompilation("live");
-    }, LIVE_DEBOUNCE_MS);
+    }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [docContent, livePreviewEnabled, runCompilation]);
+  }, [
+    docContent,
+    activeThemeConfig,
+    ephemeralThemeTex,
+    engineChoice,
+    livePreviewEnabled,
+    showWelcomeScreen,
+    runCompilation,
+  ]);
+
+  useEffect(() => {
+    if (
+      hasAutoOpenedPdfRef.current ||
+      showWelcomeScreen ||
+      !isTauriRuntime() ||
+      !livePreviewEnabled
+    ) {
+      return;
+    }
+    const hasTex = Boolean(
+      texEnvInfo?.pdflatex.found ||
+        texEnvInfo?.lualatex.found ||
+        texEnvInfo?.xelatex.found,
+    );
+    if (!hasTex) {
+      return;
+    }
+    hasAutoOpenedPdfRef.current = true;
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    if (vw >= 1040 && !useUiStore.getState().showPdfViewer) {
+      useUiStore.getState().setShowPdfViewer(true);
+    }
+    void runCompilation("live");
+  }, [showWelcomeScreen, livePreviewEnabled, texEnvInfo, runCompilation]);
 
   const handleCancelCompile = useCallback(async () => {
     if (!isTauriRuntime()) {

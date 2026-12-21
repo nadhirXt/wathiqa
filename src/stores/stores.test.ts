@@ -1,6 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createThemePreset } from "../../packages/transpilers/index.ts";
+import { getLiveDebounceMs } from "../compilerClient.ts";
+import { stripWindowsVerbatimPrefix } from "../osProfile.ts";
+import { normalizeFsPath } from "../editor/project/texRootResolver.ts";
 import { useCompilerStore } from "./useCompilerStore.ts";
 import {
   createInitialTexDocument,
@@ -83,6 +86,37 @@ describe("Stores Zustand Wathiqa (R2)", () => {
 
     store.setPdfBytes(new Uint8Array([37, 80, 68, 70]));
     assert.equal(useCompilerStore.getState().pdfBytes?.byteLength, 4);
+
+    store.setLastCompile({
+      jobId: 7,
+      status: "partial",
+      engine: "lualatex",
+      engineSource: "auto_fontspec",
+      mode: "live",
+      acceleration: "single_pass",
+      activeSectionTitle: null,
+      durationMs: 420,
+      pdfPath: "/tmp/doc.pdf",
+      pdfSizeBytes: 2048,
+      synctexPath: "/tmp/doc.synctex.gz",
+      logPath: "/tmp/doc.log",
+      exitCode: 1,
+      logExcerpt: "Undefined control sequence",
+      diagnostics: [],
+    });
+    assert.equal(useCompilerStore.getState().lastCompile?.status, "partial");
+    assert.equal(useCompilerStore.getState().lastCompile?.pdfPath, "/tmp/doc.pdf");
+    assert.equal(getLiveDebounceMs("pdflatex"), 450);
+    assert.equal(getLiveDebounceMs("lualatex"), 850);
+    assert.equal(getLiveDebounceMs("xelatex"), 850);
+    assert.equal(
+      stripWindowsVerbatimPrefix("\\\\?\\C:\\Users\\Nadhir\\doc.tex"),
+      "C:\\Users\\Nadhir\\doc.tex",
+    );
+    assert.equal(
+      normalizeFsPath("\\\\?\\C:\\Users\\Nadhir\\doc.tex"),
+      "C:/Users/Nadhir/doc.tex",
+    );
   });
 
   it("useUiStore gère langue FR/EN/AR, mode simple/pro et ouverture/fermeture des modales", () => {

@@ -141,12 +141,20 @@ export const AppPdfDrawer: React.FC<AppPdfDrawerProps> = memo(({
             <span className="wq-pdf-status-badge is-busy">…</span>
           ) : lastCompile ? (
             <span
-              className={`wq-pdf-status-badge ${lastCompile.status === "success" ? "is-ok" : "is-err"}`}
+              className={`wq-pdf-status-badge ${
+                lastCompile.status === "success"
+                  ? "is-ok"
+                  : lastCompile.status === "partial"
+                    ? "is-warn"
+                    : "is-err"
+              }`}
               title={engineName}
             >
               {lastCompile.status === "success"
                 ? `${(lastCompile.durationMs / 1000).toFixed(2)}s`
-                : t.texError}
+                : lastCompile.status === "partial"
+                  ? `⚠ ${lastCompile.diagnostics.length} · ${(lastCompile.durationMs / 1000).toFixed(2)}s`
+                  : t.texError}
             </span>
           ) : null}
         </strong>

@@ -6,6 +6,7 @@ pub mod compiler;
 pub mod diagnostics;
 pub mod fs;
 pub mod history;
+pub mod os_profile;
 pub mod pages;
 pub mod pdfa;
 pub mod synctex;
@@ -63,7 +64,7 @@ fn list_directory(path: Option<String>) -> Result<(String, Vec<DirEntryItem>), F
         Some(p) if !p.trim().is_empty() => PathBuf::from(p),
         _ => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
     };
-    let canonical = std::fs::canonicalize(&target).unwrap_or(target);
+    let canonical = os_profile::canonicalize_clean_or_orig(&target);
     let entries = fs::list_tex_directory(&canonical)?;
     Ok((canonical.display().to_string(), entries))
 }

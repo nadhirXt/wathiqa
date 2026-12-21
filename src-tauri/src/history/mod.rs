@@ -130,7 +130,7 @@ fn resolve_canonical_and_history_dir(file_path: &Path) -> Result<(PathBuf, PathB
         return Err(HistoryError::InvalidPath("chemin vide".to_string()));
     }
     let canonical = if file_path.exists() {
-        fs::canonicalize(file_path).unwrap_or_else(|_| file_path.to_path_buf())
+        crate::os_profile::canonicalize_clean_or_orig(file_path)
     } else {
         file_path.to_path_buf()
     };

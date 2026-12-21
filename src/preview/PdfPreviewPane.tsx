@@ -649,7 +649,7 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
     );
 
     useEffect(() => {
-      if (compileResult?.status === "error") {
+      if (compileResult?.status === "error" && !activeDocRef.current) {
         setShowLogDrawer(true);
       } else if (compileResult?.status === "success") {
         setShowLogDrawer(false);
@@ -659,7 +659,13 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
     useEffect(() => {
       const pdfPath = compileResult?.pdfPath;
       const jobId = compileResult?.jobId;
-      if (!pdfPath || compileResult?.status !== "success") return;
+      if (
+        !pdfPath ||
+        (compileResult?.status !== "success" &&
+          compileResult?.status !== "partial")
+      ) {
+        return;
+      }
 
       let cancelled = false;
 
@@ -1005,6 +1011,9 @@ export const PdfPreviewPane = forwardRef<PdfPreviewHandle, PdfPreviewPaneProps>(
           }
         }}
       >
+        {isCompiling && (
+          <div className="wq-pdf-compiling-bar" aria-hidden="true" />
+        )}
         <div className="wq-pdf-toolbar">
           <div className="wq-pdf-toolbar-group">
             <button
