@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.2] — 2026-12-21
+
+### Added
+- Per-document organized asset folders (`<stem>/<stem>-cover.tex`, `<stem>/<stem>-theme.tex`, `<stem>/images/`) replacing shared `.wathiqa/` files for new and saved documents.
+- Native OS file explorer dialogs via `rfd` for Open, Save As, and 1-click image upload across Windows, Linux, and macOS.
+- Maximized window launch with clean centered unmaximize restore geometry (`min(mon_w-40, 1280)` × `min(mon_h-60, 800)`).
+- Viewport-aware multi-pane layout orchestration preventing sidebar, Code, and PDF drawers from crushing the Word editor across window resizes.
+
+### Fixed
+- Zero-clip responsive TopBar across resolutions (`760px–4K`), moving the TeX engine selector into the Tools popover and eliminating mid-word button clipping.
+- Container-aware wrapping Word Ribbon (`@container word-ribbon`), single-line horizontally scrollable Code window tabs, and viewport-clamped floating Code window.
+- Readable dark-theme styling (`color-scheme: dark`) on the PDF zoom `<select>`, page input, and engine selector across Linux WebKitGTK and Windows WebView2.
+- Image upload glitches and remaining raw LaTeX leaks on the Word canvas (`\documentclass`, `\newpage`, `\tableofcontents`, `\listoffigures`, `\listoftables`, and escaped `\&` in TOC rows).
+
 ## [0.1.1] — 2026-12-21
 
 ### Added

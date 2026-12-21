@@ -1,6 +1,6 @@
 [package]
 name = "wathiqa"
-version = "0.1.1"
+version = "0.1.2"
 description = "Wathiqa — Visual LaTeX & TikZ Studio"
 authors = ["Wathiqa Contributors"]
 license = "GPL-3.0-only"

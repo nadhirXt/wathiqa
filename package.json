@@ -1,6 +1,6 @@
 {
   "name": "wathiqa-monorepo",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Wathiqa — Visual LaTeX & TikZ Studio (Desktop, Offline, GPL-3.0)",
   "license": "GPL-3.0-only",
