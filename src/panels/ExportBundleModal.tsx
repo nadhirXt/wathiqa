@@ -7,8 +7,8 @@ import {
   previewProjectBundle,
 } from "../bundleClient.ts";
 import { ModalDialogShell } from "../components/ModalDialogShell.tsx";
-import { basenameOf } from "../editor/project/texRootResolver.ts";
-import { isTauriRuntime } from "../fsClient.ts";
+import { basenameOf, dirnameOf } from "../editor/project/texRootResolver.ts";
+import { isTauriRuntime, saveExportedBinary } from "../fsClient.ts";
 import { getUiDirection, UI_TRANSLATIONS, type UiLang } from "../i18n/index.ts";
 import { formatBytesCompact } from "./logFilter.ts";
 
@@ -60,22 +60,23 @@ export const ExportBundleModal: React.FC<ExportBundleModalProps> = memo(
       setErrorMsg(null);
       try {
         const bytes = await exportProjectZipBytes({ masterTexPath, preset });
-        const blob = new Blob([bytes.buffer as ArrayBuffer], {
-          type: "application/zip",
-        });
-        const url = URL.createObjectURL(blob);
         const stem =
           basenameOf(masterTexPath).replace(/\.tex$/i, "") || "wathiqa-project";
         const fileName = `${stem}-${preset}.zip`;
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+        const saved = await saveExportedBinary({
+          defaultName: fileName,
+          initialDir: dirnameOf(masterTexPath) || null,
+          filterName: "ZIP Archive",
+          filterExt: "zip",
+          mimeType: "application/zip",
+          bytes,
+        });
+        if (!saved.saved) {
+          onStatus("Export ZIP annulé.");
+          return;
+        }
         onStatus(
-          `${t.exportZipSuccessStatus} : ${fileName} (${formatBytesCompact(bytes.byteLength)})`,
+          `${t.exportZipSuccessStatus} : ${saved.path ?? fileName} (${formatBytesCompact(bytes.byteLength)})`,
         );
         onClose();
       } catch (err) {

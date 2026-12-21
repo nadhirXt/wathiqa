@@ -98,7 +98,11 @@ jobs:
             fonts-dejavu \
             fonts-freefont-otf \
             fonts-lmodern \
+            fonts-texgyre \
+            tex-gyre \
             fonts-hosny-amiri
+          fc-cache -f || true
+          luaotfload-tool --update || true
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

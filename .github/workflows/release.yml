@@ -192,6 +192,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Compute and upload SHA256SUMS.txt
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -267,14 +270,46 @@ jobs:
               print(f"Uploaded SHA256SUMS.txt ({len(downloaded)} files), status={resp.status}")
           PY
 
-      - name: Auto-publish release
+      - name: Auto-publish release with CHANGELOG notes
         if: github.event_name == 'push' || inputs.draft == false
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+          TAG_NAME: ${{ needs.create-release.outputs.tag_name }}
         run: |
+          BODY_FILE="$(mktemp)"
+          trap 'rm -f "$BODY_FILE"' EXIT
+          python3 - "$BODY_FILE" <<'PY'
+          import os, re
+
+          out_path = os.sys.argv[1]
+          tag = os.environ["TAG_NAME"]
+          ver = tag.lstrip("v")
+          changelog = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"(?ms)^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", changelog)
+          section = m.group(1).strip() if m else f"Release {tag}."
+
+          notes = "\n".join([
+              f"Desktop installers for **Wathiqa {tag}** (Linux `.deb`/`.AppImage`, Windows `.exe`/`.msi`, macOS `.dmg` for Apple Silicon and Intel).",
+              "",
+              section,
+              "",
+              "### Verification",
+              "Verify downloads against `SHA256SUMS.txt` attached to this release.",
+              "",
+              "### Requirements",
+              "Install a local TeX distribution (**TeX Live**, **MiKTeX**, or **MacTeX**) to compile PDFs offline.",
+              "",
+              "### First launch note (unsigned builds)",
+              "- **Windows:** if SmartScreen appears, click *More info* then *Run anyway*.",
+              "- **macOS:** if Gatekeeper blocks the app, run `xattr -cr /Applications/Wathiqa.app` in Terminal or right-click the app and choose *Open*.",
+          ])
+          with open(out_path, "w", encoding="utf-8") as f:
+              f.write(notes)
+          PY
           gh api -X PATCH "repos/${REPO}/releases/${RELEASE_ID}" \
             -F draft=false \
-            -f make_latest=true
-          echo "Published release ${RELEASE_ID}"
+            -f make_latest=true \
+            -F body=@"${BODY_FILE}"
+          echo "Published release ${RELEASE_ID} (${TAG_NAME}) with CHANGELOG notes"

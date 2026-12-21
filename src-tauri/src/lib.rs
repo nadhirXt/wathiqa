@@ -478,6 +478,105 @@ async fn pick_image_files(initial_dir: Option<String>, multiple: bool) -> Vec<St
     .unwrap_or_default()
 }
 
+fn normalize_export_ext(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .trim_start_matches('.')
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if cleaned.is_empty() {
+        "bin".to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn write_exported_binary_atomic(dest: &Path, bytes: &[u8]) -> Result<(), String> {
+    if bytes.is_empty() {
+        return Err("Export vide : aucun octet à enregistrer.".to_string());
+    }
+    if fs::is_protected_corpus_path(dest) {
+        return Err(format!(
+            "Écriture refusée : {} appartient au dossier protégé corpus/.",
+            dest.display()
+        ));
+    }
+    let parent = dest
+        .parent()
+        .ok_or_else(|| "Dossier de destination invalide.".to_string())?;
+    std::fs::create_dir_all(parent)
+        .map_err(|e| format!("Création dossier impossible ({}) : {e}", parent.display()))?;
+    let tmp_name = format!(
+        ".{}.wathiqa-export-{}.tmp",
+        dest.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("export"),
+        std::process::id()
+    );
+    let tmp_path = parent.join(tmp_name);
+    if let Err(e) = std::fs::write(&tmp_path, bytes) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(format!("Écriture temporaire impossible : {e}"));
+    }
+    if let Err(e) = std::fs::rename(&tmp_path, dest) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(format!("Finalisation export impossible : {e}"));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn save_exported_binary(
+    default_name: String,
+    initial_dir: Option<String>,
+    filter_name: String,
+    filter_ext: String,
+    bytes: Vec<u8>,
+) -> Result<Option<String>, String> {
+    if bytes.is_empty() {
+        return Err("Export vide : aucun octet à enregistrer.".to_string());
+    }
+    let ext = normalize_export_ext(&filter_ext);
+    let ext_suffix = format!(".{ext}");
+    let safe_default = {
+        let trimmed = default_name.trim();
+        if trimmed.is_empty() {
+            format!("document{ext_suffix}")
+        } else if trimmed.to_ascii_lowercase().ends_with(&ext_suffix) {
+            trimmed.to_string()
+        } else {
+            format!("{trimmed}{ext_suffix}")
+        }
+    };
+    let chosen = tauri::async_runtime::spawn_blocking(move || {
+        let mut dlg = rfd::FileDialog::new()
+            .add_filter(&filter_name, &[ext.as_str()])
+            .set_file_name(&safe_default);
+        if let Some(dir) = initial_dir.as_deref() {
+            let p = Path::new(dir.trim());
+            if p.is_dir() {
+                dlg = dlg.set_directory(p);
+            }
+        }
+        dlg.save_file().map(|mut p| {
+            if p.extension().is_none() {
+                p.set_extension(&ext);
+            }
+            p
+        })
+    })
+    .await
+    .map_err(|e| format!("Dialogue système interrompu : {e}"))?;
+
+    let Some(dest) = chosen else {
+        return Ok(None);
+    };
+    write_exported_binary_atomic(&dest, &bytes)?;
+    Ok(Some(dest.display().to_string()))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -525,6 +624,7 @@ pub fn run() {
             pick_open_tex_file,
             pick_save_tex_file,
             pick_image_files,
+            save_exported_binary,
             list_system_fonts,
             load_project_theme,
             save_project_theme,
@@ -549,4 +649,26 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("erreur lors du lancement de l'application Wathiqa");
+}
+
+#[cfg(test)]
+mod lib_export_tests {
+    use super::{normalize_export_ext, write_exported_binary_atomic};
+    use std::path::Path;
+
+    #[test]
+    fn normalizes_export_ext_and_blocks_corpus_dir() {
+        assert_eq!(normalize_export_ext(".PDF"), "pdf");
+        assert_eq!(normalize_export_ext(" docx "), "docx");
+        assert_eq!(normalize_export_ext("../../sh!"), "sh");
+        assert_eq!(normalize_export_ext("..."), "bin");
+
+        let corpus_dest = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("corpus")
+            .join("blocked-export.pdf");
+        let err = write_exported_binary_atomic(&corpus_dest, b"%PDF-1.7").unwrap_err();
+        assert!(err.contains("corpus/"));
+    }
 }

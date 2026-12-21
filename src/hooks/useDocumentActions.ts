@@ -77,6 +77,7 @@ import {
   pickSaveTexFile,
   readLocalGraphicBytes,
   saveLastBrowseDir,
+  saveExportedBinary,
   saveTexDocument,
 } from "../fsClient.ts";
 import {
@@ -2418,27 +2419,29 @@ export function useDocumentActions({
   const handleExportDocx = useCallback(() => {
     const doc = useDocumentStore.getState().doc;
     const ui = useUiStore.getState();
-    try {
-      const res = exportLatexToDocx(doc.content, {
-        fileName: doc.fileName,
-      });
-      const blob = new Blob([res.bytes.buffer as ArrayBuffer], {
-        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = res.suggestedFileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-      ui.setStatusMsg(
-        `DOCX exporté : ${res.suggestedFileName} (${res.stats.headings} titres, ${res.stats.tables} tableaux, ${res.stats.footnotes} notes).`,
-      );
-    } catch (err) {
-      ui.setErrorMsg(`Export DOCX impossible : ${String(err)}`);
-    }
+    void (async () => {
+      try {
+        const res = exportLatexToDocx(doc.content, {
+          fileName: doc.fileName,
+        });
+        const saved = await saveExportedBinary({
+          defaultName: res.suggestedFileName,
+          initialDir: doc.path ? dirnameOf(doc.path) : null,
+          filterName: "Word Document",
+          filterExt: "docx",
+          mimeType:
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          bytes: res.bytes,
+        });
+        ui.setStatusMsg(
+          saved.saved
+            ? `DOCX exporté : ${saved.path ?? res.suggestedFileName} (${res.stats.headings} titres, ${res.stats.tables} tableaux, ${res.stats.footnotes} notes).`
+            : "Export DOCX annulé.",
+        );
+      } catch (err) {
+        ui.setErrorMsg(`Export DOCX impossible : ${String(err)}`);
+      }
+    })();
   }, []);
 
   const handleInsertCitation = useCallback(

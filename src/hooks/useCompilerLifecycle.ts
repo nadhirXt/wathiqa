@@ -61,6 +61,7 @@ import {
   listDirectory,
   openTexDocument,
   readCompiledPdfBytes,
+  saveExportedBinary,
   saveTexDocument,
 } from "../fsClient.ts";
 import { UI_TRANSLATIONS } from "../i18n/index.ts";
@@ -934,18 +935,22 @@ export function useCompilerLifecycle({
       const bytes = await readCompiledPdfBytes(compiler.lastCompile.pdfPath);
       const u8 = new Uint8Array(bytes);
       compiler.setPdfBytes(u8);
-      const blob = new Blob([u8.buffer as ArrayBuffer], {
-        type: "application/pdf",
+      const defaultName = doc.fileName.replace(/\.tex$/i, "") + ".pdf";
+      const res = await saveExportedBinary({
+        defaultName,
+        initialDir: doc.path ? dirnameOf(doc.path) : null,
+        filterName: "PDF Document",
+        filterExt: "pdf",
+        mimeType: "application/pdf",
+        bytes: u8,
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = doc.fileName.replace(/\.tex$/i, "") + ".pdf";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-      useUiStore.getState().setStatusMsg("PDF exporté avec succès.");
+      useUiStore
+        .getState()
+        .setStatusMsg(
+          res.saved
+            ? `PDF exporté : ${res.path ?? defaultName}`
+            : "Export PDF annulé.",
+        );
     } catch (err) {
       useUiStore.getState().setErrorMsg(`Export PDF impossible : ${String(err)}`);
     }
@@ -990,19 +995,19 @@ export function useCompilerLifecycle({
 
       const bytes = await readCompiledPdfBytes(res.pdfPath);
       const u8 = new Uint8Array(bytes);
-      const blob = new Blob([u8.buffer as ArrayBuffer], {
-        type: "application/pdf",
+      const defaultName = doc.fileName.replace(/\.tex$/i, "") + "-PDFA.pdf";
+      const saved = await saveExportedBinary({
+        defaultName,
+        initialDir: projectDir,
+        filterName: "PDF/A Document",
+        filterExt: "pdf",
+        mimeType: "application/pdf",
+        bytes: u8,
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = doc.fileName.replace(/\.tex$/i, "") + "-PDFA.pdf";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
       ui.setStatusMsg(
-        `PDF/A-2b exporté (${res.method}, ${res.durationMs} ms).`,
+        saved.saved
+          ? `PDF/A-2b exporté (${res.method}, ${res.durationMs} ms) : ${saved.path ?? defaultName}`
+          : "Export PDF/A annulé.",
       );
     } catch (err) {
       ui.setErrorMsg(`Export PDF/A impossible : ${String(err)}`);

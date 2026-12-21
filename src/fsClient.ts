@@ -316,3 +316,39 @@ export async function copyDocumentSupportAssets(
     return 0;
   }
 }
+
+export async function saveExportedBinary(params: {
+  defaultName: string;
+  initialDir?: string | null;
+  filterName: string;
+  filterExt: string;
+  mimeType: string;
+  bytes: Uint8Array;
+}): Promise<{ saved: boolean; path?: string }> {
+  if (isTauriRuntime()) {
+    const savedPath = await invoke<string | null>("save_exported_binary", {
+      defaultName: params.defaultName,
+      initialDir: params.initialDir ?? loadLastBrowseDir() ?? null,
+      filterName: params.filterName,
+      filterExt: params.filterExt,
+      bytes: Array.from(params.bytes),
+    });
+    if (savedPath) {
+      saveLastBrowseDir(parentDirectoryOf(savedPath));
+      return { saved: true, path: savedPath };
+    }
+    return { saved: false };
+  }
+  const blob = new Blob([params.bytes.slice().buffer as ArrayBuffer], {
+    type: params.mimeType,
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = params.defaultName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  return { saved: true, path: params.defaultName };
+}
