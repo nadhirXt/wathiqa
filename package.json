@@ -39,7 +39,7 @@
     "katex": "^0.19.1",
     "mathlive": "^0.111.4",
     "nspell": "^2.1.5",
-    "pdfjs-dist": "^4.10.38",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "zustand": "^5.1.0"
