@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Discussions (Q&A, Ideas, TikZ Showcase)
+    url: https://github.com/nadhirXt/wathiqa/discussions
+    about: Ask questions, suggest ideas, or share TikZ diagrams and templates with the community.
   - name: Security Vulnerability (Private Report)
     url: https://github.com/nadhirXt/wathiqa/security/advisories/new
     about: Report security vulnerabilities privately via GitHub Security Advisories.
